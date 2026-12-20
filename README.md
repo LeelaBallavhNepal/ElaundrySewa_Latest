@@ -30,3 +30,4 @@ Build `ELaundry.Web` first. All of these use only the local database.
 
 - `node tests/website-orders.mjs`: website orders and payments. It starts its own copy of the site with a pretend Razorpay.
 - `node tests/mobile-api-smoke.mjs <admin email> <admin password>`: the app's API, against the running server.
+- `node tests/prices-smoke.mjs <admin email> <admin password>`: price listing, best deals, game and discount offers, against the running server.

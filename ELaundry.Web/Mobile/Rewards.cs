@@ -12,6 +12,9 @@ namespace ELaundry.Web.Mobile
     {
         public const int AdSeconds = 10;
 
+        /// <summary>True when the app plays ads from an ad network (AdMob), so "Watch and earn" works without the admin's own ads.</summary>
+        public static bool NetworkAds { get; set; }
+
         public static async Task<RewardSettings> Settings(ApplicationDbContext db) =>
             await db.RewardSettings.AsNoTracking().SingleOrDefaultAsync() ?? new RewardSettings();
 
@@ -52,7 +55,7 @@ namespace ELaundry.Web.Mobile
             db.CoinEntries.CountAsync(c => c.UserId == userId && c.Kind == CoinKind.Ad && c.At >= DateTime.Today);
 
         public static async Task<int> AdsLeft(ApplicationDbContext db, RewardSettings s, string userId) =>
-            s.IsOn && await MobileOfferController.Showing(db, OfferKind.Ad).AnyAsync() ? Math.Max(0, s.AdsPerDay - await AdsToday(db, userId)) : 0;
+            s.IsOn && (NetworkAds || await MobileOfferController.Showing(db, OfferKind.Ad).AnyAsync()) ? Math.Max(0, s.AdsPerDay - await AdsToday(db, userId)) : 0;
 
         /// <summary>A prize of 100 comes up ten times less often than one of 10.</summary>
         public static int Pick(List<int> prizes)
@@ -117,7 +120,8 @@ namespace ELaundry.Web.Mobile
             var ads = await MobileOfferController.Showing(_db, OfferKind.Ad).Select(MobileOfferController.Row).ToListAsync();
             var ticket = Guid.NewGuid();
             _cache.Set(Ticket(ticket), DateTime.UtcNow, TimeSpan.FromMinutes(10));
-            return Ok(new { ticket, seconds = Rewards.AdSeconds, coins = s.CoinsPerAd, ad = ads[Random.Shared.Next(ads.Count)].View() });
+            // With network ads on, the app plays its AdMob ad and may have none of the admin's own to show beside it.
+            return Ok(new { ticket, seconds = Rewards.AdSeconds, coins = s.CoinsPerAd, ad = ads.Count == 0 ? null : ads[Random.Shared.Next(ads.Count)].View() });
         }
 
         [HttpPost("ad/{ticket}")]

@@ -40,6 +40,8 @@ namespace ELaundry.Web.Mobile
                 _ => query.Where(o => o.ServicerId == UserId
                     && o.OrderStatus != OrderStatus.Completed && o.OrderStatus != OrderStatus.Cancelled).OrderBy(o => o.PickupFrom),
             };
+            // A laundry that can't pay the fee for one more order sees no new ones. The app shows the wallet instead.
+            if (view == "available" && !(await VendorWallet.State(_db, Options, UserId)).CanTakeOrders) return Ok(Array.Empty<object>());
             var viewer = view == "available" ? Viewer.Browsing : Viewer.AssignedServicer;
             var orders = await query.Take(100).ToListAsync();
             if (viewer != Viewer.Browsing) return Ok(orders.Select(o => OrderView.From(o, viewer)));
@@ -63,8 +65,16 @@ namespace ELaundry.Web.Mobile
         }
 
         [HttpPost("{id}/accept")]
-        public async Task<IActionResult> Accept(Guid id) =>
-            await OrderFlow.Accept(_db, id, UserId, await MyMargin()) ? await Get(id) : Conflict(new { message = "This job has already been taken or cancelled." });
+        public async Task<IActionResult> Accept(Guid id)
+        {
+            var (result, wallet) = await OrderFlow.Accept(_db, Options, id, UserId, await MyMargin());
+            return result switch
+            {
+                AcceptResult.Accepted => await Get(id),
+                AcceptResult.WalletLow => Conflict(new { message = wallet!.LowMessage, code = "wallet-low" }),
+                _ => Conflict(new { message = "This job has already been taken or cancelled." }),
+            };
+        }
 
         /// <summary>Only for orders sent to this laundry. Others simply stay available to the rest.</summary>
         [HttpPost("{id}/decline")]

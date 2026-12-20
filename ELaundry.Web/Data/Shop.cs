@@ -19,6 +19,8 @@ namespace ELaundry.Web.Data
         [MaxLength(20)] public string? LogoType { get; set; }
         /// <summary>Changes with the logo, so phones don't keep showing an old one.</summary>
         public Guid? LogoVersion { get; set; }
+        /// <summary>The laundry's Razorpay Route linked account, acc_..., set by the admin. Online payments are shared to it.</summary>
+        [MaxLength(40)] public string? RouteAccountId { get; set; }
     }
 
     /// <summary>One line of a laundry's price list. Orders copy the name and price, so editing or deleting it is safe.</summary>

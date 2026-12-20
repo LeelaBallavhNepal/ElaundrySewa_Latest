@@ -11,10 +11,14 @@ namespace ELaundry.Web.Mobile
 
         public static string? LogoUrl(string laundryId, Guid? version) => version == null ? null : $"shops/{laundryId}/logo?v={version:N}";
 
-        /// <summary>Shops customers can order from: open, approved by the admin, and with something to sell.</summary>
+        /// <summary>Shops customers can order from: open, approved by the admin, with something to sell, and able to pay the fee for an order.</summary>
         public static IQueryable<Shop> Open(ApplicationDbContext db) =>
             db.Shops.AsNoTracking().Where(s => s.IsOpen && db.Users.Any(u => u.Id == s.LaundryId && u.IsActive)
-                && db.ShopItems.Any(i => i.LaundryId == s.LaundryId && i.IsActive));
+                && db.ShopItems.Any(i => i.LaundryId == s.LaundryId && i.IsActive)
+                // The same rule as VendorWallet.State: with the wallet on, the balance must cover one platform fee.
+                && (!db.VendorWalletSettings.Any(w => w.IsOn)
+                    || (db.WalletEntries.Where(e => e.LaundryId == s.LaundryId).Sum(e => (decimal?)e.Amount) ?? 0m)
+                        >= (db.PlatformSettings.Select(p => (decimal?)p.PlatformFee).FirstOrDefault() ?? 0m)));
 
         /// <summary>An open shop, or the viewer's own shop even while it is closed.</summary>
         public static Task<Shop?> Find(ApplicationDbContext db, string? id, string viewerId) =>

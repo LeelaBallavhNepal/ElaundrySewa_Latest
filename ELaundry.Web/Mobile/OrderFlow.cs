@@ -25,23 +25,30 @@ namespace ELaundry.Web.Mobile
                 $"UPDATE Orders SET OrderStatus = {(int)to}, LastUpdatedOn = {now} WHERE Id = {id} AND OrderStatus = {(int)from}");
             if (changed == 0) return false;
             if (to is OrderStatus.Completed or OrderStatus.Cancelled) await Rewards.OrderEnded(db, id, delivered: to == OrderStatus.Completed);
+            if (to == OrderStatus.Cancelled) await VendorWallet.ReturnFee(db, id);
+            if (to == OrderStatus.Completed) await RouteTransfers.Queue(db, id);
             await Record(db, id, to, now, userId);
             await tx.CommitAsync();
             return true;
         }
 
-        public static async Task<bool> Accept(ApplicationDbContext db, Guid id, string userId, double marginPercent)
+        /// <summary>Gives the job to the laundry and takes the platform fee from its wallet.</summary>
+        public static async Task<(AcceptResult Result, WalletState? Wallet)> Accept(ApplicationDbContext db, MobileOptions options, Guid id, string userId, double marginPercent)
         {
             await using var tx = await db.Database.BeginTransactionAsync();
+            var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id);
+            if (order == null) return (AcceptResult.Taken, null);
+            var (paid, wallet) = await VendorWallet.Charge(db, options, userId, id, VendorWallet.FeeFor(order));
+            if (!paid) return (AcceptResult.WalletLow, wallet);
             var now = DateTime.Now;
             var changed = await db.Database.ExecuteSqlInterpolatedAsync(
                 $@"UPDATE Orders SET ServicerId = {userId}, MarginPercent = {marginPercent}, OrderStatus = {(int)OrderStatus.ForPickup}, LastUpdatedOn = {now}
                    WHERE Id = {id} AND ServicerId IS NULL AND AddressId IS NOT NULL AND (ShopId IS NULL OR ShopId = {userId})
                      AND OrderStatus IN ({(int)OrderStatus.Confirmed}, {(int)OrderStatus.ForPickup})");
-            if (changed == 0) return false;
+            if (changed == 0) return (AcceptResult.Taken, null); // nothing saved: the fee is not taken
             await Record(db, id, OrderStatus.ForPickup, now, userId);
             await tx.CommitAsync();
-            return true;
+            return (AcceptResult.Accepted, wallet);
         }
 
         private static Task Record(ApplicationDbContext db, Guid id, OrderStatus status, DateTime at, string userId)
@@ -50,6 +57,8 @@ namespace ELaundry.Web.Mobile
             return db.SaveChangesAsync();
         }
     }
+
+    public enum AcceptResult { Accepted, Taken, WalletLow }
 
     /// <summary>How an order's total is shared: the laundry keeps the rest after the platform fee and margin.</summary>
     public record OrderMoney(double Clothes, double Margin, double Earnings)

@@ -32,6 +32,8 @@ namespace ELaundry.Web.Mobile
             services.Configure<MobileOptions>(config.GetSection("Mobile"));
             services.Configure<DetectionOptions>(config.GetSection("ClothesDetection"));
             services.AddMemoryCache();
+            services.AddHttpClient<Core.RazorpayApi>(c => c.Timeout = TimeSpan.FromSeconds(15));
+            services.AddHostedService<RouteSender>();
             services.AddAuthentication()
                 .AddScheme<AuthenticationSchemeOptions, MobileTokenHandler>(MobileTokenHandler.SchemeName, null);
             if (string.Equals(config["ClothesDetection:Provider"], "Demo", StringComparison.OrdinalIgnoreCase))

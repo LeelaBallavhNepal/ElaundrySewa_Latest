@@ -200,7 +200,7 @@ class _FilterSheetState extends State<_FilterSheet> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             _group('Show first', const {'top': 'Best rated', 'near': 'Nearest', 'orders': 'Most orders'}, _sort, (v) => _sort = v),
             _group<String?>('Service', const {null: 'Any', 'Wash & clean': 'Wash & clean', 'Iron only': 'Iron only'}, _service, (v) => _service = v),
-            _group<double?>('Rating', const {null: 'Any', 4.0: '4 stars and up', 3.0: '3 stars and up'}, _minRating, (v) => _minRating = v),
+            _group<double?>('Rating', {null: 'Any', 4.0: '4 stars and up', 3.0: '3 stars and up'}, _minRating, (v) => _minRating = v),
             const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,

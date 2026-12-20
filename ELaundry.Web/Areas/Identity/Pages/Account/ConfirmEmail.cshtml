@@ -1,0 +1,24 @@
+﻿@page
+@model ConfirmEmailModel
+@{
+    ViewData["Title"] = "Confirm email";
+}
+
+ 
+<div class="container">
+    <div class="row">
+        <div class="col-md-4 offset-md-4 col-sm-6 offset-sm-3" style="margin-top:30px">
+
+            <div class="card shadow shadow-sm">
+                <div class="card-body">
+                     <div class="alert alert-success">
+                        <p>
+                            <i class="fa fa-info text-success"></i> @Model.StatusMessage
+                        </p>
+                     </div>
+                    <a asp-page="./Login" class="btn btn-primary w-100">Back to login</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

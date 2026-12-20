@@ -1,0 +1,778 @@
+﻿@page
+@model ELaundry.Web.Pages.Order.CreateModel
+
+@{
+    ViewData["Title"] = "Create new Order";
+    // Only what the script shows; the default encoder also makes it safe inside a script tag.
+    string addressList = System.Text.Json.JsonSerializer.Serialize(Model.Addresses.Select(a => new { a.Id, a.Street, a.City, a.State, a.Pincode }));
+    var user = Model.CurrentUser ?? null;
+}
+
+<div class="container">
+    <div class="row">
+        <div class="col-md-8">
+            <ul class="nav nav-tabs nav-fill nav-justified" role="tablist">
+                <li class="active show nav-item" id="menuTab1">
+                    <a data-toggle="tab" class="nav-link disabled" href="#dvStep1" style="text-decoration:none">
+                        <div class="form-group row">
+                            <div class="col-md-4" id="dv_stepicon1" style="max-width:65px">
+                                <div class="badge" id="b_step1">
+                                    <p style="font-size:28px" class="text-dark">1</p>
+                                </div>
+                            </div>
+                            <div class="col-md-8 py-2" style="text-align:start"
+                                 id="b_step1_label">
+                                <h5>
+                                    New Order
+                                </h5>
+                            </div>
+                        </div>
+                    </a>
+                </li>
+                <li class="nav-item" id="menuTab2">
+                    <a data-toggle="tab" href="#dvStep2" class="nav-link disabled" style="text-decoration:none">
+                        <div class="form-group row">
+                            <div class="col-md-4" id="dv_stepicon2" style="max-width:65px">
+                                <div class="badge bg-warning" id="b_step2">
+                                    <p style="font-size:28px" class="text-dark">2</p>
+                                </div>
+                            </div>
+                            <div class="col-md-8 py-2" style="text-align:start"
+                                 id="b_step2_label">
+                                <h5>
+                                    Choose Address
+                                </h5>
+                            </div>
+                        </div>
+                    </a>
+                </li>
+                <li class="nav-item" id="menuTab3">
+                    <a data-toggle="tab" href="#dvStep3" class="nav-link disabled" style="text-decoration:none">
+                        <div class="form-group row">
+                            <div class="col-md-4" id="dv_stepicon3" style="max-width:65px">
+                                <div class="badge bg-warning" id="b_step3">
+                                    <p style="font-size:28px" class="text-dark">3</p>
+                                </div>
+                            </div>
+                            <div class="col-md-8 py-2" style="text-align:start"
+                                 id="b_step3_label">
+                                <h5>
+                                    Confirm Order
+                                </h5>
+                            </div>
+                        </div>
+
+                    </a>
+                </li>
+            </ul>
+
+            <div class="tab-content shadow shadow-md ps-3 py-3 pe-3 nav-fill nav-justified">
+                <div id="dvStep1" class="tab-pane fade show active">
+
+                    <div class="row">
+                        <div class="col-md-12">
+                            <p class="text-muted" style="font-size:large; font-weight:500">
+                                Select your Clothes
+                            </p>
+                        </div>
+                        <div class="col-md-7">
+                            <div class="input-group mb-3">
+                                <div class="input-group-prepend border-right-0">
+                                    <span class="input-group-text bg-white"><i class="fa fa-search" style="padding-top:4px; padding-bottom:4px"></i></span>
+                                </div>
+                                <input type="search" id="searchInput" class="form-control border-left-0" placeholder="Search items...">
+                                <div class="input-group-append">
+                                    <a href="javascript:void(0);" style="padding-top:8px; padding-bottom:7px" class="btn btn-default btn-reset border border-danger btn-sm ms-3"><i class="fa fa-times text-danger"></i> Clear all</a>
+                                </div>
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                    <ul class="nav nav-tabs" id="categoriesTabs" role="tablist">
+                        @if (Model.Categories != null)
+                        {
+                            int tabCounter = 0;
+                            foreach (var cat in Model.Categories)
+                            {
+                                if (cat.PriceMasters != null && cat.PriceMasters.Count > 0)
+                                {
+                                    <li class="nav-item" style="text-align:left">
+                                        <a class="nav-link text-muted @if (tabCounter == 0) {
+                    <text>active</text>
+ }" id="tab_@cat.Name.Replace("/", "").Replace(" ", "")" data-toggle="tab" href="#dv_@cat.Name.Replace("/", "").Replace(" ", "")" role="tab" aria-controls="dv_@cat.Name.Replace("/", "").Replace(" ", "")" aria-selected="true">
+                                                                                    <b>@cat.Name</b>
+                                                                        </a>
+                                    </li>
+                                    tabCounter++;
+                                }
+                            }
+                        }
+                    </ul>
+
+                    <div class="tab-content border" id="categoriesTabsContent">
+                        @if (Model.Categories != null)
+                        {
+                            int tabPaneCounter = 0;
+                            foreach (var cat in Model.Categories)
+                            {
+                                if (cat.PriceMasters != null && cat.PriceMasters.Count > 0)
+                                {
+                                    <div class="tab-pane @if (tabPaneCounter == 0) {
+                <text>show active</text>
+ }else{
+                <text>fade</text>
+}" id="dv_@cat.Name.Replace("/", "").Replace(" ", "")" role="tabpanel" aria-labelledby="tab_@cat.Name.Replace("/", "").Replace(" ", "")">
+
+
+                                                                                                        <div class="row card-dvbody" style="padding:1rem;" id="dv_@cat.Name.Replace("/", "").Replace(" ", "")">
+                                            @{
+                                                int _i = 0;
+                                            }
+                                            @foreach (var item in cat.PriceMasters)
+                                            {
+                                                                                                                                    <div class="col-md-6 mb-3 @(_i%2!=0?"border-bottom":"border-end border-bottom")">
+                                                                                                                                        <div class="row">
+                                                                                                                                            <div class="col-md-6">
+                                                                                                                                                <p class="font-weight-bold">@item.Value</p>
+                                                                                                                                            </div>
+                                                                                                                                            <div class="col-md-3">
+                                                                                                                                                <input id="p_@item.Id" data-id="@item.Id" data-amount="@item.Amount" data-name="@item.Value" class="form-control form-control-sm input_product_count" min="0" max="10" type="number" />
+                                                                                                                                            </div>
+                                                                                                                                            <div class="col-md-3">
+                                                                                                                                                <span class="float-end"> x @item.Amount Rs.</span>
+                                                                                                                                            </div>
+                                                                                                                                        </div>
+                                                                                                                                    </div>
+                                                _i++;
+                                            }
+                                                                                                        </div>
+
+                                                                                                                                                                                                                                                    </div>
+                                    tabPaneCounter++;
+                                }
+                            }
+                        }
+                    </div>
+
+                </div>
+                <div id="dvStep2" class="tab-pane fade">
+
+                    <div class="form-group row">
+                        <div class="col-md-12">
+                            <p class="text-muted" style="font-size:large; font-weight:500">
+                                Select your Pickup and Delivery Address
+                                <button type="button" class="btn btn-sm btn-default border border-dark float-end" id="btnAddAddressModal" data-toggle="modal" data-target="#addressModal">
+                                    + Add New Address
+                                </button>
+                            </p>
+
+
+                        </div>
+                        @if (Model.Addresses != null && Model.Addresses.Count() > 0)
+                        {
+                            foreach (var item in Model.Addresses)
+                            {
+                                <div class="col-md-12 mb-2">
+                                    <div class="card border address-select table-hover" data-id="@item.Id">
+                                        <div class="card-body">
+                                            <p class="text-dark">
+                                                <span class="font-weight-bold">@user.FirstName @user.LastName</span>,
+                                                <br />
+                                                @item.Street, @item.City - @item.State, @item.CountryCode - @item.Pincode
+                                                @{
+                                                    if (!string.IsNullOrEmpty(user.PhoneNumber))
+                                                    {
+                                                        <br>
+                                                        <span>Contact Number: @user.PhoneNumber</span>
+                                                    }
+                                                }
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                </div>
+                            }
+                        }
+                        else
+                        {
+
+                            <div class="col-md-12 mb-2">
+                                <div class="card border table-hover">
+                                    <div class="card-body">
+                                        <p class=" text-muted">
+                                            <i class="fa fa-info text-primary"></i> Click 'Add New Address' button to add your Address.
+                                        </p>
+                                    </div>
+                                </div>
+
+                            </div>
+                        }
+                        <div class="clearfix"></div>
+                        <div class="col-md-12">
+                            <a href="javascript:void(0);" id="btnGoBack0" class="btn border btn-default text-primary" onclick="goBack(0)"><i class="fa fa-edit text-primary"></i> Go Back</a>
+                        </div>
+                    </div>
+
+                </div>
+                <div id="dvStep3" class="tab-pane fade">
+
+                    @if (Model.StatusMessage != null)
+                    {
+                        <div class="alert alert-success alert-dismissible fade show" role="alert">
+                            @Model.StatusMessage
+                            <button type="button" class="close float-end border-0" data-dismiss="alert" aria-label="Close">
+                                <span aria-hidden="true">&times;</span>
+                            </button>
+                        </div>
+                    }
+
+                    <p class="text-muted" style="font-size:large; font-weight:500">
+                        Confirm your Order
+                    </p>
+                    <hr />
+                    @if (string.IsNullOrEmpty(user?.PhoneNumber))
+                    {
+                        <div class="form-group row">
+                            <div class="col-md-8">
+                                <label>
+                                    Enter Phone number to process your order
+                                </label>
+                                <br>
+                                <span class="text-muted text-sm-start"><i class="fa fa-info text-warning"></i> Phone Number is required for your order updates and support.</span>
+                                <br>
+                                <form asp-page-handler="UpdatePhoneNumber" method="post">
+                                    <input class="form-control mt-3" name="PhoneNumber" placeholder="10 digit Phone Number" id="txtPhone" />
+                                    <button class="btn btn-default mt-2 border-dark" type="submit">Save</button>
+                                </form>
+
+                            </div>
+                        </div>
+
+                    }
+                    <div id="dvconfAddress">
+                    </div>
+                    <div class="clearfix"></div>
+                    <div class="col-md-12">
+                        <a href="javascript:void(0);" id="btnGoBack0" class="btn border btn-default text-primary" onclick="goBack(1)"><i class="fa fa-edit text-primary"></i> Go Back</a>
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="col-md-4">
+
+            <div class="alert alert-warning">
+                <h5>Summary</h5>
+                <hr />
+
+                <p id="summary">
+                    Your selected items will be shown here.
+                </p>
+
+
+                <hr />
+                <p>
+                    Total Items: <span class="float-end" id="lblItemCount">0</span>
+                    <br />Platform fees: <span class="float-end">@Model.Fees.PlatformFee Rs.</span>
+                    <br />Delivery / Pickup Cost: <span class="float-end">@Model.Fees.DeliveryFee Rs.</span>
+                </p>
+                <p class="font-weight-bold" style="font-weight:bold">Grand Total: <span class="float-end" id="lblgrandTotal">0 Rs.</span> </p>
+                <p>&nbsp;</p>
+                <button class="btn btn-info btn-lg float-end" id="btnProceed" style="display:block">Continue &gt;</button>
+                <button class="btn btn-info btn-lg float-end" id="btnContinue" style="display:none">Proceed to Checkout &gt;</button>
+
+                <button id="rzp-button1" class="btn btn-info btn-lg float-end" style="display:none">Pay now</button>
+                <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+                <p>&nbsp;</p>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<div class="modal" id="addressModal" tabindex="-1" role="dialog" data-backdrop="static"
+     aria-labelledby="exampleModalLabel" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="addressModalLabel">Add Address</h5>
+                <button type="button" class="close modal-close border-0" data-id="addressModal" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group row">
+                    <div class="col-md-6">
+                        <label>Address Line 1</label>
+                        <input class="form-control mb-2" placeholder="House no, Street Address" id="txtAdd1" />
+                    </div>
+                    <div class="col-md-6">
+                        <label>Address Line 2</label>
+                        <input class="form-control mb-2" placeholder="Landmark" id="txtAdd2" />
+                    </div>
+                    <div class="col-md-4">
+                        <label>State</label>
+                        <select class="form-control mb-2" id="selState">
+                            <option value="-1" disabled selected>Select</option>
+                            <option value="SK">
+                                Sikkim
+                            </option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label>Country</label>
+                        <select class="form-control mb-2" id="selCountry">
+                            <option value="IN">
+                                India
+                            </option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label>Pincode</label>
+                        <input class="form-control mb-2" id="txtpincode" placeholder="Pincode" />
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary modal-close" data-id="addressModal" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="btnAddAddress">Save changes</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal" id="paymentCallbackModal" tabindex="-1" role="dialog" data-backdrop="static" data-keyboard="false"
+     aria-labelledby="exampleModalLabel" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-body">
+                <div class="" id="payment-callback" style="display:none">
+                    <div class="">
+                        <div class="text-center">
+                            <i class="fa fa-check-circle-o text-success" style="font-size: 100px;"></i>
+                            <p style="padding: 10px;">
+                                We have received your order. We will contact you soon for Pickup, please keep your clothes ready as per
+                                the details provide while booking.
+                            </p>
+                            <p>
+                            </p>
+                            <p>
+                                Order Id: <span class="txtOrderId"></span>
+                            </p>
+                            <p></p>
+                        </div>
+                    </div>
+                </div>
+                <div class="row" id="payment-failure" style="display:none">
+                    <div class="col-md-6 offset-md-3">
+                        <div class="text-center">
+                            <i class="fa fa-times text-danger" style="font-size:100px"></i>
+                            <p>
+                                We could not confirm your payment yet. If money was taken, please don't pay again: your order will update on the home page within a few minutes.
+                            </p>
+                            <p>
+                            <p>
+                                Order Id: <span class="txtOrderId"></span>
+                            </p>
+
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary modal-close" onclick="window.location.href='/'" data-id="paymentCallbackModal" data-dismiss="modal">OK</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+
+    <script type="text/javascript">
+        var addresses = [];
+        var items = [];
+        var selectedAddress = "";
+        var totalItems = 0;
+        function esc(text) {
+            return $('<i>').text(text == null ? "" : text).html();
+        }
+        function busy(on) {
+            $('#main').toggle(!on);
+            $('#loader').toggle(on);
+        }
+        function post(handler, data, done) {
+            busy(true);
+            $.ajax({
+                url: '/Order/Create?handler=' + handler,
+                type: 'POST',
+                contentType: "application/json",
+                dataType: 'json',
+                headers: {
+                    RequestVerificationToken:
+                        $('input:hidden[name="__RequestVerificationToken"]').val()
+                },
+                data: JSON.stringify(data),
+                success: function (result) { busy(false); done(result); },
+                error: failed
+            });
+        }
+        function failed(xhr) {
+            busy(false);
+            toastr.error((xhr.responseJSON && xhr.responseJSON.message) || "Something went wrong. Please try again.");
+            // Already placed, or not this customer's order: nothing left to do on this page.
+            if (xhr.status == 404 || xhr.status == 409) {
+                sessionStorage.clear();
+                setTimeout(function () { window.location.href = "/"; }, 2500);
+            }
+        }
+        function showSummary() {
+            $("#summary").html("");
+            items.forEach(function (item) {
+                $("#summary").append(`<span> ${esc(item.name)} X ${item.itemCount}: <span class="float-end price">${item.amount * item.itemCount} Rs. </span></span><br />`);
+            });
+            totalItems = items.reduce((n, i) => n + i.itemCount, 0);
+            $('#lblItemCount').html(totalItems);
+        }
+
+        $(document).ready(function () {
+
+            $('#paymentCallbackModal').modal({
+                backdrop: 'static',
+                keyboard: false
+            });
+            $('#categoriesTabs .nav-link:first').addClass('active');
+            $('#categoriesTabsContent .tab-pane:first').addClass('show active');
+
+            $('#searchInput').on('input', function () {
+                var searchTerm = $(this).val().toLowerCase();
+
+                // Iterate through each item and filter based on the search term
+                $('.card-dvbody').each(function () {
+                    var cardBody = $(this);
+
+                    // Hide/show items based on the search term
+                    cardBody.find('.mb-3').each(function () {
+                        var itemText = $(this).text().toLowerCase();
+                        if (itemText.includes(searchTerm)) {
+                            $(this).show();
+                        } else {
+                            $(this).hide();
+                        }
+                    });
+
+                    // Show the card-body if any matching items are found
+                    cardBody.closest('.card').toggle(cardBody.find('.mb-3:visible').length > 0);
+                });
+            });
+
+            $('.btn-reset').on('click', function () {
+                items = [];
+                $("#summary").html("Your selected items will be shown here.");
+                $('.input_product_count').val("");
+                $('#searchInput').val("");
+                $('#lblgrandTotal').html("-");
+                $('#lblItemCount').html(items.length);
+            });
+
+            $('.modal-close').on('click', function () {
+                var id = $(this).data("id");
+                $('#' + id).modal('hide');
+            });
+            totalItems = 0;
+
+            var _currStep = sessionStorage.getItem("currStep");
+            var _currOrderId = sessionStorage.getItem("InPGOrder");
+            if (parseInt(_currStep) <= 3 && _currOrderId != undefined) {
+
+                getOrderDetails(_currOrderId);
+
+                if (parseInt(_currStep) == 2) {
+                    $('#b_step1').removeClass('bg-info').removeClass("text-dark")
+                        .addClass("bg-success");
+                    $('#b_step1 p').removeClass('text-dark').addClass("text-light");
+                    $('#b_step2').removeClass("bg-warning").addClass("bg-info");
+
+                    $('#menuTab1').removeClass("show");
+
+                    activeTab("dvStep2");
+
+                    $('#btnProceed').fadeOut();
+                    $('#btnContinue').fadeIn();
+                }
+                else if (parseInt(_currStep) == 3) {
+
+                    addresses = [] = @(Html.Raw(addressList));
+
+                    var _address = addresses.filter(a => a.Id == sessionStorage.getItem('selectedAddress'))[0];
+                    if (!_address) {
+                        sessionStorage.setItem("currStep", "2");
+                        window.location.reload();
+                        return;
+                    }
+
+                    $('#dvconfAddress').html(
+                        `<p><span class='text-muted'>Pickup and Delivery Address:</span><br>
+                                                ${esc(_address.Street)}, ${esc(_address.City)} - ${esc(_address.State)} <br>
+                                                Pincode: ${esc(_address.Pincode)}<br>
+                                                Contact Number: @(user?.PhoneNumber ?? "")
+                                                </p><br>
+                                                <p class="alert alert-info">Expected date of Delivery: Approx 5-7 days after successful order.</p>`
+                    );
+
+                    $('#b_step1').removeClass('bg-info').removeClass("text-dark")
+                        .addClass("bg-success");
+                    $('#b_step1 p').removeClass('text-dark').addClass("text-light");
+
+                    $('#menuTab1').removeClass("show");
+                    $('#btnProceed').fadeOut();
+                    $('#btnContinue').fadeOut();
+
+
+                    activeTab("dvStep3");
+                    $('#lblAmounttoPay').html($('#lblgrandTotal').text());
+                    sessionStorage.setItem("currStep", "3");
+
+                    $('#b_step2').removeClass('bg-info').removeClass("bg-warning").removeClass("text-dark")
+                        .addClass("bg-success");
+                    $('#b_step2 p').removeClass('text-dark').addClass("text-light");
+                    $('#b_step3').removeClass("bg-warning").addClass("bg-info");
+
+                    $('#btnProceed').fadeOut();
+                    $('#btnContinue').fadeOut();
+                    $('#rzp-button1').fadeIn();
+                }
+            }
+
+            var _count = 0;
+
+            $('#btnAddAddressModal').on('click', function () {
+                $('#addressModal').modal('show');
+            });
+
+            $('.input_product_count').on('change', function () {
+                var id = $(this).data("id");
+                var itemCount = parseInt($(this).val());
+                items = items.filter(a => a.priceId != id);
+                if (itemCount > 0) {
+                    items.push({ priceId: id, name: $(this).data("name"), amount: $(this).data("amount"), itemCount: itemCount });
+                }
+                showSummary();
+                var total = items.reduce((sum, i) => sum + i.amount * i.itemCount, 0);
+                $('#lblgrandTotal').html(total + @Model.Fees.PlatformFee + @Model.Fees.DeliveryFee + " Rs.");
+            });
+
+            $('#btnProceed').on('click', function () {
+
+                if (totalItems == 0) {
+                    toastr.error("Please select an item to proceed.");
+                    return false;
+                }
+                var _orderId = sessionStorage.getItem("InPGOrder") || null;
+                post('NewOrder', items.map(i => ({ orderId: _orderId, priceId: i.priceId, itemCount: i.itemCount })), function (result) {
+                    sessionStorage.setItem("InPGOrder", result.orderId);
+                    sessionStorage.setItem("currStep", "2");
+                    // Shows the total the server worked out.
+                    getOrderDetails(result.orderId);
+                    $('#b_step1').removeClass('bg-info').removeClass("text-dark")
+                        .addClass("bg-success");
+                    $('#b_step1 p').removeClass('text-dark').addClass("text-light");
+                    $('#b_step2').removeClass("bg-warning").addClass("bg-info");
+                    $('#menuTab1').removeClass("show");
+                    activeTab("dvStep2");
+                    $('#btnProceed').fadeOut();
+                    $('#btnContinue').fadeIn();
+                });
+            });
+
+
+
+            $('#btnAddAddress').on('click', function () {
+                if ($('#txtAdd1').val().trim().length == 0) {
+                    toastr.error("Address line 1 is mandatory!");
+                    return false;
+                }
+                if ($('#txtAdd2').val().trim().length == 0) {
+                    toastr.error("Address line 2 is mandatory!");
+                    return false;
+                }
+                if ($('#txtpincode').val().trim().length == 0) {
+                    toastr.error("Pincode is mandatory!");
+                    return false;
+                }
+                if ($('#selState').val() == "-1") {
+                    toastr.error("State is mandatory!");
+                    return false;
+                }
+                if ($('#selCountry').val() == "-1") {
+                    toastr.error("Country is mandatory!");
+                    return false;
+                }
+                var _data = {
+                    street: $('#txtAdd1').val().trim(),
+                    city: $('#txtAdd2').val().trim(),
+                    state: $('#selState').val().trim(),
+                    pincode: $('#txtpincode').val().trim(),
+                    countryCode: $('#selCountry').val().trim()
+                };
+                post('AddAddress', _data, function () {
+                    $('#addressModal').modal('hide');
+                    window.location.reload();
+                });
+
+            });
+
+            $('.address-select').on('click', function () {
+                var addressId = $(this).data("id");
+                $('.address-select').removeClass("border border-success").removeClass("shadow shadow-md");
+                $(this).addClass("border border-success").addClass("shadow shadow-md");
+                $('.address-select p').removeClass("text-light").addClass("text-dark");
+                $(this).first("p").removeClass("text-dark").addClass("text-light");
+                sessionStorage.setItem("selectedAddress", addressId);
+                selectedAddress = addressId;
+            });
+
+            $('#btnContinue').on('click', function () {
+
+                addresses = [] = @(Html.Raw(addressList));
+                if (addresses.length == 0) {
+                    toastr.error("Please add address to continue.");
+                    return false;
+                }
+                else if (selectedAddress == "" || selectedAddress == null) {
+                    toastr.error("Please select an address to continue.");
+                    return false;
+                }
+                post('UpdateOrderStatus', { orderId: sessionStorage.getItem("InPGOrder"), addressId: sessionStorage.getItem("selectedAddress") }, function () {
+                    sessionStorage.setItem("currStep", "3");
+                    window.location.reload();
+                });
+            });
+
+
+            $('#rzp-button1').on('click', function (e) {
+                e.preventDefault();
+                var _payOrder = sessionStorage.getItem("InPGOrder");
+                post('CreatePayment', { orderId: _payOrder }, function (result) {
+                        var options = {
+                            "key": result.key,
+                            "amount": result.orderAmount, // Amount is in currency subunits. Default currency is INR. Hence, 50000 refers to 50000 paise
+                            "currency": result.currency,
+                            "name": "eLaundry Sewa", //your business name
+                            "description": "Online Laundry Service",
+                            "image": getBaseUrl() + '/img/logo.png',
+                            "order_id": result.orderId, //This is a sample Order ID. Pass the `id` obtained in the response of Step 1
+                            "callback_url": getBaseUrl(),// + "/PaymentCallback?orderId="+sessionStorage.getItem("InPGOrder"),
+                            "prefill": { //We recommend using the prefill parameter to auto-fill customer's contact information especially their phone number
+                                "name": "@(user?.FirstName) @(user?.LastName)", //your customer's name
+                                "email": "@(user?.Email)",
+                                "contact": "@(user?.PhoneNumber)" //Provide the customer's phone number for better conversion rates
+                            },
+                            config: {
+                                display: {
+                                    blocks: {
+                                        banks: {
+                                            name: 'Most Used Methods',
+                                            instruments: [
+                                                {
+                                                    method: 'upi',
+                                                    wallets: ['freecharge']
+                                                },
+                                                {
+                                                    method: 'upi'
+                                                },
+                                            ],
+                                        },
+                                    },
+                                    sequence: ['block.banks'],
+                                    preferences: {
+                                        show_default_blocks: true,
+                                    },
+                                },
+                            },
+                            "notes": {
+                                "address": "Webportal-eLaundry Sewa, Gangtok"
+                            },
+                            "theme": {
+                                "color": "#3399cc"
+                            }
+                        };
+                        // The server checks the result with Razorpay; this only tells it when to look.
+                        options.handler = function () {
+                            post('PaymentCallback', { orderId: _payOrder, isSuccess: true }, function (result) {
+                                if (result.paid) sessionStorage.clear();
+                                $('#paymentCallbackModal').modal('show');
+                                $(result.paid ? '#payment-callback' : '#payment-failure').fadeIn();
+                                $('.txtOrderId').text(_payOrder);
+                            });
+                        };
+                        var rzp1 = new Razorpay(options);
+                        rzp1.on('payment.failed', function (response) {
+                            post('PaymentCallback', {
+                                orderId: _payOrder,
+                                isSuccess: false,
+                                code: response.error.code,
+                                paymentFailureDescription: response.error.description,
+                                paymentSource: response.error.source,
+                                paymentFailureStep: response.error.step,
+                                paymentFailureReason: response.error.reason
+                            }, function () { });
+                        });
+                        rzp1.open();
+                });
+            });
+        });
+
+        function getOrderDetails(orderId) {
+
+            busy(true);
+            $.ajax({
+                url: '/Order/Create?handler=GetOrderDetails&OrderId=' + orderId,
+                type: 'GET',
+                contentType: "application/json",
+                dataType: 'json',
+                success: function (result) {
+                    busy(false);
+                    $('.input_product_count').val("");
+                    items = result.Items.map(i => ({ priceId: i.PriceId, name: i.Name, amount: i.ItemPrice, itemCount: i.ItemCount }));
+                    items.forEach(i => $('#p_' + i.priceId).val(i.itemCount));
+                    showSummary();
+                    $('#lblgrandTotal').html(result.Amount + " Rs.");
+                    $('#lblAmounttoPay').html(result.Amount + " Rs.");
+                },
+                error: failed
+            });
+        }
+
+        function getBaseUrl() {
+            var getUrl = window.location;
+            var baseurl = getUrl.origin; 
+
+            return baseurl;
+        }
+
+        function goBack(index) {
+            if (index == 1) {
+                sessionStorage.setItem("currStep", 2);
+                window.location.reload();
+            }
+            else {
+                sessionStorage.setItem("currStep", 1);
+                window.location.reload();
+            }
+
+        }
+        function activeTab(tab) {
+            $('#dvStep1').removeClass("show");
+            $('.nav-tabs a[href="#' + tab + '"]').tab('show');
+        };
+    </script>
+
+    }

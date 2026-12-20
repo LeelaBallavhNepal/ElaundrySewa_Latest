@@ -1,0 +1,140 @@
+using ELaundry.Web.Data;
+using Microsoft.EntityFrameworkCore;
+using static ELaundry.Web.Data.Enums;
+
+namespace ELaundry.Web.Mobile
+{
+    public static class OrderFlow
+    {
+        /// <summary>What a servicer does next, per status.</summary>
+        public static readonly IReadOnlyDictionary<OrderStatus, OrderStatus> Next = new Dictionary<OrderStatus, OrderStatus>
+        {
+            [OrderStatus.ForPickup] = OrderStatus.PickedUp,
+            [OrderStatus.PickedUp] = OrderStatus.Washing,
+            [OrderStatus.Washing] = OrderStatus.Ready,
+            [OrderStatus.Ready] = OrderStatus.InDelivery,
+            [OrderStatus.InDelivery] = OrderStatus.Completed,
+        };
+
+        /// <summary>Changes the status only if it is still <paramref name="from"/>, so two people can't act on the same step.</summary>
+        public static async Task<bool> Move(ApplicationDbContext db, Guid id, OrderStatus from, OrderStatus to, string userId)
+        {
+            await using var tx = await db.Database.BeginTransactionAsync();
+            var now = DateTime.Now;
+            var changed = await db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE Orders SET OrderStatus = {(int)to}, LastUpdatedOn = {now} WHERE Id = {id} AND OrderStatus = {(int)from}");
+            if (changed == 0) return false;
+            if (to is OrderStatus.Completed or OrderStatus.Cancelled) await Rewards.OrderEnded(db, id, delivered: to == OrderStatus.Completed);
+            await Record(db, id, to, now, userId);
+            await tx.CommitAsync();
+            return true;
+        }
+
+        public static async Task<bool> Accept(ApplicationDbContext db, Guid id, string userId, double marginPercent)
+        {
+            await using var tx = await db.Database.BeginTransactionAsync();
+            var now = DateTime.Now;
+            var changed = await db.Database.ExecuteSqlInterpolatedAsync(
+                $@"UPDATE Orders SET ServicerId = {userId}, MarginPercent = {marginPercent}, OrderStatus = {(int)OrderStatus.ForPickup}, LastUpdatedOn = {now}
+                   WHERE Id = {id} AND ServicerId IS NULL AND AddressId IS NOT NULL AND (ShopId IS NULL OR ShopId = {userId})
+                     AND OrderStatus IN ({(int)OrderStatus.Confirmed}, {(int)OrderStatus.ForPickup})");
+            if (changed == 0) return false;
+            await Record(db, id, OrderStatus.ForPickup, now, userId);
+            await tx.CommitAsync();
+            return true;
+        }
+
+        private static Task Record(ApplicationDbContext db, Guid id, OrderStatus status, DateTime at, string userId)
+        {
+            db.OrderEvents.Add(new OrderEvent { Id = Guid.NewGuid(), OrderId = id, Status = status, At = at, ByUserId = userId });
+            return db.SaveChangesAsync();
+        }
+    }
+
+    /// <summary>How an order's total is shared: the laundry keeps the rest after the platform fee and margin.</summary>
+    public record OrderMoney(double Clothes, double Margin, double Earnings)
+    {
+        /// <param name="amount">The total before any coin discount.</param>
+        public static OrderMoney Of(double amount, double platformFee, double deliveryFee, double marginPercent)
+        {
+            var clothes = amount - platformFee - deliveryFee;
+            var margin = Math.Round(clothes * marginPercent / 100, 2);
+            return new OrderMoney(clothes, margin, Math.Round(amount - platformFee - margin, 2));
+        }
+    }
+
+    public enum Viewer { Customer, AssignedServicer, Browsing }
+
+    public static class OrderView
+    {
+        public static string Number(Guid id) => "ELS-" + id.ToString("N")[..6].ToUpperInvariant();
+
+        public static Dictionary<string, object?> From(Orders o, Viewer viewer)
+        {
+            var view = new Dictionary<string, object?>
+            {
+                ["id"] = o.Id,
+                ["number"] = Number(o.Id),
+                ["status"] = o.OrderStatus.ToString(),
+                ["orderedOn"] = o.OrderedOn,
+                ["amount"] = o.Amount,
+                ["discount"] = o.Discount,
+                ["paymentMethod"] = o.PaymentMethod ?? "Website order",
+                ["pieces"] = o.Items.Sum(i => i.ItemCount),
+                ["items"] = o.Items.Select(i => new { name = i.ItemName ?? i.ItemType, count = i.ItemCount, price = i.ItemPrice, note = i.Note }),
+                ["pickupFrom"] = o.PickupFrom,
+                ["pickupTo"] = o.PickupTo,
+                ["deliveryFrom"] = o.DeliveryFrom,
+                ["deliveryTo"] = o.DeliveryTo,
+                ["preferences"] = (o.Preferences ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries),
+                ["instructions"] = o.Instructions,
+                ["shop"] = o.ShopName,
+                ["atCounter"] = o.AtCounter,
+                ["canDecline"] = viewer == Viewer.Browsing && o.ShopId != null && o.OrderStatus == OrderStatus.Confirmed,
+                ["area"] = o.Address == null ? null : $"{o.Address.City} {o.Address.Pincode}",
+            };
+            // Home address, name and phone are shared only with the servicer who took the job.
+            if (viewer != Viewer.Browsing)
+            {
+                view["address"] = o.Address;
+                view["customer"] = $"{o.User.FirstName} {o.User.LastName}".Trim();
+                view["phone"] = o.Address?.ContactPhone ?? o.User.PhoneNumber;
+            }
+            if (viewer == Viewer.AssignedServicer)
+            {
+                var money = OrderMoney.Of(o.Amount + o.Discount, o.PlatformFee, o.DeliveryFee, o.MarginPercent);
+                view["platformFee"] = o.PlatformFee;
+                view["margin"] = money.Margin;
+                view["earnings"] = money.Earnings;
+            }
+            if (viewer == Viewer.Customer)
+            {
+                view["deliveryPin"] = o.DeliveryPin;
+                view["canCancel"] = o.PaymentMethod != null && (o.OrderStatus == OrderStatus.Confirmed || o.OrderStatus == OrderStatus.ForPickup);
+            }
+            return view;
+        }
+
+        public static async Task<Dictionary<string, object?>> WithHistory(ApplicationDbContext db, Orders o, Viewer viewer)
+        {
+            var view = From(o, viewer);
+            view["history"] = (await db.OrderEvents.AsNoTracking().Where(e => e.OrderId == o.Id).OrderBy(e => e.At).ToListAsync())
+                .Select(e => new { status = e.Status.ToString(), at = e.At });
+            if (viewer == Viewer.Customer)
+            {
+                var rating = await db.ShopRatings.AsNoTracking().SingleOrDefaultAsync(r => r.OrderId == o.Id);
+                view["canRate"] = o.OrderStatus == OrderStatus.Completed && o.ServicerId != null;
+                view["stars"] = rating?.Stars;
+                view["comment"] = rating?.Comment;
+                view["coinsEarned"] = await db.CoinEntries.Where(c => c.OrderId == o.Id && c.Kind == CoinKind.OrderReward).Select(c => c.Coins).SingleOrDefaultAsync();
+            }
+            if (viewer == Viewer.Customer && o.ServicerId != null)
+                view["servicer"] = await db.Users.Where(u => u.Id == o.ServicerId)
+                    .Select(u => new { name = o.ShopName ?? u.FirstName + " " + u.LastName, phone = u.PhoneNumber }).SingleOrDefaultAsync();
+            if (viewer == Viewer.AssignedServicer)
+                view["tags"] = (await db.GarmentTags.AsNoTracking().Where(t => t.OrderId == o.Id).OrderBy(t => t.Number).ToListAsync())
+                    .Select(t => new { t.Code, t.Number, item = t.ItemName, scanned = t.ScannedStatus == o.OrderStatus });
+            return view;
+        }
+    }
+}

@@ -1,0 +1,210 @@
+﻿@page
+@model ELaundry.Web.Areas.Identity.Pages.Account.Manage.SavedAddressModel
+@{
+    ViewData["Title"] = "Saved Address";
+
+    ViewData["ActivePage"] = ManageNavPages.SavedAddresses;
+}
+
+<div class="row">
+    <div class="col-md-12 mb-2">
+        <p>
+            <b>Saved Addresses</b> 
+            <button type="button" class="btn btn-sm btn-default border border-dark float-end" id="btnAddAddressModal" data-toggle="modal" data-target="#addressModal">
+                + Add New Address
+            </button>
+        </p>
+    </div>
+    <div class="col-md-12">
+        <partial name="_StatusMessage" for="StatusMessage" />
+
+        @if (Model.Addresses != null && Model.Addresses.Count > 0)
+        { 
+            foreach (var item in Model.Addresses)
+            {
+                <div class="col-md-12 mb-3 border-bottom">
+                    <div class="">
+                        <p>
+                            <span class="float-end">
+                                <a role="button" style="text-decoration:none"
+                           class="text-primary me-2 address-select" data-id="@item.Id"
+                           data-street="@item.Street" data-city="@item.City" data-state="@item.State" data-pincode="@item.Pincode"
+                           id="btnAddAddressModal" data-toggle="modal" data-target="#addressModal">
+                                    <i class="fa fa-edit text-primary"></i>
+                                </a>
+
+                                <a href="javascript:void(0)" style="text-decoration:none" data-id="@item.Id" class="text-primary address-delete"><i class="fa fa-trash text-danger"></i></a>
+
+                            </span>
+                            <span>@item.Street, @item.City, <br> @item.State - @item.Pincode</span>
+                        </p>
+                    </div>
+
+                </div>
+            }
+
+        }
+    </div>
+</div>
+<div class="modal" id="addressModal" tabindex="-1" role="dialog" data-backdrop="static"
+     aria-labelledby="exampleModalLabel" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="addressModalLabel">Add Address</h5>
+                <button type="button" class="close modal-close border-0" data-id="addressModal" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group row">
+                    <div class="col-md-6">
+                        <label>Address Line 1</label>
+                        <input class="form-control mb-2" placeholder="House no, Street Address" id="txtAdd1" />
+                    </div>
+                    <div class="col-md-6">
+                        <label>Address Line 2</label>
+                        <input class="form-control mb-2" placeholder="Landmark" id="txtAdd2" />
+                    </div>
+                    <div class="col-md-4">
+                        <label>State</label>
+                        <select class="form-control mb-2" id="selState">
+                            <option value="-1" disabled selected>Select</option>
+                            <option value="SK">
+                                Sikkim
+                            </option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label>Country</label>
+                        <select class="form-control mb-2" id="selCountry">
+                            <option value="IN" selected>
+                                India
+                            </option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label>Pincode</label>
+                        <input class="form-control mb-2" id="txtpincode" placeholder="Pincode" />
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary modal-close" data-id="addressModal" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="btnAddAddress">Save changes</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts{
+    <script type="text/javascript">
+        $(document).ready(function () {
+            var selectedId = null;
+             $('#btnAddAddressModal').on('click', function () {
+                $('#addressModal').modal('show');
+            });
+
+            $('.address-delete').on('click',function(){
+
+
+                var _id = $(this).data("id");
+                var _data = { 
+                    id: _id
+                };
+                $('#main').fadeOut(); $('#loader').fadeIn();
+                $.ajax({
+                    url: '/Identity/Account/Manage/SavedAddress?handler=Delete',
+                    type: 'POST',
+                    contentType: "application/json",
+                    dataType: 'json',
+                    async: true,
+                    headers: {
+                        RequestVerificationToken:
+                            $('input:hidden[name="__RequestVerificationToken"]').val()
+                    },
+                    data: JSON.stringify(_data),
+                    success: function (result) {
+                        $('#main').fadeIn(); $('#loader').fadeOut();
+                         
+                        $('#addressModal').modal('hide');
+                        window.location.reload();
+
+                    },
+                    error: function (xhr, status, error) {
+                        $('#main').fadeIn(); $('#loader').fadeOut();
+                        console.error("Error:", error);
+                        // console.log("Status:", status);
+                        // console.log("Response Text:", xhr.responseText);
+                    }
+                });
+            });
+
+            $('.address-select').on('click', function () {
+                $('#txtAdd1').val($(this).data("street"));
+                $('#txtAdd2').val($(this).data("city"));
+                $('#selState').val($(this).data("state"));
+                $('#txtpincode').val($(this).data("pincode"));
+                selectedId = $(this).data("id");
+            });
+
+            $('#btnAddAddress').on('click', function () {
+                if ($('#txtAdd1').val().trim().length == 0) {
+                    toastr.error("Address line 1 is mandatory!");
+                    return false;
+                }
+                if ($('#txtAdd2').val().trim().length == 0) {
+                    toastr.error("Address line 2 is mandatory!");
+                    return false;
+                }
+                if ($('#txtpincode').val().trim().length == 0) {
+                    toastr.error("Pincode is mandatory!");
+                    return false;
+                }
+                if ($('#selState').val() == "-1") {
+                    toastr.error("State is mandatory!");
+                    return false;
+                }
+                if ($('#selCountry').val() == "-1") {
+                    toastr.error("Country is mandatory!");
+                    return false;
+                }
+                var _data = {
+                    street: $('#txtAdd1').val().trim(),
+                    city: $('#txtAdd2').val().trim(),
+                    state: $('#selState').val().trim(),
+                    pincode: $('#txtpincode').val().trim(),
+                    countryCode: $('#selCountry').val().trim(),
+                    id: selectedId
+                };
+                $('#main').fadeOut(); $('#loader').fadeIn();
+                $.ajax({
+                    url: '/Identity/Account/Manage/SavedAddress?handler=Edit',
+                    type: 'POST',
+                    contentType: "application/json",
+                    dataType: 'json',
+                    async: true,
+                    headers: {
+                        RequestVerificationToken:
+                            $('input:hidden[name="__RequestVerificationToken"]').val()
+                    },
+                    data: JSON.stringify(_data),
+                    success: function (result) {
+                        $('#main').fadeIn(); $('#loader').fadeOut();
+                        // // console.log(result);
+                        $('#addressModal').modal('hide');
+                        window.location.reload();
+
+                    },
+                    error: function (xhr, status, error) {
+                        $('#main').fadeIn(); $('#main').fadeIn(); $('#loader').fadeOut();
+                        console.error("Error:", error);
+                        // console.log("Status:", status);
+                        // console.log("Response Text:", xhr.responseText);
+                    }
+                });
+
+            });
+        });
+    </script>
+}

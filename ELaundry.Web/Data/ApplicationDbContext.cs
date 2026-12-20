@@ -1,0 +1,48 @@
+﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+
+namespace ELaundry.Web.Data
+{
+    public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
+    {
+        public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
+            : base(options)
+        {
+        }
+
+        public DbSet<Address> Address { get; set; }
+        public DbSet<Items> Items { get; set; }
+        public DbSet<Orders> Orders { get; set; }
+        public DbSet<PaymentAccounts> PaymentAccounts { get; set; }
+        public DbSet<PriceMaster> PriceMaster { get; set; }
+        public DbSet<OrderDetail> OrderDetail { get; set; }
+        public DbSet<ItemCategory> Categories { get; set; }
+        public DbSet<ApiToken> ApiTokens { get; set; }
+        public DbSet<OrderEvent> OrderEvents { get; set; }
+        public DbSet<PlatformSettings> PlatformSettings { get; set; }
+        public DbSet<Shop> Shops { get; set; }
+        public DbSet<ShopItem> ShopItems { get; set; }
+        public DbSet<GarmentTag> GarmentTags { get; set; }
+        public DbSet<RewardSettings> RewardSettings { get; set; }
+        public DbSet<CoinEntry> CoinEntries { get; set; }
+        public DbSet<Offer> Offers { get; set; }
+        public DbSet<ShopRating> ShopRatings { get; set; }
+
+        protected override void OnModelCreating(ModelBuilder builder)
+        {
+            base.OnModelCreating(builder);
+            builder.Entity<PlatformSettings>().Property(s => s.Id).ValueGeneratedNever();
+            builder.Entity<RewardSettings>().Property(s => s.Id).ValueGeneratedNever();
+            builder.Entity<CoinEntry>().HasOne<ApplicationUser>().WithMany().HasForeignKey(c => c.UserId);
+            builder.Entity<ShopRating>().HasOne<Orders>().WithOne().HasForeignKey<ShopRating>(r => r.OrderId);
+            builder.Entity<ShopRating>().HasIndex(r => r.LaundryId);
+            builder.Entity<ApiToken>().HasIndex(a => a.TokenHash).IsUnique();
+            builder.Entity<ApiToken>().HasOne<ApplicationUser>().WithMany().HasForeignKey(a => a.UserId);
+            builder.Entity<OrderEvent>().HasOne<Orders>().WithMany().HasForeignKey(a => a.OrderId);
+            builder.Entity<Shop>().HasOne<ApplicationUser>().WithOne().HasForeignKey<Shop>(s => s.LaundryId);
+            builder.Entity<ShopItem>().HasOne<Shop>().WithMany().HasForeignKey(i => i.LaundryId);
+            builder.Entity<GarmentTag>().HasOne<Orders>().WithMany().HasForeignKey(t => t.OrderId);
+            builder.Entity<GarmentTag>().HasIndex(t => new { t.OrderId, t.Number }).IsUnique(); // two requests can't tag an order twice
+        }
+    }
+}

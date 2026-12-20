@@ -1,0 +1,45 @@
+﻿@page
+@model ELaundry.Web.Areas.Riders.Pages.IndexModel
+@{
+}
+
+Riders Home
+
+@section Scripts{
+    <script type="text/javascript">
+        var connection = new signalR.HubConnectionBuilder().withUrl("/notificationHub").build();
+
+        connection.on("ReceiveNotification", function (message) {
+            // Handle the received notification (e.g., display a notification to the rider)
+            console.log(message);
+        });
+
+        connection.start().then(function () {
+            console.log("Connected to NotificationHub.");
+
+            // After connecting, get the connection ID
+            connection.invoke("GetConnectionId").then(function (connectionId) {
+                console.log("Connection ID:", connectionId);
+
+                // Send the connection ID to the server for association with the user
+                $.ajax({
+                    type: "POST",
+                    url: "/Riders?handler=AssociateConnectionId",
+                    headers: {
+                        RequestVerificationToken:
+                            $('input:hidden[name="__RequestVerificationToken"]').val()
+                    },
+                    data: { connectionId: connectionId },
+                    success: function () {
+                        console.log("Connection ID associated with the user.");
+                    },
+                    error: function (error) {
+                        console.error("Error associating connection ID:", error);
+                    }
+                });
+            });
+        }).catch(function (err) {
+            return console.error(err.toString());
+        });
+    </script>
+}

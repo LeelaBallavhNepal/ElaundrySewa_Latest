@@ -1,0 +1,96 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - ELaundry Sewa | Your Convenient Laundry Service</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css"> 
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/ELaundry.Web.styles.css" asp-append-version="true" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css" />
+     <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Helvetica">
+    <meta name="description" content="Discover the convenience of eLaundrySewa – Your go-to solution for effortless and reliable laundry services. Schedule a pick-up, and we'll deliver freshness to your doorstep.">
+    <meta name="keywords" content="eLaundrySewa, laundry service, online laundry, doorstep laundry, laundry delivery, laundry cleaning, dry cleaning, Gangtok laundry serivice, nearby laundry service">
+    <meta name="author" content="Shakyens">
+
+    <!-- Open Graph / Facebook Meta Tags -->
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="eLaundrySewa – Your Convenient Laundry Service">
+    <meta property="og:description" content="Discover the convenience of eLaundrySewa – Your go-to solution for effortless and reliable laundry services. Schedule a pick-up, and we'll deliver freshness to your doorstep.">
+    <meta property="og:url" content="https://www.elaundrysewa.in">
+    <meta property="og:image" content="https://www.elaundrysewa.in/img/logo.png">
+
+    <!-- Twitter Meta Tags -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="eLaundrySewa – Your Convenient Laundry Service">
+    <meta name="twitter:description" content="Discover the convenience of eLaundrySewa – Your go-to solution for effortless and reliable laundry services. Schedule a pick-up, and we'll deliver freshness to your doorstep.">
+    <meta name="twitter:image" content="https://www.elaundrysewa.in/img/elaundrySewa_banner_1.jpg">
+
+</head>
+<body>
+    <header>
+        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-dark bg-dark shadow shadow-lg border-bottom box-shadow mb-3">
+            <div class="container">
+                <a href="~/" class="navbar-brand"> 
+                    <img src="~/img/logo.png" width="45" alt="" class="d-inline-block align-middle mr-2">
+                   
+                    <span class="font-weight-bold">eLaundry Sewa</span>
+                </a> 
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
+                        aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
+                    <ul class="navbar-nav flex-grow-1">
+                        <li class="nav-item">
+                            <a class="nav-link" asp-area="" asp-page="/Index">Home</a>
+                        </li>
+                       
+                    </ul>
+                    <partial name="_LoginPartial" />
+                </div>
+            </div>
+        </nav>
+    </header>
+    <div id="loader" class="loader text-center bg-white min-vh-100" style="align-items:center; align-content:center">
+        <img class="washing-machine" width="250" src="~/img/loader.gif" alt="loading ...">
+       
+    </div>
+    <main role="main" id="main" class="pb-3 bg-white bg-gradient"> 
+        @RenderBody()
+    </main>
+
+    <footer class="border-top footer text-muted">
+        <div class="container">
+            &copy; 2023 - eLaundry Sewa - <a asp-area="" asp-page="/Privacy">Privacy</a>
+            <span class="float-end">
+                Designed & Developed by Shakyens
+            </span>
+        </div>
+    </footer>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@@popperjs/core@2.9.2/dist/umd/popper.min.js"></script>
+    <script src="https://maxcdn.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js"></script>
+
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"
+            integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js" integrity="sha512-VEd+nq25CkR676O+pLBnDW09R7VQX9Mdiij052gVCp5yVH3jGtH70Ho/UUv4mJDsEdTvqRCFZg0NKGiojGnUCw=="
+            crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+    <script src="~/js/signalr/dist/browser/signalr.min.js"></script>
+
+    @await RenderSectionAsync("Scripts", required: false)
+    <script type="text/javascript">
+        $(document).ready(function () {
+            $("#loader").hide();
+            
+        }); 
+      
+    </script>
+</body>
+</html>

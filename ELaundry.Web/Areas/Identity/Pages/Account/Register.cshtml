@@ -1,0 +1,110 @@
+﻿@page
+@model RegisterModel
+@{
+    ViewData["Title"] = "Register";
+}
+
+<div style="background: url(/img/back.jpeg);
+    background-repeat: no-repeat;
+    background-position: right;
+    background-size: 250px;
+    background-position-y: bottom;
+">
+    <div class="container">
+        <div class="row">
+            <div class="col-md-4 offset-md-4 col-sm-6 offset-sm-3" style="margin-top:30px">
+
+                <div class="card shadow shadow-sm">
+                    <div clas="card-header" style="padding-top:20px; padding-left:12px">
+                        <div style="display:inline-flex">
+                            <div style="margin-right:10px">
+                                <img src="~/img/logo.png" style="height:50px; width:50px" />
+                            </div>
+                            <div>
+                                <h5 style="margin-bottom:0px; margin-top:3.5px">Register</h5>
+                                <p class="text-muted">Register to continue</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <form id="registerForm" asp-route-returnUrl="@Model.ReturnUrl" asp-route-registerType="@Model.RegisterType" method="post">
+
+                            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+                            <div class="form-group row">
+                                <div class="col-md-6">
+                                    <div class="form-floating mb-2">
+                                        <input asp-for="Input.FirstName" class="form-control" autocomplete="firstname" aria-required="true" />
+                                        <label asp-for="Input.FirstName"></label>
+                                        <span asp-validation-for="Input.FirstName" class="text-danger"></span>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="form-floating mb-2">
+                                        <input asp-for="Input.LastName" class="form-control" autocomplete="lastname" aria-required="true" />
+                                        <label asp-for="Input.LastName"></label>
+                                        <span asp-validation-for="Input.LastName" class="text-danger"></span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-floating mb-2">
+                                <input asp-for="Input.PhoneNumber" class="form-control" autocomplete="phonenumber" aria-required="true" />
+                                <label asp-for="Input.PhoneNumber"></label>
+                                <span asp-validation-for="Input.PhoneNumber" class="text-danger"></span>
+                            </div>
+                            <div class="form-floating mb-2">
+                                <input asp-for="Input.Email" class="form-control" autocomplete="email" aria-required="true" />
+                                <label asp-for="Input.Email"></label>
+                                <span asp-validation-for="Input.Email" class="text-danger"></span>
+                            </div>
+                            <div class="form-floating mb-2">
+                                <input asp-for="Input.Password" class="form-control" autocomplete="new-password" aria-required="true" />
+                                <label asp-for="Input.Password"></label>
+                                <span asp-validation-for="Input.Password" class="text-danger"></span>
+                            </div>
+                            <div class="form-floating mb-2">
+                                <input asp-for="Input.ConfirmPassword" class="form-control" autocomplete="new-password" aria-required="true" />
+                                <label asp-for="Input.ConfirmPassword"></label>
+                                <span asp-validation-for="Input.ConfirmPassword" class="text-danger"></span>
+                            </div>
+                            <button id="registerSubmit" type="submit" class="w-100 btn btn-lg btn-primary">Sign up</button>
+                            <p>
+                                <a asp-page="./Login" class="text-primary" asp-route-returnUrl="@Model.ReturnUrl">Already have account? Login here</a>
+                            </p>
+                        </form>
+                    </div>
+                    @if (Model.RegisterType == null)
+                    {
+                        <div class="card-footer">
+                            <section>
+
+                                @{
+                                    if ((Model.ExternalLogins?.Count ?? 0) == 0)
+                                    {
+                                    }
+                                    else
+                                    {
+                                        <form id="external-account" asp-page="./ExternalLogin" asp-route-returnUrl="@Model.ReturnUrl" method="post" class="form-horizontal">
+                                            <div>
+                                                <p>
+                                                    @foreach (var provider in Model.ExternalLogins!)
+                                                    {
+                                                        <button type="submit" class="btn btn-danger w-100 btn-lg" name="provider" value="@provider.Name" title="Log in using your @provider.Name account"><i class="fa fa-google"></i> Continue with @provider.Name</button>
+                                                    }
+                                                </p>
+                                            </div>
+                                        </form>
+                                    }
+                                }
+                            </section>
+                        </div>
+                    }
+
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    }

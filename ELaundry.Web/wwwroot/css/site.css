@@ -1,0 +1,82 @@
+html {
+    font-size: 14px;
+}
+
+@media (min-width: 768px) {
+    html {
+        font-size: 16px;
+    }
+
+}
+.landing-page {
+    background: url('/img/back.jpeg');
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-position: right;
+}
+@media (max-width :750px){
+    .landing-page {
+        background: white;
+        background-size: contain;
+        background-repeat: no-repeat;
+        background-position: right;
+    }
+}
+
+html {
+    position: relative;
+    min-height: 100%;
+}
+
+body {
+    margin-bottom: 60px;
+}
+
+
+
+.blink_inprocess {
+    animation: blinker 2s linear infinite;
+    width: 12px;
+    height: 12px;
+    display: inline-block;
+    border: 1px solid orange;
+    background-color: orange;
+    border-radius: 100%;
+}
+
+@keyframes blinker {
+    50% {
+        opacity: 0.6;
+    }
+}
+
+.badge {
+    background-color: #0dcaf0; 
+    border-radius: 50%;
+    box-shadow: 1px 1px 1px black;
+    color: white;
+    height: 40px;
+    font-size:14px;
+    min-width: 40px;
+    padding: 4px 3px 0 3px;
+    text-align: center;
+}
+
+.field-validation-error {
+    color: red;
+    font-size: 0.9em;
+    /* Add any additional styles as needed */
+}
+
+/* Optional: Style for the form group when there is a validation error */
+.form-group.has-validation-error {
+    border: 1px solid red;
+    padding: 5px;
+}
+ .dv-hide{
+     display:none;
+ }
+
+ a{
+     text-decoration:none;
+ }

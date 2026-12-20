@@ -1,0 +1,297 @@
+﻿@page
+@using Microsoft.AspNetCore.Identity
+@using System.ComponentModel.DataAnnotations
+@inject SignInManager<ApplicationUser> SignInManager
+@model ELaundry.Web.Pages.IndexModel
+@{
+    ViewData["Title"] = "Home";
+}
+@functions {
+    public string GetEnumDisplayName(Enum value)
+    {
+        var field = value.GetType().GetField(value.ToString());
+        var displayAttribute = (DisplayAttribute)Attribute.GetCustomAttribute(field, typeof(DisplayAttribute));
+
+        return displayAttribute?.Name ?? value.ToString();
+    }
+}
+@{
+    int recoCount = 0;
+}
+<div class="bg-white bg-gradient border-bottom">
+    <div class="container">
+        <div class="jumbotron jumbotron-fluid landing-page">
+            <div class="container my-5 py-5">
+
+                <h1 class="display-4">It's time for laundry!</h1>
+                <p class="lead">
+                    Effortless Cleanliness, Delivered to Your Door – Your Laundry, Our Priority. <br />
+                    It's only few clicks away.
+                </p>
+                <p>
+                    &nbsp;
+                </p>
+                @if (SignInManager.IsSignedIn(User))
+                {
+                    if (Model.PendingOrders != null)
+                    {
+                        var curStep = @Model.PendingOrders.OrderStatus == Enums.OrderStatus.PendingAddress ? 2 : 3;
+
+                        <a class="btn btn-info btn-lg" asp-page="/Order/Create"
+                   onclick="continueOrder('@curStep', '@Model.PendingOrders.Id', '@(Model.PendingOrders?.Address!=null? Model.PendingOrders.Address.Id.ToString(): "")')">
+                            Continue with previous order &gt;
+                        </a>
+                    }
+                    else
+                    {
+
+                        <a class="btn btn-info btn-lg" asp-page="/Order/Create" onclick="sessionStorage.clear()">
+                            + New Order
+                        </a>
+                    }
+                }
+                else
+                {
+                    <a class="btn btn-info btn-lg" asp-area="Identity" asp-page="/Account/Login">Get Started <i class="fa fa-arrow-right"></i> </a>
+                }
+                 
+                <p>&nbsp;</p>
+            </div>
+        </div>
+    </div>
+</div>
+@if (User.Identity.IsAuthenticated && Model.Orders != null && Model.Orders.Count > 0)
+{
+    int _index = 0;
+    recoCount = Model.Orders.Count;
+    <div class="container" style="max-width:1360px">
+        <div class="row">
+            <div class="card border-0 shadow shadow-lg" style="top:-60px">
+                <div class="card-header bg-white border-0">
+                    <h5 class="mt-2">
+                        Recent Orders
+
+                        <span class="float-end"><a asp-area="Identity" asp-page="/Account/Manage/OrdersList" class="btn btn-default btn-sm border border-dark">View all</a></span><br />
+                        <span class="text-muted" style="font-size:small">Showing top 5 orders</span>
+                    </h5>
+
+                </div>
+                <div class="card-body">
+                    <div class="col-md-12 my-2">
+
+
+
+                        @foreach (var item in Model.Orders)
+                        {
+                            string _icon = "";
+                            string _className = "alert-warning";
+                            if (item.OrderStatus == Enums.OrderStatus.Completed)
+                            {
+                                _icon = "check-circle text-success";
+                                _className = "alert alert-success";
+                            }
+                            if (item.OrderStatus == Enums.OrderStatus.ForPickup)
+                            {
+                                _icon = "motorcycle text-warning";
+                                _className = "alert bg-white";
+                            }
+                            if (item.OrderStatus == Enums.OrderStatus.InDelivery)
+                            {
+                                _icon = "motorcycle text-warning";
+                                _className = "alert bg-white";
+                            }
+                            if (item.OrderStatus == Enums.OrderStatus.ConfirmOrder)
+                            {
+                                _icon = "exclamation-triangle text-warning";
+                                _className = "alert-warning";
+                            }
+                            if (item.OrderStatus == Enums.OrderStatus.PaymentFailed)
+                            {
+                                _icon = "times-circle-o text-danger";
+                                _className = "alert-danger border-danger";
+                            }
+                            if (item.OrderStatus == Enums.OrderStatus.PendingAddress)
+                            {
+                                _icon = "map-marker text-warning";
+                                _className = "alert-warning";
+                            }
+
+                            var totalItem = 0;
+                            <div class="alert border @_className shadow shadow-md">
+
+                                <p>
+                                    @if (item.OrderStatus == Enums.OrderStatus.InProgress)
+                                    {
+                                        <button class="float-end btn btn-primary btn-sm ">Continue Checkout</button>
+                                    }
+                                    <span class="float-end me-2"><i class="fa fa-@_icon" area-hidden="true"></i> @GetEnumDisplayName((Enums.OrderStatus)item.OrderStatus)</span>
+                                    <b>Order #: @item.Id</b>
+                                    <br />
+                                    <span>Ordered On: @item.OrderedOn.ToString("dd MMM yyyy")</span>
+                                    <a href="javaScript:void(0)" style="text-decoration:none" id="lbl_@_index" data-id="dv_@_index" onclick="viewMore(@_index);" class="float-end cursor-pointer btn btn-link btn-sm">
+                                        View Details
+                                    </a>
+                                </p>
+
+                                <div class="dv-hide cdb" id="dv_@_index">
+                                    <hr />
+                                    <h5>Summary</h5>
+                                    <hr />
+
+                                    @foreach (var price in item.Items)
+                                    {
+                                        var itemName = price.ItemName ?? Model.ItemNames.GetValueOrDefault(price.ItemType, price.ItemType);
+                                        totalItem += price.ItemCount;
+                                        <p style="margin-bottom:0px; margin-top:0px">
+                                            @itemName x <span>@price.ItemCount</span>: <span class="float-end price">@price.ItemPrice Rs.</span>
+                                        </p>
+                                    }
+
+                                    <hr />
+                                    <p>
+                                        Total Items: <span class="float-end" id="lblItemCount">@totalItem</span>
+                                    </p>
+                                    <p style="margin-bottom:0px; margin-top:0px">Platform fees: <span class="float-end">@item.PlatformFee Rs.</span></p>
+                                    <p style="margin-bottom:0px; margin-top:0px">Delivery / Pickup Cost: <span class="float-end">@item.DeliveryFee Rs.</span></p>
+                                    <p class="font-weight-bold" style="font-weight:bold">Grand Total: <span class="float-end" id="lblgrandTotal">@item.Amount Rs.</span> </p>
+                                    <p>&nbsp;</p>
+
+
+                                    @{
+                                        var curStep = item.OrderStatus == Enums.OrderStatus.PendingAddress ? 2 : 3;
+                                    }
+
+                                    @{
+                                        if (item.OrderStatus == Enums.OrderStatus.ConfirmOrder)
+                                        {
+                                            <a class="btn btn-info btn-lg float-end" asp-page="/Order/Create"
+                               onclick="continueOrder('@curStep', '@item.Id', '@(item?.Address!=null? item.Address.Id.ToString(): "")')">
+
+                                                Pay Now
+                                            </a>
+                                        }
+                                        else if (item.OrderStatus == Enums.OrderStatus.PendingAddress)
+                                        {
+                                            <a class="btn btn-info btn-lg float-end" asp-page="/Order/Create"
+                               onclick="continueOrder('@curStep', '@item.Id', '@(item?.Address!=null? item.Address.Id.ToString(): "")')">
+
+                                                Continue with Address
+                                            </a>
+
+                                        }
+                                        else if (item.OrderStatus == Enums.OrderStatus.PaymentFailed)
+                                        {
+                                            <a class="btn btn-info btn-lg float-end" asp-page="/Order/Create"
+                               onclick="continueOrder('@curStep', '@item.Id', '@(item?.Address!=null? item.Address.Id.ToString(): "")')">
+                                                Retry Payment
+                                            </a>
+
+                                        }
+                                        else
+                                        {
+                                            if (item.OrderDetail?.FirstOrDefault(d => d.IsSuccess) is OrderDetail paid)
+                                            {
+                                                <a class="btn btn-success btn-sm float-end">
+                                                    <span>Paid on @paid.CreatedDate.ToString("dd MMM yyyy HH:mm")</span>
+                                                </a>
+                                            }
+                                        }
+                                        _index++;
+                                    }
+
+
+                                    <p>&nbsp;</p>
+                                </div>
+
+
+                            </div>
+                        }
+
+
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+}
+@*@if(!User.Identity.IsAuthenticated){
+<div class="container my-5">
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card shadow border-success shadow-md">
+                <div class="card-body">
+                    <h5>
+                        Become a Partner
+                    </h5>
+                    <p>
+                        Register your Shop / service with us, stay ahead with customers
+                    
+                    </p>
+
+                    <a asp-page="/Account/Register" style="text-decoration:none"                     
+                    class="btn btn-success float-end" asp-route-registerType="partner"
+                    asp-area="Identity">Become a Partner</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card border-warning shadow shadow-md">
+                <div class="card-body">
+                    <h5>
+                        Become a Rider
+                    </h5>
+                    <p>
+                         Get paid for every Pickup and Delivery you do, its just simple.
+                    </p>
+
+                    <a asp-page="/Account/Register" style="text-decoration:none"                     
+                    class="btn btn-warning float-end" asp-route-registerType="rider"
+                    asp-area="Identity">Become a Rider</a>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+}
+*@
+
+@section Scripts{
+    <script type="text/javascript">
+        //$('.dv-hide').fadeOut();
+
+        function continueOrder(currStep, pendingOrderId, addressId) {
+            sessionStorage.setItem('currStep', currStep);
+            sessionStorage.setItem('InPGOrder', pendingOrderId);
+            sessionStorage.setItem('selectedAddress', addressId)
+        }
+
+        function viewMore(id) {
+            var count = @recoCount;
+            for (var i = 0; i < count; i++) {
+
+                if (i == id) {
+                    // $('#dv_'+i).addClass("dv-hide");
+                    //$('#lbl_' + i).html("Hide Details");
+                }
+                else {
+                    $('#dv_' + i).addClass("dv-hide");
+                    $('#lbl_' + i).html("View Details");
+                }
+            }
+
+
+            if ($('#dv_' + id).hasClass("dv-hide")) {
+                $('#dv_' + id).removeClass('dv-hide');
+                $('#lbl_' + id).html("Hide Details");
+            }
+            else {
+                $('#dv_' + id).addClass("dv-hide");
+                $('#lbl_' + id).html("View Details");
+            }
+        }
+    </script>
+
+}
+

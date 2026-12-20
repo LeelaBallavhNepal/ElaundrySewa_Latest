@@ -1,0 +1,43 @@
+# Builds the iPhone app on Codemagic and uploads it to TestFlight.
+# Steps to set up the accounts: mobile/elaundry_sewa/README.md
+workflows:
+  iphone:
+    name: iPhone app to TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: codemagic # the name given to the Apple key in Codemagic
+    environment:
+      flutter: 3.50.3
+      groups:
+        - elaundrysewa # holds API_BASE_URL, the server's https:// address
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.elaundrysewa.elaundrySewa
+    scripts:
+      - name: Check the server address
+        script: |
+          case "$API_BASE_URL" in
+            https://*) ;;
+            *) echo "Set API_BASE_URL to the server's https:// address. An iPhone can't reach localhost."; exit 1 ;;
+          esac
+      - name: Use the signing profile
+        script: xcode-project use-profiles
+      - name: Analyse and test
+        script: cd mobile/elaundry_sewa && flutter pub get && flutter analyze && flutter test
+      - name: Build
+        script: |
+          cd mobile/elaundry_sewa
+          flutter build ipa --release \
+            --build-number="$PROJECT_BUILD_NUMBER" \
+            --dart-define=API_BASE_URL="$API_BASE_URL" \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - mobile/elaundry_sewa/build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        # Internal testers get the build without Apple's beta review.
+        submit_to_testflight: false
+        submit_to_app_store: false

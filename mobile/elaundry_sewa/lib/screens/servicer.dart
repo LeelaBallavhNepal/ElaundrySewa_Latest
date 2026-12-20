@@ -1,0 +1,322 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../api.dart';
+import '../models.dart';
+import '../state.dart';
+import '../ui.dart';
+import 'account.dart';
+import 'counter.dart';
+import 'dashboard.dart';
+import 'order_detail.dart';
+import 'shop.dart';
+import 'tags.dart';
+
+class ServicerHome extends StatefulWidget {
+  const ServicerHome({super.key});
+
+  @override
+  State<ServicerHome> createState() => _ServicerHomeState();
+}
+
+class _ServicerHomeState extends State<ServicerHome> {
+  int _tab = 0;
+  bool _finished = false;
+  int _loads = 0;
+  static const _titles = ['Dashboard', 'New jobs', 'My jobs', 'My shop'];
+
+  Future<void> _open(Order job, VoidCallback reload) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => JobScreen(job: job)));
+    reload();
+  }
+
+  Future<void> _decline(Order job, VoidCallback reload) async {
+    final sure = await confirm(context, title: 'Decline ${job.number}?', text: 'The order is cancelled and the customer sees that.', action: 'Decline');
+    if (!sure) return;
+    try {
+      await api.post('jobs/${job.id}/decline');
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    }
+    reload();
+  }
+
+  Future<void> _walkIn() async {
+    final id = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const CounterOrderScreen()));
+    if (id == null || !mounted) return;
+    setState(() {
+      _tab = 2;
+      _finished = false;
+      _loads++;
+    });
+  }
+
+  Future<void> _findByTag() async {
+    final job = await Navigator.push<Order>(context, MaterialPageRoute(builder: (_) => const FindByTagScreen()));
+    if (job == null || !mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => JobScreen(job: job)));
+    if (mounted) setState(() => _loads++);
+  }
+
+  Future<void> _accept(Order job) async {
+    final accepted = Order.fromJson(await api.post('jobs/${job.id}/accept'));
+    if (!mounted) return;
+    setState(() => _tab = 2);
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => JobScreen(job: accepted)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!session.account!.approved) return const _WaitingForApproval();
+    return Scaffold(
+      appBar: _tab == 4 ? null : AppBar(
+              title: Text(_titles[_tab]),
+              actions: [
+                if (_tab == 2) IconButton(tooltip: 'Find a piece by its tag', icon: const Icon(Icons.qr_code_scanner_rounded), onPressed: _findByTag),
+              ],
+            ),
+      floatingActionButton: _tab != 1 && _tab != 2 ? null : FloatingActionButton.extended(onPressed: _walkIn, icon: const Icon(Icons.add_rounded), label: const Text('Walk-in order')),
+      body: SafeArea(
+        child: switch (_tab) {
+          0 => LaundryDashboard(
+              key: ValueKey(_loads),
+              openNew: () => setState(() => _tab = 1),
+              openJobs: () => setState(() {
+                _tab = 2;
+                _finished = false;
+              }),
+              openShop: () => setState(() => _tab = 3),
+              walkIn: _walkIn,
+              scanTag: _findByTag,
+            ),
+          3 => const ShopView(),
+          4 => const AccountView(),
+          _ => Column(children: [
+            if (_tab == 2)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: SegmentedButton<bool>(
+                  expandedInsets: EdgeInsets.zero,
+                  segments: const [ButtonSegment(value: false, label: Text('Open')), ButtonSegment(value: true, label: Text('Finished'))],
+                  selected: {_finished},
+                  onSelectionChanged: (s) => setState(() => _finished = s.first),
+                ),
+              ),
+            Expanded(
+              child: LoadedList<Order>(
+                key: ValueKey((_tab, _finished, _loads)),
+                load: () => api.jobs(_tab == 1 ? 'available' : _finished ? 'done' : 'mine'),
+                empty: EmptyNote(
+                  icon: Icons.local_laundry_service_outlined,
+                  title: _tab == 1 ? 'No new jobs right now' : _finished ? 'No finished jobs yet' : 'You have no open jobs',
+                  detail: 'Pull down to refresh.',
+                ),
+                itemBuilder: (context, job, reload) => _tab == 1
+                    ? OrderCard(
+                        order: job,
+                        subtitle: job.area,
+                        onTap: null,
+                        footer: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('You earn ${rupees(job.earnings ?? 0)}', style: const TextStyle(color: ink, fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 10),
+                          BusyButton(label: 'Accept job', onPressed: () => _accept(job)),
+                          if (job.canDecline) Center(child: TextButton(onPressed: () => _decline(job, reload), child: const Text('Decline'))),
+                        ]),
+                      )
+                    : OrderCard(order: job, subtitle: job.customer, onTap: () => _open(job, reload)),
+              ),
+            ),
+          ]),
+        },
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Dashboard'),
+          NavigationDestination(icon: Icon(Icons.notifications_none_rounded), label: 'New'),
+          NavigationDestination(icon: Icon(Icons.local_shipping_outlined), label: 'My jobs'),
+          NavigationDestination(icon: Icon(Icons.storefront_outlined), label: 'My shop'),
+          NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'Account'),
+        ],
+      ),
+    );
+  }
+}
+
+class _WaitingForApproval extends StatelessWidget {
+  const _WaitingForApproval();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: EmptyNote(
+        icon: Icons.hourglass_top_rounded,
+        title: 'Waiting for approval',
+        detail: 'We check every servicer before they can see customer orders.',
+        action: Column(children: [
+          BusyButton(label: 'Check again', onPressed: session.refresh),
+          TextButton(onPressed: session.signOut, child: const Text('Sign out')),
+        ]),
+      ),
+    );
+  }
+}
+
+class JobScreen extends StatefulWidget {
+  const JobScreen({super.key, required this.job});
+  final Order job;
+
+  @override
+  State<JobScreen> createState() => _JobScreenState();
+}
+
+class _JobScreenState extends State<JobScreen> {
+  late Order _job = widget.job;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  /// Lists leave out the tags and the history.
+  Future<void> _refresh() async {
+    try {
+      final job = await api.job(_job.id);
+      if (mounted) setState(() => _job = job);
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    }
+  }
+
+  Future<void> _invoice() async {
+    try {
+      final invoice = await api.get('shop/orders/${_job.id}/invoice');
+      if (mounted) {
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => MessageScreen(title: 'Invoice ${invoice['number']}', message: invoice['message'])));
+      }
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    }
+  }
+
+  Future<void> _advance() async {
+    String? pin;
+    if (_job.status == 'ForPickup') {
+      final counted = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Did you count ${_job.pieces} pieces?'),
+          content: const Text('Count the clothes with the customer before you take them.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Not yet')),
+            TextButton(onPressed: () => Navigator.pop(context, true), child: Text('Yes, ${_job.pieces} pieces')),
+          ],
+        ),
+      );
+      if (counted != true) return;
+    } else if (_job.status == 'InDelivery') {
+      pin = await showDialog<String>(context: context, builder: (_) => _PinDialog(amount: _job.amount));
+      if (pin == null) return;
+    } else if (_job.atCounter && _job.status == 'Ready') {
+      final paid = await confirm(context, title: 'Collect ${rupees(_job.amount)}', text: 'Take the payment, then hand over all ${_job.pieces} pieces.', action: 'Handed over');
+      if (!paid) return;
+    }
+    Future<Order> send({bool skipScan = false}) async =>
+        Order.fromJson(await api.post('jobs/${_job.id}/advance', {'from': _job.status, 'pin': pin, 'skipScan': skipScan}));
+    Order job;
+    try {
+      job = await send();
+    } on ApiException catch (e) {
+      if (e.code != 'pieces-missing' || !mounted) rethrow;
+      final anyway = await confirm(context, title: 'Some pieces are not scanned', text: e.message, action: 'Continue anyway');
+      if (!anyway) return;
+      job = await send(skipScan: true);
+    }
+    if (mounted) setState(() => _job = job);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final job = _job;
+    final action = job.nextAction;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(job.number),
+        actions: [if (job.atCounter) IconButton(tooltip: 'Invoice', icon: const Icon(Icons.receipt_long_outlined), onPressed: _invoice)],
+      ),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Align(alignment: Alignment.centerLeft, child: StatusPill(job)),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(job.customer ?? '', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              SelectableText(job.phone ?? '', style: const TextStyle(color: brandBlue, fontWeight: FontWeight.w600)),
+              if (job.address != null) ...[const SizedBox(height: 6), SelectableText(job.address!.full)],
+              if (job.delivery != null) ...[
+                const Divider(height: 24),
+                if (job.pickup != null) Text('Pickup: ${job.pickup!.label}'),
+                Text('${job.atCounter ? 'Ready' : 'Delivery'}: ${job.delivery!.label}'),
+              ],
+            ]),
+          ),
+        ),
+        if (job.active || job.tags.isNotEmpty) TagsCard(job: job, onChanged: (j) => setState(() => _job = j)),
+        OrderContents(job),
+        if (job.earnings != null && job.status != 'Cancelled')
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(children: [
+                AmountRow('Order total', job.amount),
+                AmountRow('Platform fee', -job.platformFee!),
+                if (job.margin! > 0) AmountRow('eLaundrySewa margin', -job.margin!),
+                AmountRow('You earn', job.earnings!, bold: true),
+              ]),
+            ),
+          ),
+        if (job.status != 'Cancelled') OrderTimeline(job),
+      ]),
+      bottomNavigationBar: action == null
+          ? null
+          : SafeArea(child: Padding(padding: const EdgeInsets.all(16), child: BusyButton(label: action, onPressed: _advance))),
+    );
+  }
+}
+
+class _PinDialog extends StatefulWidget {
+  const _PinDialog({required this.amount});
+  final double amount;
+
+  @override
+  State<_PinDialog> createState() => _PinDialogState();
+}
+
+class _PinDialogState extends State<_PinDialog> {
+  final _pin = TextEditingController();
+
+  @override
+  void dispose() {
+    _pin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text('Collect ${rupees(widget.amount)}'),
+        content: TextField(
+          controller: _pin,
+          autofocus: true,
+          maxLength: 4,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: "Customer's delivery PIN"),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Back')),
+          TextButton(onPressed: () => Navigator.pop(context, _pin.text.trim()), child: const Text('Delivered')),
+        ],
+      );
+}

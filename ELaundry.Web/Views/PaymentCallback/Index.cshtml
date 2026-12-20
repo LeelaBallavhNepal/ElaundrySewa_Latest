@@ -1,0 +1,27 @@
+﻿@{
+    Layout = "~/Shared/_Layout.cshtml";
+    bool isSuccess = false;
+    @if (ViewBag.IsSuccess != null)
+    {
+
+        isSuccess = Convert.ToBoolean(ViewBag.IsSuccess);
+    }
+}
+
+@if (isSuccess)
+{
+    <div class="container">
+        <div class="row text-center">
+            <i class="fa fa-check-circle-o text-success" style="font-size: 100px;"></i>
+            <p style="padding: 10px;">
+                We have received your order. We will contact you soon for Pickup, please keep your clothes ready as per
+                the details provide while booking.
+            </p>
+
+            <p>
+                Order Id: @ViewBag.OrderId
+            </p>
+            <p></p>
+        </div>
+    </div>
+}

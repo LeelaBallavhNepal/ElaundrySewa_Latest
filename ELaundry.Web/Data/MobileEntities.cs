@@ -1,0 +1,40 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace ELaundry.Web.Data
+{
+    /// <summary>Fees set by the admin. One row; until it exists the "Mobile" section of appsettings applies.</summary>
+    public class PlatformSettings
+    {
+        public int Id { get; set; } = 1;
+        public double PlatformFee { get; set; }
+        public double DeliveryFee { get; set; }
+        /// <summary>Optional share of the clothes amount kept by the platform. 0 means off.</summary>
+        public double MarginPercent { get; set; }
+        public DateTime? UpdatedOn { get; set; }
+        [MaxLength(450)]
+        public string? UpdatedBy { get; set; }
+    }
+
+    /// <summary>A signed-in mobile device. Only a hash of the token is stored.</summary>
+    public class ApiToken
+    {
+        public Guid Id { get; set; }
+        [MaxLength(64)]
+        public string TokenHash { get; set; } = "";
+        [MaxLength(450)]
+        public string UserId { get; set; } = "";
+        public DateTime CreatedUtc { get; set; }
+        public DateTime ExpiresUtc { get; set; }
+    }
+
+    /// <summary>One entry in an order's tracking history.</summary>
+    public class OrderEvent
+    {
+        public Guid Id { get; set; }
+        public Guid OrderId { get; set; }
+        public Enums.OrderStatus Status { get; set; }
+        public DateTime At { get; set; }
+        [MaxLength(450)]
+        public string? ByUserId { get; set; }
+    }
+}

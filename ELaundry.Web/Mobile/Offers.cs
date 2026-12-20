@@ -38,7 +38,8 @@ namespace ELaundry.Web.Mobile
         [Required(ErrorMessage = "Enter a title."), StringLength(80)] public string Title { get; set; } = "";
         [StringLength(200)] public string? Text { get; set; }
         [StringLength(1000)] public string? Link { get; set; }
-        [RegularExpression("^(tip|special|festive)$")] public string? Style { get; set; }
+        /// <summary>Banners: tip, special, festive or deal (a discount). Apps: game, to list it under games.</summary>
+        [RegularExpression("^(tip|special|festive|deal|game)$")] public string? Style { get; set; }
         [StringLength(80)] public string? GoesWith { get; set; }
         public DateTime? StartsOn { get; set; }
         public DateTime? EndsOn { get; set; }
@@ -53,6 +54,8 @@ namespace ELaundry.Web.Mobile
             else if (!Uri.TryCreate(Link.Trim(), UriKind.Absolute, out var uri) || uri.Scheme != "https")
                 yield return new ValidationResult("The link must start with https://", new[] { nameof(Link) });
             if (EndsOn < StartsOn) yield return new ValidationResult("The last day is before the first day.", new[] { nameof(EndsOn) });
+            if (Style == "game" ? Kind != nameof(OfferKind.App) : Style != null && Kind != nameof(OfferKind.Banner))
+                yield return new ValidationResult(Style == "game" ? "Only apps can be games." : "Only banners have this style.", new[] { nameof(Style) });
         }
     }
 
@@ -119,7 +122,7 @@ namespace ELaundry.Web.Mobile
             o.Title = input.Title.Trim();
             o.Text = Clean(input.Text);
             o.Link = Clean(input.Link);
-            o.Style = o.Kind == OfferKind.Banner ? input.Style ?? "tip" : null;
+            o.Style = o.Kind switch { OfferKind.Banner => input.Style ?? "tip", OfferKind.App => input.Style, _ => null };
             o.GoesWith = o.Kind == OfferKind.Product ? Clean(input.GoesWith) : null;
             o.StartsOn = input.StartsOn?.Date;
             o.EndsOn = input.EndsOn?.Date;

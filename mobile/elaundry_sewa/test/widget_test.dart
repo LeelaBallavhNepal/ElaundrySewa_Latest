@@ -1,4 +1,7 @@
+import 'package:elaundry_sewa/job_alerts.dart';
 import 'package:elaundry_sewa/models.dart';
+import 'package:elaundry_sewa/screens/cart.dart';
+import 'package:elaundry_sewa/screens/price_scan.dart';
 import 'package:elaundry_sewa/screens/admin.dart';
 import 'package:elaundry_sewa/screens/checkout.dart';
 import 'package:elaundry_sewa/screens/report.dart';
@@ -119,5 +122,117 @@ void main() {
     await tester.pump();
     expect(find.text('Required'), findsNWidgets(3));
     expect(find.text('Enter a price from 1 to 100000'), findsOneWidget);
+  });
+
+  test('cart lines keep the photo the clothes were scanned in', () {
+    final cart = Cart()..add(shirt, 2, photo: '/scans/1.jpg');
+    cart.add(shirt, 1);
+    expect(cart.lines['s']!.photo, '/scans/1.jpg', reason: 'adding more by hand keeps the picture');
+    cart.add(shirt, 1, photo: '/scans/2.jpg');
+    expect(cart.lines['s']!.photo, '/scans/2.jpg');
+    cart.setPhoto(shirt, null);
+    expect(cart.lines['s']!.photo, isNull);
+  });
+
+  testWidgets('each cart line shows its photo, or an icon for the kind of item', (tester) async {
+    final cart = Cart()
+      ..add(shirt, 1, photo: '/not/on/this/phone.jpg')
+      ..add(saree, 1);
+    await tester.pumpWidget(MaterialApp(theme: appTheme(), home: Scaffold(body: SingleChildScrollView(child: CartLines(cart)))));
+    expect(find.byType(ItemPicture), findsNWidgets(2));
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.bySemanticsLabel('Add a photo of Saree'), findsOneWidget);
+    expect(ItemPicture.iconFor(const CatalogItem(id: 'b', name: 'Bedsheet', category: 'Household', price: 80, service: 'Wash & clean')), Icons.bed_outlined);
+  });
+
+  Json times({bool open = true}) => {
+        'pickup': [{'from': '2026-01-02T08:00:00', 'to': '2026-01-02T11:00:00'}],
+        'delivery': [{'from': '2026-01-04T14:00:00', 'to': '2026-01-04T17:00:00'}],
+        'now': open ? {'from': '2026-01-02T09:40:00', 'to': '2026-01-02T10:40:00'} : null,
+        'nowHours': {'from': 7, 'until': 19, 'minutes': 60},
+      };
+
+  testWidgets('book now is offered only in its hours', (tester) async {
+    bool? chosen;
+    Future<void> show(Json t, {bool now = false}) => tester.pumpWidget(MaterialApp(
+          theme: appTheme(),
+          home: Scaffold(body: PickupModePicker(times: Times.fromJson(t), now: now, onChanged: (v) => chosen = v)),
+        ));
+    await show(times(open: false));
+    expect(find.text('Book now is open from 7 AM to 7 PM. Choose a pickup time for now.'), findsOneWidget);
+    await tester.tap(find.text('Book now'));
+    expect(chosen, isNull, reason: 'closed');
+    await show(times());
+    await tester.tap(find.text('Book now'));
+    expect(chosen, isTrue);
+    await show(times(), now: true);
+    expect(find.text('We pick up within about 60 minutes, by 10:40 AM.'), findsOneWidget);
+    expect(Slot.deliverable(Times.fromJson(times()).deliveries, Times.fromJson(times()).now!, const Duration(hours: 48)).length, 1);
+  });
+
+  test('a book now order shows when it will be picked up', () {
+    final o = Order.fromJson({...order(status: 'Confirmed'), 'pickupNow': true, 'pickupFrom': '2026-01-02T09:40:00', 'pickupTo': '2026-01-02T10:40:00'});
+    expect(o.pickupText, 'Now, by 10:40 AM');
+    expect(Order.fromJson({...order(status: 'Confirmed'), 'pickupFrom': '2026-01-02T08:00:00', 'pickupTo': '2026-01-02T11:00:00'}).pickupText, 'Fri 2 Jan, 8 AM – 11 AM');
+  });
+
+  test('new order alerts announce only orders that arrive after the first look', () async {
+    Json job(String id, {bool now = false}) => {'id': id, 'number': 'ELS-$id', 'area': 'Gangtok 737101', 'pickupNow': now};
+    final answers = [
+      {'count': 1, 'latest': [job('A')]},
+      {'count': 1, 'latest': [job('A')]},
+      {'count': 3, 'latest': [job('C', now: true), job('B'), job('A')]},
+    ];
+    final alerts = JobAlerts(fetch: () async => answers.removeAt(0));
+    final heard = <List<String>>[];
+    final sub = alerts.arrived.listen((jobs) => heard.add([for (final j in jobs) j.summary]));
+    for (var i = 0; i < 3; i++) {
+      await alerts.check();
+    }
+    await Future<void>.delayed(Duration.zero);
+    expect(heard, [['ELS-C · pickup now', 'ELS-B · Gangtok 737101']]);
+    expect((alerts.count, alerts.fresh.length), (3, 2));
+    alerts.markSeen();
+    expect(alerts.fresh, isEmpty);
+    await sub.cancel();
+  });
+
+  testWidgets('prices read from a photo are checked before they are saved', (tester) async {
+    final shop = MyShop.fromJson({'id': 'x', 'name': 'Shop', 'open': true, 'items': [{'id': 's', 'name': 'Shirt', 'category': 'Men', 'price': 45, 'service': 'Wash & clean'}]});
+    Json? sent;
+    tester.view.physicalSize = const Size(1200, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: appTheme(),
+      home: PriceScanScreen(
+        shop: shop,
+        service: 'Wash & clean',
+        rows: [
+          PriceRow.fromJson({'name': 'Shirt', 'category': 'Men', 'price': 50, 'confidence': 'high', 'matchId': 's', 'currentPrice': 45}),
+          PriceRow.fromJson({'name': 'Saree', 'category': 'Women', 'price': 150, 'confidence': 'low'}),
+          PriceRow.fromJson({'name': 'Blanket', 'category': 'Household', 'price': null, 'confidence': 'low'}),
+        ],
+        send: (body) async => sent = body,
+      ),
+    ));
+    expect(find.text('Changes your price from ₹45 to ₹50'), findsOneWidget);
+    expect(find.text('Hard to read. Please check this one.'), findsNWidgets(2));
+    expect(find.text('Save 2 prices'), findsOneWidget, reason: 'a line without a price starts unticked');
+    await tester.tap(find.byType(Checkbox).at(2));
+    await tester.pump();
+    await tester.tap(find.text('Save 3 prices'));
+    await tester.pump();
+    expect(find.text('1 to 100000'), findsOneWidget);
+    expect(sent, isNull);
+    await tester.tap(find.byType(Checkbox).at(1));
+    await tester.tap(find.byType(Checkbox).at(2));
+    await tester.pump();
+    await tester.tap(find.text('Save 1 price'));
+    await tester.pumpAndSettle();
+    expect(sent, {
+      'service': 'Wash & clean',
+      'items': [{'name': 'Shirt', 'category': 'Men', 'price': 50.0}],
+    });
   });
 }

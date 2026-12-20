@@ -12,12 +12,15 @@ import 'tags.dart';
 
 /// An editable row of the scan result. Nothing reaches the cart until the customer confirms it.
 class _Found {
-  _Found(this.item, this.count, {this.unsure = false, this.seen = '', this.fromPhoto = false});
+  _Found(this.item, this.count, {this.unsure = false, this.seen = '', this.photo});
   CatalogItem item;
   int count;
   bool unsure;
   final String seen;
-  final bool fromPhoto;
+
+  /// The photo the item was found in. It goes with the item into the cart.
+  final String? photo;
+  bool get fromPhoto => photo != null;
 }
 
 /// Adds what it finds to [cart]. Pops true when the customer wants to go to the cart.
@@ -91,7 +94,8 @@ class _ScanScreenState extends State<ScanScreen> {
     });
     try {
       final catalog = cart.catalog!;
-      final result = await api.scan(file.path, shopId: catalog.shop.id, service: widget.service);
+      final path = file.path;
+      final result = await api.scan(path, shopId: catalog.shop.id, service: widget.service);
       if (!mounted) return;
       setState(() {
         _demo = result.demo;
@@ -99,7 +103,7 @@ class _ScanScreenState extends State<ScanScreen> {
         _found = [
           ..._found,
           for (final i in result.items)
-            if (catalog.byId[i.priceId] case final item?) _Found(item, i.count, unsure: i.unsure, seen: i.seen, fromPhoto: true),
+            if (catalog.byId[i.priceId] case final item?) _Found(item, i.count, unsure: i.unsure, seen: i.seen, photo: path),
         ];
         if (_found.isEmpty && _unmatched.isEmpty) _error = 'No clothes found. Try again in good light with the clothes spread out.';
       });
@@ -132,7 +136,7 @@ class _ScanScreenState extends State<ScanScreen> {
   void _addToCart({required bool openCart}) {
     final pieces = _found.fold(0, (n, f) => n + f.count);
     for (final f in _found) {
-      cart.add(f.item, f.count);
+      cart.add(f.item, f.count, photo: f.photo);
     }
     if (openCart) {
       Navigator.pop(context, true);
@@ -225,8 +229,10 @@ class _ScanScreenState extends State<ScanScreen> {
         for (final f in _found)
           Card(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
+              padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
               child: Row(children: [
+                ItemPicture(item: f.item, photo: f.photo),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(f.item.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),

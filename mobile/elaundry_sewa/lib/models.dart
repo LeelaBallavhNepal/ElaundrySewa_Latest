@@ -250,6 +250,25 @@ class Slot {
       [for (final s in all) if (!s.from.isBefore(pickup.to.add(turnaround))) s];
 }
 
+/// The pickup and delivery times on offer, and whether "book now" is open.
+class Times {
+  Times.fromJson(Json j)
+      : pickups = [for (final s in j['pickup']) Slot.fromJson(s)],
+        deliveries = [for (final s in j['delivery']) Slot.fromJson(s)],
+        now = j['now'] == null ? null : Slot.fromJson(j['now']),
+        nowFrom = j['nowHours']?['from'] ?? 7,
+        nowUntil = j['nowHours']?['until'] ?? 19,
+        nowMinutes = j['nowHours']?['minutes'] ?? 60;
+  final List<Slot> pickups, deliveries;
+
+  /// Null outside the hours "book now" is offered.
+  final Slot? now;
+  final int nowFrom, nowUntil, nowMinutes;
+
+  String get nowHours => '${_hour(nowFrom)} to ${_hour(nowUntil)}';
+  static String _hour(int h) => DateFormat('h a').format(DateTime(2026, 1, 1, h));
+}
+
 class OrderItem {
   OrderItem.fromJson(Json j)
       : name = j['name'],
@@ -285,6 +304,7 @@ class Order {
         pieces = j['pieces'],
         items = [for (final i in j['items']) OrderItem.fromJson(i)],
         pickup = _slot(j, 'pickup'),
+        pickupNow = j['pickupNow'] ?? false,
         delivery = _slot(j, 'delivery'),
         preferences = List<String>.from(j['preferences']),
         instructions = j['instructions'],
@@ -318,6 +338,9 @@ class Order {
   final int pieces;
   final List<OrderItem> items;
   final Slot? pickup, delivery;
+
+  /// Booked for pickup as soon as possible, within [pickup].
+  final bool pickupNow;
   final List<String> preferences;
   final String? instructions, customer, phone, pin, servicerName, servicerPhone;
   final Address? address;
@@ -338,6 +361,9 @@ class Order {
       j['${name}From'] == null ? null : Slot(DateTime.parse(j['${name}From']), DateTime.parse(j['${name}To']));
 
   bool get active => status != 'Completed' && status != 'Cancelled';
+
+  /// When the clothes are collected, as customers and laundries see it.
+  String? get pickupText => pickup == null ? null : pickupNow ? 'Now, by ${DateFormat('h:mm a').format(pickup!.to)}' : pickup!.label;
 
   /// The normal path, in order, with the wording customers and servicers see.
   Map<String, String> get steps => atCounter ? _counterSteps : _deliverySteps;

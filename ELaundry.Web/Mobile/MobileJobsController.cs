@@ -53,6 +53,22 @@ namespace ELaundry.Web.Mobile
             }));
         }
 
+        /// <summary>
+        /// A small answer the app asks for every few seconds while it is open, to show new orders as they come in.
+        /// </summary>
+        [HttpGet("new")]
+        public async Task<IActionResult> New()
+        {
+            var available = Dashboards.Available(_db, UserId);
+            var latest = await available.OrderByDescending(o => o.OrderedOn).Take(20)
+                .Select(o => new { o.Id, o.OrderedOn, o.PickupNow, City = o.Address!.City, Pincode = o.Address.Pincode }).ToListAsync();
+            return Ok(new
+            {
+                count = await available.CountAsync(),
+                latest = latest.Select(o => new { id = o.Id, number = OrderView.Number(o.Id), area = $"{o.City} {o.Pincode}", pickupNow = o.PickupNow, orderedOn = o.OrderedOn }),
+            });
+        }
+
         [HttpGet("{id}")]
         public async Task<IActionResult> Get(Guid id)
         {

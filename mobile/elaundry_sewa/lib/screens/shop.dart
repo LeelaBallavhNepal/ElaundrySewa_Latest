@@ -8,6 +8,7 @@ import '../place.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'admin.dart' show plain, readNumber;
+import 'price_scan.dart';
 
 /// A laundry's own page: its details, logo, services, categories and prices.
 class ShopView extends StatefulWidget {
@@ -143,14 +144,21 @@ class _ShopViewState extends State<ShopView> {
           ),
           SectionTitle(
             'Services and prices',
-            trailing: TextButton.icon(
-              onPressed: () => _open(ItemForm(shop: shop, service: service)),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Add item'),
-            ),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton(
+                tooltip: 'Prices from a photo',
+                onPressed: () => _open(PriceScanScreen(shop: shop, service: service)),
+                icon: const Icon(Icons.document_scanner_outlined),
+              ),
+              TextButton.icon(
+                onPressed: () => _open(ItemForm(shop: shop, service: service)),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Add item'),
+              ),
+            ]),
           ),
           if (service == null)
-            const Text('Add your first item. You choose its service and category as you go.', style: TextStyle(color: muted))
+            const Text('Add your first item, or take a photo of your price list to add many at once.', style: TextStyle(color: muted))
           else ...[
             Row(children: [
               Expanded(

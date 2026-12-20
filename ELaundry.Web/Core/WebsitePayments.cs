@@ -1,5 +1,6 @@
 ﻿using ELaundry.Web.Data;
 using ELaundry.Web.Hubs;
+using ELaundry.Web.Mobile;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -38,10 +39,12 @@ namespace ELaundry.Web.Core
         private readonly IEmailSender _email;
         private readonly IHubContext<NotificationHub> _hub;
         private readonly ILogger<WebsitePayments> _logger;
+        private readonly NewOrderAlerts _alerts;
 
         public WebsitePayments(ApplicationDbContext db, HttpClient http, IConfiguration config, IEmailSender email,
-            IHubContext<NotificationHub> hub, ILogger<WebsitePayments> logger)
+            IHubContext<NotificationHub> hub, ILogger<WebsitePayments> logger, NewOrderAlerts alerts)
         {
+            _alerts = alerts;
             _db = db;
             _http = http;
             _config = config;
@@ -138,6 +141,7 @@ namespace ELaundry.Web.Core
 
             try
             {
+                _alerts.Queue(order.Id); // laundries' phones
                 await _hub.Clients.Group("Riders").SendAsync("ReceiveNotification", "New order booked!");
                 string H(string? s) => WebUtility.HtmlEncode(s);
                 if (!string.IsNullOrEmpty(order.User.Email))

@@ -96,6 +96,39 @@ assert(scan.demo && scan.items.length >= 2 && scan.items.every((i) => catalog.it
 assert.equal((await call('POST', 'scan', { token: ana.token, form: scanForm(new Blob(['not an image at all'])) })).status, 400);
 step('catalog and scan (demo detector)');
 
+// A laundry reads prices from a photo, checks them, then saves: known items get the new price, others are added.
+const priceForm = (blob, service = 'Wash & clean') => { const f = new FormData(); f.append('photo', blob, 'p.jpg'); f.append('service', service); return f; };
+assert.equal((await call('POST', 'shop/items/scan', { token: ana.token, form: priceForm(jpeg) })).status, 403, 'laundries only');
+assert.equal((await call('POST', 'shop/items/scan', { token: sam.token, form: priceForm(new Blob(['not an image at all'])) })).status, 400);
+const read = await ok('POST', 'shop/items/scan', { token: sam.token, form: priceForm(jpeg) });
+assert(read.demo && read.items.length >= 3, JSON.stringify(read));
+const readShirt = read.items.find((i) => i.name === 'Shirt');
+const ownShirt = mineShop.items.find((i) => i.id === readShirt.matchId);
+assert(ownShirt && readShirt.currentPrice === ownShirt.price, 'matched to the shop\'s own Shirt');
+assert(read.items.some((i) => i.price === null), 'an item without a price is read as null');
+const bulk = (body, token = sam.token) => call('POST', 'shop/items/bulk', { token, body });
+assert.equal((await bulk({ service: 'Wash & clean', items: [{ name: 'Shirt', category: 'Men', price: 0 }] })).status, 400);
+assert.equal((await bulk({ service: 'Wash & clean', items: [] })).status, 400);
+const itemsBefore = mineShop.items.length;
+const afterBulk = (await bulk({ service: 'Wash & clean', items: [{ name: 'shirt', category: readShirt.category, price: 61 }, { name: `Photo Kurta ${run}`, category: 'Women', price: 70 }] })).data;
+assert.equal(afterBulk.items.find((i) => i.id === ownShirt.id).price, 61, 'same item, new price');
+assert.equal(afterBulk.items.length, itemsBefore + 1, 'one new item');
+assert.equal((await bulk({ service: 'Wash & clean', items: [{ name: `Photo Kurta ${run}`, category: 'Women', price: 75 }] })).data.items.length, itemsBefore + 1, 'saving again adds nothing');
+assert.equal((await call('POST', 'shop/items/bulk', { token: rival.token, body: { service: 'Wash & clean', items: [{ name: `Photo Kurta ${run}`, category: 'Women', price: 1 }] } })).data.items.find((i) => i.name === `Photo Kurta ${run}`).price, 1, 'another laundry has its own list');
+await ok('POST', `shop/items/${ownShirt.id}`, { token: sam.token, body: { service: ownShirt.service, category: ownShirt.category, name: ownShirt.name, price: ownShirt.price, active: true } });
+mineShop = await ok('GET', 'shop', { token: sam.token });
+step('price list from a photo: read, check, save');
+
+// Phones register for push notifications; the token follows whoever signs in on the phone.
+const phoneToken = `test-token-${run}-${randomUUID()}`;
+assert.equal((await call('POST', 'devices', { token: sam.token, body: { token: 'short', platform: 'android' } })).status, 400);
+assert.equal((await call('POST', 'devices', { body: { token: phoneToken, platform: 'android' } })).status, 401);
+assert.equal((await ok('POST', 'devices', { token: rival.token, body: { token: phoneToken, platform: 'ios' } })).push, false, 'no Firebase keys in this run');
+await ok('POST', 'devices', { token: sam.token, body: { token: phoneToken, platform: 'android' } });
+assert.equal((await call('POST', 'devices/remove', { token: rival.token, body: { token: phoneToken } })).status, 204, 'removing another account\'s phone changes nothing');
+await ok('POST', 'devices/remove', { token: sam.token, body: { token: phoneToken } });
+step('devices for push notifications');
+
 const address = await ok('POST', 'addresses', { token: ana.token, body: { label: 'Home', street: '1 Test Road', city: 'Testville', state: 'Test', pincode: '123456', contactPhone: '9800000001' } });
 const slots = await ok('GET', 'slots', { token: ana.token });
 for (const s of [...slots.pickup, ...slots.delivery]) assert.match(s.from, /T(08|11|14|17):00:00$/, 'slots are wall-clock times without an offset');
@@ -122,7 +155,30 @@ assert.deepEqual(placed.preferences, ['On hanger']);
 assert.match(placed.deliveryPin, /^\d{4}$/);
 assert.equal((await call('GET', `orders/${placed.id}`, { token: other.token })).status, 404);
 assert.equal((await ok('GET', 'orders', { token: ana.token })).length, 1);
-step('order: price, slots, retry, ownership');
+const fresh = await ok('GET', 'jobs/new', { token: sam.token });
+const freshJob = fresh.latest.find((j) => j.id === placed.id);
+assert(fresh.count >= 1 && freshJob && freshJob.number === placed.number && !('address' in freshJob), JSON.stringify(fresh));
+assert(!(await ok('GET', 'jobs/new', { token: rival.token })).latest.some((j) => j.id === placed.id), 'only the chosen laundry hears of it');
+assert.equal((await call('GET', 'jobs/new', { token: ana.token })).status, 403);
+step('order: price, slots, retry, ownership, new order alerts');
+
+// Book now: a pickup within the hour, only in the hours it is offered.
+const { from: nowFrom, until: nowUntil, minutes: nowMinutes } = slots.nowHours;
+assert(nowFrom < nowUntil && nowMinutes > 0, JSON.stringify(slots.nowHours));
+const hour = (h) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
+const nowOrder = await post(order({ pickupNow: true, pickupFrom: '2020-01-01T08:00:00' }));
+if (slots.now) {
+  assert.equal(nowOrder.status, 200, JSON.stringify(nowOrder.data));
+  assert.equal(nowOrder.data.pickupNow, true);
+  assert.equal(new Date(nowOrder.data.pickupTo) - new Date(nowOrder.data.pickupFrom), nowMinutes * 60e3);
+  assert((await ok('GET', 'jobs/new', { token: sam.token })).latest.find((j) => j.id === nowOrder.data.id).pickupNow);
+  await ok('POST', `orders/${nowOrder.data.id}/cancel`, { token: ana.token });
+  step('book now: pickup within the hour');
+} else {
+  assert.equal(nowOrder.status, 400);
+  assert(nowOrder.data.message.startsWith(`Book now is only open from ${hour(nowFrom)} to ${hour(nowUntil)}.`), nowOrder.data.message);
+  step('book now: refused outside its hours');
+}
 
 // Fees: changed, used for the next order, then put back.
 const settings = await ok('GET', 'admin/settings', { token: admin });

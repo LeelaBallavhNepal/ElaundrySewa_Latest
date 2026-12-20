@@ -668,6 +668,56 @@ namespace ELaundry.Web.Migrations
                     b.ToTable("RewardSettings");
                 });
 
+            modelBuilder.Entity("ELaundry.Web.Data.RouteTransfer", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AccountId")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("LaundryId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("PaymentId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime?>("SentAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TransferId")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.HasKey("OrderId");
+
+                    b.HasIndex("Status");
+
+                    b.ToTable("RouteTransfers");
+                });
+
             modelBuilder.Entity("ELaundry.Web.Data.Shop", b =>
                 {
                     b.Property<string>("LaundryId")
@@ -709,6 +759,10 @@ namespace ELaundry.Web.Migrations
                     b.Property<string>("Phone")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("RouteAccountId")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.HasKey("LaundryId");
 
@@ -779,6 +833,113 @@ namespace ELaundry.Web.Migrations
                     b.HasIndex("LaundryId");
 
                     b.ToTable("ShopRatings");
+                });
+
+            modelBuilder.Entity("ELaundry.Web.Data.VendorWalletSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CoinsPerRupee")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsOn")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("MaxCoinRupeesPerDay")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MaxTopUp")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MinTopUp")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime?>("UpdatedOn")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("VendorWalletSettings");
+                });
+
+            modelBuilder.Entity("ELaundry.Web.Data.WalletEntry", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("LaundryId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LaundryId", "At");
+
+                    b.ToTable("WalletEntries");
+                });
+
+            modelBuilder.Entity("ELaundry.Web.Data.WalletTopUp", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LaundryId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LaundryId", "Status");
+
+                    b.ToTable("WalletTopUps");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
@@ -1025,6 +1186,15 @@ namespace ELaundry.Web.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("ELaundry.Web.Data.RouteTransfer", b =>
+                {
+                    b.HasOne("ELaundry.Web.Data.Orders", null)
+                        .WithOne()
+                        .HasForeignKey("ELaundry.Web.Data.RouteTransfer", "OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ELaundry.Web.Data.Shop", b =>
                 {
                     b.HasOne("ELaundry.Web.Data.ApplicationUser", null)
@@ -1048,6 +1218,24 @@ namespace ELaundry.Web.Migrations
                     b.HasOne("ELaundry.Web.Data.Orders", null)
                         .WithOne()
                         .HasForeignKey("ELaundry.Web.Data.ShopRating", "OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ELaundry.Web.Data.WalletEntry", b =>
+                {
+                    b.HasOne("ELaundry.Web.Data.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("LaundryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ELaundry.Web.Data.WalletTopUp", b =>
+                {
+                    b.HasOne("ELaundry.Web.Data.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("LaundryId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

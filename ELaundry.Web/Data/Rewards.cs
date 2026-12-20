@@ -20,7 +20,9 @@ namespace ELaundry.Web.Data
         public List<int> Prizes() => SpinPrizes.Split(',').Select(int.Parse).ToList();
     }
 
-    public enum CoinKind { Spin, Ad, OrderReward, Spent, Returned }
+    public enum CoinKind { Spin, Ad, OrderReward, Spent, Returned,
+        /// <summary>A laundry turned coins into fee wallet money.</summary>
+        Converted }
 
     /// <summary>One change to a customer's coins. The balance is the sum, so it can always be traced.</summary>
     public class CoinEntry

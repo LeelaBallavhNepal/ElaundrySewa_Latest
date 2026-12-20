@@ -25,9 +25,14 @@ namespace ELaundry.Web.Mobile
             if (audience == ReportFor.Customer) scope = scope.Where(o => o.User.Id == userId);
 
             var cancelled = await scope.CountAsync(o => o.OrderStatus == OrderStatus.Cancelled);
-            var orders = (await scope.Where(o => o.OrderStatus == OrderStatus.Completed).Select(o => new
+            var done = scope.Where(o => o.OrderStatus == OrderStatus.Completed);
+            // Fees laundries already paid from their wallet, so they no longer owe them.
+            var feesPaid = audience == ReportFor.Customer ? new Dictionary<Guid, decimal>() : await db.WalletEntries
+                .Where(e => e.Kind == WalletKind.OrderFee && e.OrderId != null && done.Select(o => (Guid?)o.Id).Contains(e.OrderId))
+                .ToDictionaryAsync(e => e.OrderId!.Value, e => -e.Amount);
+            var orders = (await done.Select(o => new
             {
-                Day = o.LastUpdatedOn, o.Amount, o.Discount, o.PlatformFee, o.DeliveryFee, o.MarginPercent, o.ServicerId,
+                o.Id, Day = o.LastUpdatedOn, o.Amount, o.Discount, o.PlatformFee, o.DeliveryFee, o.MarginPercent, o.ServicerId,
                 CustomerId = o.User.Id, Customer = o.User.FirstName + " " + o.User.LastName,
                 // App orders are paid to the laundry in cash; website orders are paid online to the platform.
                 Cash = o.PaymentMethod != null,
@@ -39,7 +44,7 @@ namespace ELaundry.Web.Mobile
                 {
                     o.Day, o.Amount, o.Discount, o.PlatformFee, o.DeliveryFee, o.ServicerId, o.CustomerId, o.Customer, o.Items, m.Clothes, m.Margin, m.Earnings,
                     // Positive: the laundry owes the platform. Negative: the platform owes the laundry.
-                    Due = o.ServicerId == null ? 0 : Math.Round((o.Cash ? o.Amount : 0) - m.Earnings, 2),
+                    Due = o.ServicerId == null ? 0 : Math.Round((o.Cash ? o.Amount : 0) - m.Earnings - (double)feesPaid.GetValueOrDefault(o.Id), 2),
                 };
             }).ToList();
 

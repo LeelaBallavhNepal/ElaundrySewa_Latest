@@ -38,6 +38,8 @@ namespace ELaundry.Web.Mobile
             services.Configure<DetectionOptions>(config.GetSection("ClothesDetection"));
             services.Configure<PushOptions>(config.GetSection("Push"));
             services.AddMemoryCache();
+            services.AddHttpClient<Core.RazorpayApi>(c => c.Timeout = TimeSpan.FromSeconds(15));
+            services.AddHostedService<RouteSender>();
             Rewards.NetworkAds = config.GetValue<bool>("Ads:Network");
             services.AddAuthentication()
                 .AddScheme<AuthenticationSchemeOptions, MobileTokenHandler>(MobileTokenHandler.SchemeName, null);

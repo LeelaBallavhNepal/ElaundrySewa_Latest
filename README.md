@@ -17,7 +17,7 @@ On a server, set environment variables instead, with `__` in place of `:`.
 | Name | Used for | If it is missing |
 |---|---|---|
 | `ConnectionStrings:DefaultConnection` | Database | Uses the local database in appsettings |
-| `Razorpay:API_Key`, `Razorpay:Secret` | Website payments. Use a pair from the same mode (both test or both live) | Payments fail |
+| `Razorpay:API_Key`, `Razorpay:Secret` | Website payments, laundry wallet top-ups and Route payouts. Use a pair from the same mode (both test or both live) | Payments fail, and the app says top-ups aren't ready |
 | `EmailSettings:SmtpPassword` | Sending email | Emails fail |
 | `Authentication:Google:ClientId`, `Authentication:Google:ClientSecret` | Sign in with Google | The Google button is hidden |
 | `Seed:AdminPassword` | Creating the first admin (username `admin`) | No admin is created |
@@ -31,4 +31,30 @@ Build `ELaundry.Web` first. All of these use only the local database.
 
 - `node tests/website-orders.mjs`: website orders and payments. It starts its own copy of the site with a pretend Razorpay.
 - `node tests/mobile-api-smoke.mjs <admin email> <admin password>`: the app's API, against the running server.
+- `node tests/rewards-smoke.mjs <admin email> <admin password>`: coins, spinner, ads and offers, against the running server.
+- `node tests/vendor-wallet.mjs <admin email> <admin password>`: the laundries' fee wallet, coins into the wallet, top-ups and Route payouts. It starts its own copy of the site with a pretend Razorpay.
 - `node tests/prices-smoke.mjs <admin email> <admin password>`: price listing, best deals, game and discount offers, against the running server.
+
+## Laundry fee wallet
+
+App orders are paid to the laundry in cash, platform fee included. With the fee wallet on, the laundry pays that fee
+from its prepaid wallet when it accepts an order (or takes one at its counter). With less than one fee in the wallet,
+its shop is hidden from customers and it sees no new orders. A cancelled order gives the fee back. Orders paid online
+already reached the platform, so they cost the wallet nothing.
+
+- The admin turns the wallet on in the app: Fees, then "Laundry wallets, coins and payouts". It starts off, so turn it
+  on only after telling laundries, and give them a starting balance there if you like.
+- Laundries add money through a Razorpay payment link, or move coins from the wheel and ads into the wallet at the
+  admin's rate (for example 100 coins = ₹1) up to a daily limit. Wallet money can't be withdrawn.
+
+## Razorpay Route (orders paid online)
+
+For website orders, the laundry's share is sent from the platform's Razorpay account to the laundry's linked
+account when the order is delivered; the platform keeps its fee and margin. Before turning it on:
+
+1. Ask Razorpay to turn on Route for the account (Dashboard, Route), and finish their checks.
+2. Create a linked account for each laundry in Razorpay with its bank details, and save its `acc_...` id for that
+   laundry in the app (Laundry wallets, Laundries).
+3. Set `Razorpay:Route:Enabled` to `true` on the server. Shares of orders delivered before that are sent then.
+
+Try it with test keys first: Route works in Razorpay's test mode with test linked accounts.

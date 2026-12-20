@@ -4,6 +4,7 @@ import '../api.dart';
 import '../models.dart';
 import '../state.dart';
 import '../ui.dart';
+import 'vendor_wallet.dart';
 
 const _amber = Color(0xFFA85B00);
 
@@ -57,6 +58,20 @@ class LaundryDashboard extends StatelessWidget {
               onTap: openShop,
             ),
           ),
+          if (d['wallet'] case {'on': true} && final wallet) ...[
+            if (wallet['canTakeOrders'] != true)
+              _Alert('Your fee wallet is low. Add money or use coins to get new orders.', onTap: () => openFeeWallet(context)),
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                leading: const Icon(Icons.account_balance_wallet_outlined, color: brandTeal),
+                title: Text('Fee wallet: ${rupees(wallet['balance'])}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(wallet['ordersLeft'] == null ? 'Tap to see your wallet' : 'Enough for ${_count(wallet['ordersLeft'], 'order', 'orders')}'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => openFeeWallet(context),
+              ),
+            ),
+          ],
           if (d['late'] > 0) _Alert('${_count(d['late'], 'order is', 'orders are')} past the promised time', onTap: openJobs),
           _Tiles([
             _Tile('New orders', '${d['newOrders']}', Icons.notifications_none_rounded, openNew),

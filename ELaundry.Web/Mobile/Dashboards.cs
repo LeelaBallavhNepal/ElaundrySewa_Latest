@@ -57,10 +57,12 @@ namespace ELaundry.Web.Mobile
             var open = mine.Where(o => o.OrderStatus != OrderStatus.Completed && o.OrderStatus != OrderStatus.Cancelled);
             var month = await Dashboards.Month(Db, ReportFor.Laundry, UserId);
             var todayReport = (Dictionary<string, object?>)await Reports.Build(Db, now, now, ReportFor.Laundry, UserId);
+            var wallet = await VendorWallet.State(Db, Options, UserId);
             return Ok(new
             {
                 name = shop.Name, logo = Shops.LogoUrl(shop.LaundryId, shop.LogoVersion), open = shop.IsOpen,
-                newOrders = await Dashboards.Available(Db, UserId).CountAsync(),
+                newOrders = wallet.CanTakeOrders ? await Dashboards.Available(Db, UserId).CountAsync() : 0,
+                wallet = new { on = wallet.On, balance = wallet.Balance, fee = wallet.Fee, ordersLeft = wallet.OrdersLeft, canTakeOrders = wallet.CanTakeOrders },
                 late = await open.CountAsync(o => o.DeliveryTo < now),
                 dueToday = await open.CountAsync(o => o.DeliveryTo >= now && o.DeliveryFrom < tomorrow),
                 pickupsToday = await open.CountAsync(o => o.OrderStatus == OrderStatus.ForPickup && o.PickupFrom < tomorrow),

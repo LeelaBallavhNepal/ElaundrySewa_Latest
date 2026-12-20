@@ -27,6 +27,10 @@ namespace ELaundry.Web.Data
         public DbSet<CoinEntry> CoinEntries { get; set; }
         public DbSet<Offer> Offers { get; set; }
         public DbSet<ShopRating> ShopRatings { get; set; }
+        public DbSet<VendorWalletSettings> VendorWalletSettings { get; set; }
+        public DbSet<WalletEntry> WalletEntries { get; set; }
+        public DbSet<WalletTopUp> WalletTopUps { get; set; }
+        public DbSet<RouteTransfer> RouteTransfers { get; set; }
         public DbSet<DeviceToken> DeviceTokens { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
@@ -44,6 +48,16 @@ namespace ELaundry.Web.Data
             builder.Entity<ShopItem>().HasOne<Shop>().WithMany().HasForeignKey(i => i.LaundryId);
             builder.Entity<GarmentTag>().HasOne<Orders>().WithMany().HasForeignKey(t => t.OrderId);
             builder.Entity<GarmentTag>().HasIndex(t => new { t.OrderId, t.Number }).IsUnique(); // two requests can't tag an order twice
+            builder.Entity<VendorWalletSettings>().Property(s => s.Id).ValueGeneratedNever();
+            builder.Entity<WalletEntry>().Property(e => e.Amount).HasPrecision(18, 2);
+            builder.Entity<WalletEntry>().HasOne<ApplicationUser>().WithMany().HasForeignKey(e => e.LaundryId);
+            builder.Entity<WalletEntry>().HasIndex(e => new { e.LaundryId, e.At });
+            builder.Entity<WalletTopUp>().Property(t => t.Amount).HasPrecision(18, 2);
+            builder.Entity<WalletTopUp>().HasOne<ApplicationUser>().WithMany().HasForeignKey(t => t.LaundryId);
+            builder.Entity<WalletTopUp>().HasIndex(t => new { t.LaundryId, t.Status });
+            builder.Entity<RouteTransfer>().Property(t => t.Amount).HasPrecision(18, 2);
+            builder.Entity<RouteTransfer>().HasOne<Orders>().WithOne().HasForeignKey<RouteTransfer>(t => t.OrderId);
+            builder.Entity<RouteTransfer>().HasIndex(t => t.Status);
             builder.Entity<DeviceToken>().HasIndex(d => d.Token).IsUnique();
             builder.Entity<DeviceToken>().HasOne<ApplicationUser>().WithMany().HasForeignKey(d => d.UserId);
         }

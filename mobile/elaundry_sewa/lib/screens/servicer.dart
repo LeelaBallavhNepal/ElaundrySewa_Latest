@@ -15,6 +15,7 @@ import 'dashboard.dart';
 import 'order_detail.dart';
 import 'shop.dart';
 import 'tags.dart';
+import 'vendor_wallet.dart';
 
 class ServicerHome extends StatefulWidget {
   const ServicerHome({super.key});
@@ -108,7 +109,15 @@ class _ServicerHomeState extends State<ServicerHome> {
   }
 
   Future<void> _accept(Order job) async {
-    final accepted = Order.fromJson(await api.post('jobs/${job.id}/accept'));
+    final Order accepted;
+    try {
+      accepted = Order.fromJson(await api.post('jobs/${job.id}/accept'));
+    } on ApiException catch (e) {
+      if (e.code != 'wallet-low' || !mounted) rethrow;
+      await openFeeWallet(context, reason: e.message);
+      if (mounted) setState(() => _loads++);
+      return;
+    }
     if (!mounted) return;
     setState(() => _tab = 2);
     await Navigator.push(context, MaterialPageRoute(builder: (_) => JobScreen(job: accepted)));
@@ -142,6 +151,7 @@ class _ServicerHomeState extends State<ServicerHome> {
           3 => const ShopView(),
           4 => const AccountView(),
           _ => Column(children: [
+            if (_tab == 1) LowWalletNotice(key: ValueKey(_loads)),
             if (_tab == 2)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),

@@ -108,6 +108,10 @@ namespace ELaundry.Web.Mobile
             if (problem != null) return problem;
             if (Differs(input.ExpectedTotal, amount)) return PricesChanged;
 
+            // Counter orders are paid in cash at the shop too, so the fee comes from the wallet.
+            var (paid, wallet) = await VendorWallet.Charge(db, options, laundryId, input.Id, (decimal)fees.PlatformFee);
+            if (!paid) return new Placed(Error: wallet.LowMessage, Status: 409, Code: "wallet-low");
+
             var now = DateTime.Now;
             db.Orders.Add(new Orders
             {

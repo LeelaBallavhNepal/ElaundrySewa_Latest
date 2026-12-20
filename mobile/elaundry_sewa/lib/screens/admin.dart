@@ -4,6 +4,7 @@ import '../models.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'account.dart';
+import 'admin_wallet.dart';
 import 'counter.dart';
 import 'dashboard.dart';
 import 'offers_admin.dart';
@@ -348,6 +349,12 @@ class _FeesFormState extends State<FeesForm> {
         ),
         const SizedBox(height: 24),
         BusyButton(label: 'Save', onPressed: _save),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WalletAdminScreen())),
+          icon: const Icon(Icons.account_balance_wallet_outlined),
+          label: const Text('Laundry wallets, coins and payouts'),
+        ),
       ]),
     );
   }

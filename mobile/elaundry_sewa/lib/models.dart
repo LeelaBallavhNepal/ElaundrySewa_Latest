@@ -157,6 +157,7 @@ class CoinEntry {
         'Ad' => 'Watched an ad',
         'OrderReward' => 'Reward for $order',
         'Spent' => 'Used on $order',
+        'Converted' => 'Moved to your fee wallet',
         _ => 'Returned from $order',
       };
 }

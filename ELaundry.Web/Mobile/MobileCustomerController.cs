@@ -36,6 +36,8 @@ namespace ELaundry.Web.Mobile
         [Required] public string ShopId { get; set; } = "";
         public Guid AddressId { get; set; }
         public DateTime PickupFrom { get; set; }
+        /// <summary>Pick up as soon as possible. PickupFrom is then ignored.</summary>
+        public bool PickupNow { get; set; }
         public DateTime DeliveryFrom { get; set; }
         [MaxLength(10)] public List<string> Preferences { get; set; } = new();
         [StringLength(500)] public string? Instructions { get; set; }
@@ -160,12 +162,19 @@ namespace ELaundry.Web.Mobile
         }
 
         [HttpGet("slots")]
-        public IActionResult Slots() => Ok(new { pickup = OrderPlacement.PickupSlots(), delivery = OrderPlacement.DeliverySlots(_options) });
+        public IActionResult Slots() => Ok(new
+        {
+            pickup = OrderPlacement.PickupSlots(),
+            delivery = OrderPlacement.DeliverySlots(_options),
+            now = OrderPlacement.BookNow(_options),
+            nowHours = new { from = _options.BookNowFromHour, until = _options.BookNowUntilHour, minutes = _options.BookNowMinutes },
+        });
 
         [HttpPost("orders")]
-        public async Task<IActionResult> PlaceOrder(PlaceOrderRequest input)
+        public async Task<IActionResult> PlaceOrder(PlaceOrderRequest input, [FromServices] NewOrderAlerts alerts)
         {
             var placed = await OrderPlacement.Place(_db, _options, input, UserId, UserId);
+            if (placed.Error == null && placed.Created) alerts.Queue(input.Id);
             return placed.Error == null ? await Order(input.Id) : StatusCode(placed.Status, new { message = placed.Error, code = placed.Code });
         }
 

@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api.dart';
+import 'job_alerts.dart';
 import 'models.dart';
+import 'push.dart';
 import 'reminders.dart';
 
 const _storage = FlutterSecureStorage();
@@ -54,6 +56,7 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    await push.stop();
     try {
       await api.post('auth/logout');
     } on ApiException {
@@ -67,16 +70,21 @@ class Session extends ChangeNotifier {
     account = null;
     _storage.delete(key: 'token');
     reminders.cancel();
+    jobAlerts.stop();
+    push.stop(tellServer: false);
     cart.reset();
     notifyListeners();
   }
 }
 
 class CartLine {
-  CartLine(this.item, this.count, [this.note = '']);
+  CartLine(this.item, this.count, [this.note = '', this.photo]);
   final CatalogItem item;
   int count;
   String note;
+
+  /// A picture of the clothes on this phone: the scan they were found in, or one taken for this line.
+  String? photo;
   double get total => item.price * count;
 }
 
@@ -114,7 +122,7 @@ class Cart extends ChangeNotifier {
       lines.clear();
       for (final l in data['lines']) {
         final item = prices.byId[l['id']];
-        if (item != null) lines[item.id] = CartLine(item, l['count'], l['note']);
+        if (item != null) lines[item.id] = CartLine(item, l['count'], l['note'], l['photo']);
       }
     } on ApiException catch (e) {
       if (e.status != 404) rethrow; // the laundry has closed: the customer chooses again
@@ -143,15 +151,22 @@ class Cart extends ChangeNotifier {
       if (item == null) {
         lines.remove(line.item.id);
       } else {
-        lines[item.id] = CartLine(item, line.count, line.note);
+        lines[item.id] = CartLine(item, line.count, line.note, line.photo);
       }
     }
     _changed();
   }
 
-  void add(CatalogItem item, int count) {
+  /// A [photo] is kept for the line; a line that has one keeps it when more of the item is added without.
+  void add(CatalogItem item, int count, {String? photo}) {
     final line = lines.putIfAbsent(item.id, () => CartLine(item, 0));
     line.count = (line.count + count).clamp(1, 99);
+    if (photo != null) line.photo = photo;
+    _changed();
+  }
+
+  void setPhoto(CatalogItem item, String? photo) {
+    lines[item.id]?.photo = photo;
     _changed();
   }
 
@@ -183,7 +198,7 @@ class Cart extends ChangeNotifier {
           ? null
           : jsonEncode({
               'shop': catalog!.shop.id,
-              'lines': [for (final l in lines.values) {'id': l.item.id, 'count': l.count, 'note': l.note}],
+              'lines': [for (final l in lines.values) {'id': l.item.id, 'count': l.count, 'note': l.note, 'photo': ?l.photo}],
             }),
     );
   }

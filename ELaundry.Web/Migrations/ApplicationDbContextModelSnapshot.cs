@@ -218,6 +218,40 @@ namespace ELaundry.Web.Migrations
                     b.ToTable("CoinEntries");
                 });
 
+            modelBuilder.Entity("ELaundry.Web.Data.DeviceToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("DeviceTokens");
+                });
+
             modelBuilder.Entity("ELaundry.Web.Data.GarmentTag", b =>
                 {
                     b.Property<string>("Code")
@@ -489,6 +523,9 @@ namespace ELaundry.Web.Migrations
 
                     b.Property<DateTime?>("PickupFrom")
                         .HasColumnType("datetime2");
+
+                    b.Property<bool>("PickupNow")
+                        .HasColumnType("bit");
 
                     b.Property<DateTime?>("PickupTo")
                         .HasColumnType("datetime2");
@@ -900,6 +937,15 @@ namespace ELaundry.Web.Migrations
                 });
 
             modelBuilder.Entity("ELaundry.Web.Data.CoinEntry", b =>
+                {
+                    b.HasOne("ELaundry.Web.Data.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ELaundry.Web.Data.DeviceToken", b =>
                 {
                     b.HasOne("ELaundry.Web.Data.ApplicationUser", null)
                         .WithMany()

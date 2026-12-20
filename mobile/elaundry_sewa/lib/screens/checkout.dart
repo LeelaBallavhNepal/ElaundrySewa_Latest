@@ -41,9 +41,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   List<Slot> _pickups = [], _deliveries = [];
   Address? _address;
   Slot? _pickup, _delivery;
+  Times? _times;
+
+  /// "Book now": picked up within the hour instead of in a chosen slot.
+  bool _now = false;
   String? _error;
   Wallet? _wallet;
   bool _useCoins = true;
+
+  Slot? get _pickupSlot => _now ? _times?.now : _pickup;
 
   int get _possible => _wallet?.discount(cart.subtotal) ?? 0;
   int get _discount => _useCoins ? _possible : 0;
@@ -63,12 +69,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Future<void> _load() async {
     setState(() => _error = null);
     try {
-      final (addresses, (pickups, deliveries), wallet, _) = await (api.addresses(), api.slots(), api.wallet(), cart.refreshPrices()).wait;
+      final (addresses, times, wallet, _) = await (api.addresses(), api.slots(), api.wallet(), cart.refreshPrices()).wait;
       if (!mounted) return;
       setState(() {
         _wallet = wallet;
-        _pickups = pickups;
-        _deliveries = deliveries;
+        _times = times;
+        _now = _now && times.now != null;
+        _pickups = times.pickups;
+        _deliveries = times.deliveries;
         _address = addresses.firstOrNull;
         _addresses = addresses;
       });
@@ -106,7 +114,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       'shopId': cart.catalog!.shop.id,
       'lines': cart.linesJson,
       'addressId': _address!.id,
-      'pickupFrom': _pickup!.from.toIso8601String(),
+      'pickupNow': _now,
+      'pickupFrom': _pickupSlot!.from.toIso8601String(),
       'deliveryFrom': _delivery!.from.toIso8601String(),
       'preferences': _preferences.toList(),
       'instructions': _instructions.text.trim(),
@@ -120,7 +129,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   @override
   Widget build(BuildContext context) {
     final addresses = _addresses;
-    final missing = _address == null ? 'Add an address' : _pickup == null ? 'Choose a pickup time' : _delivery == null ? 'Choose a delivery time' : null;
+    final missing = _address == null ? 'Add an address' : _pickupSlot == null ? 'Choose a pickup time' : _delivery == null ? 'Choose a delivery time' : null;
     return Scaffold(
       appBar: AppBar(title: const Text('Schedule')),
       body: _error != null
@@ -142,21 +151,32 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       ),
                     ),
                   const SectionTitle('Pickup'),
-                  SlotPicker(
-                    slots: _pickups,
-                    selected: _pickup,
-                    onSelected: (s) => setState(() {
-                      _pickup = s;
+                  PickupModePicker(
+                    times: _times!,
+                    now: _now,
+                    onChanged: (now) => setState(() {
+                      _now = now;
                       _delivery = null;
                     }),
                   ),
+                  if (!_now) ...[
+                    const SizedBox(height: 8),
+                    SlotPicker(
+                      slots: _pickups,
+                      selected: _pickup,
+                      onSelected: (s) => setState(() {
+                        _pickup = s;
+                        _delivery = null;
+                      }),
+                    ),
+                  ],
                   const SectionTitle('Delivery'),
-                  if (_pickup == null)
+                  if (_pickupSlot == null)
                     const Text('Choose a pickup time first.', style: TextStyle(color: muted))
                   else
                     SlotPicker(
-                      key: ValueKey(_pickup!.from),
-                      slots: Slot.deliverable(_deliveries, _pickup!, cart.catalog!.turnaround),
+                      key: ValueKey((_now, _pickupSlot!.from)),
+                      slots: Slot.deliverable(_deliveries, _pickupSlot!, cart.catalog!.turnaround),
                       selected: _delivery,
                       onSelected: (s) => setState(() => _delivery = s),
                     ),
@@ -198,6 +218,39 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
             ),
     );
+  }
+}
+
+/// "Now" or "Schedule". Now is offered only during the hours the server allows.
+class PickupModePicker extends StatelessWidget {
+  const PickupModePicker({super.key, required this.times, required this.now, required this.onChanged});
+  final Times times;
+  final bool now;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final open = times.now != null;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SegmentedButton<bool>(
+        expandedInsets: EdgeInsets.zero,
+        segments: [
+          ButtonSegment(value: true, icon: const Icon(Icons.bolt_rounded), label: const Text('Book now'), enabled: open),
+          const ButtonSegment(value: false, icon: Icon(Icons.event_outlined), label: Text('Schedule')),
+        ],
+        selected: {now},
+        onSelectionChanged: (s) => onChanged(s.first),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        !open
+            ? 'Book now is open from ${times.nowHours}. Choose a pickup time for now.'
+            : now
+                ? 'We pick up within about ${times.nowMinutes} minutes, by ${DateFormat('h:mm a').format(times.now!.to)}.'
+                : 'Or book now, and we pick up within about ${times.nowMinutes} minutes.',
+        style: const TextStyle(color: muted),
+      ),
+    ]);
   }
 }
 

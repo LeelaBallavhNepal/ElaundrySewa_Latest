@@ -22,7 +22,8 @@ On a server, set environment variables instead, with `__` in place of `:`.
 | `Authentication:Google:ClientId`, `Authentication:Google:ClientSecret` | Sign in with Google | The Google button is hidden |
 | `Seed:AdminPassword` | Creating the first admin (username `admin`) | No admin is created |
 | `TestAccounts:0:Password`, `1`, `2` | Local test customer, laundry and admin | That test account is not created |
-| `ANTHROPIC_API_KEY` (environment variable) | Recognising clothes in photos | Photo scanning fails unless in demo mode |
+| `ANTHROPIC_API_KEY` (environment variable) | Recognising clothes and reading price lists in photos | Photo scanning fails unless in demo mode |
+| `Push:ProjectId`, `Push:ServiceAccountFile` or `Push:ServiceAccountJson` | Push notifications to laundries for new orders (Firebase) | No pushes; laundries see new orders while the app is open |
 
 ## Checks
 

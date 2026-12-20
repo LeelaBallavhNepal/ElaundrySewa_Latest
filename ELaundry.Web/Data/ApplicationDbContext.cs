@@ -27,6 +27,7 @@ namespace ELaundry.Web.Data
         public DbSet<CoinEntry> CoinEntries { get; set; }
         public DbSet<Offer> Offers { get; set; }
         public DbSet<ShopRating> ShopRatings { get; set; }
+        public DbSet<DeviceToken> DeviceTokens { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -43,6 +44,8 @@ namespace ELaundry.Web.Data
             builder.Entity<ShopItem>().HasOne<Shop>().WithMany().HasForeignKey(i => i.LaundryId);
             builder.Entity<GarmentTag>().HasOne<Orders>().WithMany().HasForeignKey(t => t.OrderId);
             builder.Entity<GarmentTag>().HasIndex(t => new { t.OrderId, t.Number }).IsUnique(); // two requests can't tag an order twice
+            builder.Entity<DeviceToken>().HasIndex(d => d.Token).IsUnique();
+            builder.Entity<DeviceToken>().HasOne<ApplicationUser>().WithMany().HasForeignKey(d => d.UserId);
         }
     }
 }

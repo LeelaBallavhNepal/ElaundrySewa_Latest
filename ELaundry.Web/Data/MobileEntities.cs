@@ -37,4 +37,18 @@ namespace ELaundry.Web.Data
         [MaxLength(450)]
         public string? ByUserId { get; set; }
     }
+
+    /// <summary>A phone that gets push notifications for the signed-in account.</summary>
+    public class DeviceToken
+    {
+        public Guid Id { get; set; }
+        /// <summary>The Firebase Cloud Messaging registration token.</summary>
+        [MaxLength(512)]
+        public string Token { get; set; } = "";
+        [MaxLength(450)]
+        public string UserId { get; set; } = "";
+        [MaxLength(10)]
+        public string Platform { get; set; } = "";
+        public DateTime UpdatedUtc { get; set; }
+    }
 }

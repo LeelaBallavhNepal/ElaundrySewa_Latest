@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
@@ -67,6 +71,40 @@ class CartLines extends StatelessWidget {
     if (note != null) cart.setNote(line.item, note);
   }
 
+  /// Shows the line's photo, or lets the customer take one, so the laundry's count can be checked against it.
+  Future<void> _photo(BuildContext context, CartLine line) async {
+    ListTile choice(BuildContext sheet, IconData icon, String text, Object value) =>
+        ListTile(leading: Icon(icon), title: Text(text), onTap: () => Navigator.pop(sheet, value));
+    final chosen = await showModalBottomSheet<Object>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (line.photo != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: Image.file(File(line.photo!), height: 220, width: double.infinity, fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const Text('This photo is no longer on your phone.', style: TextStyle(color: muted))),
+              ),
+            ),
+          choice(sheet, Icons.photo_camera_outlined, line.photo == null ? 'Take a photo' : 'Take a new photo', ImageSource.camera),
+          choice(sheet, Icons.photo_library_outlined, 'Choose from gallery', ImageSource.gallery),
+          if (line.photo != null) choice(sheet, Icons.delete_outline_rounded, 'Remove photo', 'remove'),
+        ]),
+      ),
+    );
+    if (chosen == null) return;
+    if (chosen is! ImageSource) return cart.setPhoto(line.item, null);
+    try {
+      final file = await ImagePicker().pickImage(source: chosen, maxWidth: 1200, maxHeight: 1200, imageQuality: 80);
+      if (file != null) cart.setPhoto(line.item, file.path);
+    } on PlatformException {
+      if (context.mounted) showMessage(context, 'Allow camera and photo access in your phone settings to add a photo.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 for (final MapEntry(key: category, value: lines) in cart.byCategory.entries) ...[
@@ -81,8 +119,10 @@ class CartLines extends StatelessWidget {
                     child: Column(children: [
                       for (final line in lines)
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 4, 4),
-                          child: Row(children: [
+                          padding: const EdgeInsets.fromLTRB(12, 10, 4, 4),
+                          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            ItemPicture(item: line.item, photo: line.photo, onTap: () => _photo(context, line)),
+                            const SizedBox(width: 12),
                             Expanded(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Text(line.item.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),

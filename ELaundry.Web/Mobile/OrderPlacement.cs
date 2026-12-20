@@ -42,8 +42,11 @@ namespace ELaundry.Web.Mobile
 
             var address = await db.Address.SingleOrDefaultAsync(a => a.Id == input.AddressId && a.User.Id == userId && !a.IsArchived);
             if (address == null) return new Placed(Error: "Choose an address.");
-            var pickup = PickupSlots().SingleOrDefault(s => s.From == input.PickupFrom);
-            if (pickup == null) return new Placed(Error: "That pickup time is no longer available. Choose another.");
+            var pickup = input.PickupNow ? BookNow(options) : PickupSlots().SingleOrDefault(s => s.From == input.PickupFrom);
+            if (pickup == null)
+                return new Placed(Error: input.PickupNow
+                    ? $"Book now is only open from {Hour(options.BookNowFromHour)} to {Hour(options.BookNowUntilHour)}. Choose a pickup time."
+                    : "That pickup time is no longer available. Choose another.");
             var delivery = DeliverySlots(options).SingleOrDefault(s => s.From == input.DeliveryFrom);
             if (delivery == null || delivery.From < pickup.To.AddHours(options.TurnaroundHours))
                 return new Placed(Error: $"Delivery must be at least {options.TurnaroundHours} hours after pickup.");
@@ -77,6 +80,7 @@ namespace ELaundry.Web.Mobile
                 OrderStatus = OrderStatus.Confirmed,
                 PickupFrom = pickup.From,
                 PickupTo = pickup.To,
+                PickupNow = input.PickupNow,
                 DeliveryFrom = delivery.From,
                 DeliveryTo = delivery.To,
                 Preferences = Allowed(input.Preferences),
@@ -163,6 +167,18 @@ namespace ELaundry.Web.Mobile
             // Unspecified: local wall-clock time without an offset, so the app shows it unconverted.
             let start = DateTime.SpecifyKind(DateTime.Today.AddDays(day).AddHours(hour), DateTimeKind.Unspecified)
             select new Slot(start, start.AddHours(3));
+
+        /// <summary>A pickup as soon as possible, or null outside the hours it is offered.</summary>
+        public static Slot? BookNow(MobileOptions options)
+        {
+            var now = DateTime.Now;
+            if (now.Hour < options.BookNowFromHour || now.Hour >= options.BookNowUntilHour) return null;
+            var start = DateTime.SpecifyKind(new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0), DateTimeKind.Unspecified);
+            return new Slot(start, start.AddMinutes(options.BookNowMinutes));
+        }
+
+        /// <summary>"7 AM", "7 PM", the way the app shows times.</summary>
+        public static string Hour(int hour) => DateTime.Today.AddHours(hour).ToString("h tt", System.Globalization.CultureInfo.InvariantCulture);
 
         public static List<Slot> PickupSlots() => SlotsFor(0, 7).Where(s => s.From > DateTime.Now.AddHours(1)).ToList();
 

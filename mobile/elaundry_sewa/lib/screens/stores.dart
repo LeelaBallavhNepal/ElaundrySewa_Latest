@@ -95,8 +95,11 @@ class StoreFilter {
 
 /// Finds laundries by name, area, clothes or service.
 class StoreSearch extends StatefulWidget {
-  const StoreSearch({super.key, required this.openCart, this.place, this.filter = const StoreFilter(), this.showFilters = false});
+  const StoreSearch({super.key, required this.openCart, this.place, this.filter = const StoreFilter(), this.showFilters = false, this.onSearch});
   final VoidCallback openCart;
+
+  /// Told each search, so the app can suggest things the customer looks for.
+  final ValueChanged<String>? onSearch;
   final Place? place;
   final StoreFilter filter;
 
@@ -143,7 +146,10 @@ class _StoreSearchState extends State<StoreSearch> {
                 child: TextField(
                   autofocus: !widget.showFilters,
                   textInputAction: TextInputAction.search,
-                  onSubmitted: (s) => setState(() => _search = s.trim()),
+                  onSubmitted: (s) {
+                    setState(() => _search = s.trim());
+                    widget.onSearch?.call(_search);
+                  },
                   decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'Laundry, area, shirt, saree...'),
                 ),
               ),

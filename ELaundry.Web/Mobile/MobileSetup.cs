@@ -32,6 +32,7 @@ namespace ELaundry.Web.Mobile
             services.Configure<MobileOptions>(config.GetSection("Mobile"));
             services.Configure<DetectionOptions>(config.GetSection("ClothesDetection"));
             services.AddMemoryCache();
+            Rewards.NetworkAds = config.GetValue<bool>("Ads:Network");
             services.AddAuthentication()
                 .AddScheme<AuthenticationSchemeOptions, MobileTokenHandler>(MobileTokenHandler.SchemeName, null);
             if (string.Equals(config["ClothesDetection:Provider"], "Demo", StringComparison.OrdinalIgnoreCase))

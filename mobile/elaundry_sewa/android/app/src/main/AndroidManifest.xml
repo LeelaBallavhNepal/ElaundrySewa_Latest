@@ -10,6 +10,11 @@
         android:label="eLaundrySewa"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- AdMob app ID for "Watch and earn". This is Google's public test ID: replace it with the
+             eLaundry Sewa AdMob app ID before release. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713"/>
         <activity
             android:name=".MainActivity"
             android:exported="true"

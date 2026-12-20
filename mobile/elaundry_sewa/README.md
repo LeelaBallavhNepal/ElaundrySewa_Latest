@@ -37,6 +37,14 @@ Photos are sent for recognition and are not saved by this server. `ScansPerHour`
 
 Invoices are sent with the `EmailSettings` of the server. Mail to `.test` addresses is never sent: it is saved in `elaundry-test-mail` in the temp folder.
 
+## Home page, deals and ads
+
+- **Services and prices:** the service tiles, "From ₹" prices, the Deals tab and best deals come from `GET /api/mobile/prices`, worked out from every open laundry's price list. A best deal is a laundry's price at least 15% below the others' average for the same item.
+- **Picked for you:** the server orders affiliate products by what the customer has had washed. The app then puts first the products whose "Goes with these clothes" words match what the customer scanned, added to the cart or searched for. That activity stays on the phone only (`activity.dart`).
+- **Offers and ads (admin):** the megaphone button on the admin's screens opens Offers and ads. Banners can be a tip, special, festive (the big picture at the top) or a discount. Apps can be marked as games, which show under "Play and earn coins".
+- **Watch and earn with AdMob:** build with `--dart-define=ADMOB_REWARDED_ID=<your rewarded ad unit>` (or `ADMOB_REWARDED_ID=test` for Google's test ads), and set `"Ads": { "Network": true }` on the server so it doesn't need the admin's own ads. Before release, replace Google's test app IDs in `android/app/src/main/AndroidManifest.xml` and `ios/Runner/Info.plist` with your AdMob app IDs. Without these, the admin's own ads are used as before.
+- **Premium page:** benefits are listed in `premiumBenefits` in `lib/screens/premium.dart`. List only what Premium really does.
+
 ## Checks
 
 - App: `flutter analyze` and `flutter test`

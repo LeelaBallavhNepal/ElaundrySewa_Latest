@@ -31,6 +31,7 @@ workflows:
           flutter build ipa --release \
             --build-number="$PROJECT_BUILD_NUMBER" \
             --dart-define=API_BASE_URL="$API_BASE_URL" \
+            --dart-define=ADMOB_REWARDED_ID="$ADMOB_REWARDED_ID" \
             --export-options-plist=/Users/builder/export_options.plist
     artifacts:
       - mobile/elaundry_sewa/build/ios/ipa/*.ipa

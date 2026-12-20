@@ -321,10 +321,13 @@ class _HomeTabState extends State<HomeTab> {
                   Row(children: [
                     const Icon(Icons.bolt_rounded, color: brandYellow, size: 26),
                     Flexible(
-                      child: Text(
-                        turnaround == null ? 'Doorstep pickup' : 'Back in ${turnaround.inHours} hours',
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          turnaround == null ? 'Doorstep pickup' : 'Back in ${turnaround.inHours} hours',
+                          style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800),
+                        ),
                       ),
                     ),
                   ]),

@@ -116,14 +116,14 @@ class _OfferFormState extends State<OfferForm> {
       'endsOn': _day(_ends),
       'active': _active,
     };
-    final saved = Offer.fromJson(await api.post(_o == null ? 'admin/offers' : 'admin/offers/${_o!.id}', body));
+    final saved = Offer.fromJson(await api.post(_o == null ? 'admin/offers' : 'admin/offers/${_o.id}', body));
     if (_picture != null) await api.upload('admin/offers/${saved.id}/picture', 'picture', _picture!.path);
     if (mounted) Navigator.pop(context, true);
   }
 
   Future<void> _delete() async {
     if (!await confirm(context, title: 'Delete "${_o!.title}"?', text: 'Customers stop seeing it at once.', action: 'Delete')) return;
-    await api.delete('admin/offers/${_o!.id}');
+    await api.delete('admin/offers/${_o.id}');
     if (mounted) Navigator.pop(context, true);
   }
 

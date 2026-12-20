@@ -112,6 +112,10 @@ void main() {
   });
 
   testWidgets('premium page lists its benefits', (tester) async {
+    // A phone-sized screen, so the benefits are built without scrolling.
+    tester.view.physicalSize = const Size(1200, 2700);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(theme: appTheme(), home: const PremiumScreen()));
     expect(find.text('BENEFITS'), findsOneWidget);
     expect(find.text(premiumBenefits.first.$2), findsOneWidget);

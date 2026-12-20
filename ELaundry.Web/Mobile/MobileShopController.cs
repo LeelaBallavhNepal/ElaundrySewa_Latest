@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
@@ -51,6 +52,20 @@ namespace ELaundry.Web.Mobile
         [Required, StringLength(80)] public string Name { get; set; } = "";
         [Required, Range(1, 100000, ErrorMessage = "Enter a price from 1 to 100000.")] public double? Price { get; set; }
         public bool Active { get; set; } = true;
+    }
+
+    public class PriceListItem
+    {
+        [Required, StringLength(40)] public string Category { get; set; } = "";
+        [Required, StringLength(80)] public string Name { get; set; } = "";
+        [Required, Range(1, 100000, ErrorMessage = "Enter a price from 1 to 100000.")] public double? Price { get; set; }
+    }
+
+    /// <summary>Prices the laundry checked after reading them from a photo.</summary>
+    public class PriceListRequest
+    {
+        [Required, StringLength(40)] public string Service { get; set; } = "";
+        [Required, MinLength(1), MaxLength(100)] public List<PriceListItem> Items { get; set; } = new();
     }
 
     /// <summary>Renames or removes a whole service, or one category inside it.</summary>
@@ -164,6 +179,83 @@ namespace ELaundry.Web.Mobile
             return await Mine();
         }
 
+        /// <summary>
+        /// Reads items and prices from a photo of a price list or of clothes. Nothing is saved:
+        /// the laundry checks the result, then sends it to items/bulk.
+        /// </summary>
+        [HttpPost("items/scan"), RequestSizeLimit(9_000_000)]
+        public async Task<IActionResult> ScanPrices(IFormFile photo, [FromForm, Required, StringLength(40)] string service, [FromServices] IPriceListReader reader,
+            [FromServices] IMemoryCache cache, [FromServices] IOptions<DetectionOptions> detection, CancellationToken ct)
+        {
+            using var ms = new MemoryStream();
+            await photo.CopyToAsync(ms, ct);
+            var bytes = ms.ToArray();
+            var type = Photo.TypeOf(bytes);
+            if (type == null || bytes.Length > 8_000_000) return BadRequest(new { message = "Send a JPEG, PNG or WebP photo under 8 MB." });
+
+            // Every reading can cost money, so it shares the hourly limit with clothes scans.
+            var counter = cache.GetOrCreate($"scans:{UserId}:{DateTime.UtcNow:yyyyMMddHH}", e =>
+            {
+                e.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1);
+                return new int[1];
+            })!;
+            if (Interlocked.Increment(ref counter[0]) > detection.Value.ScansPerHour)
+                return StatusCode(429, new { message = "You've reached the photo limit for this hour. You can still add items by hand." });
+
+            await Shops.OwnShop(Db, UserId);
+            service = service.Trim();
+            var mine = await Db.ShopItems.AsNoTracking().Where(i => i.LaundryId == UserId).ToListAsync(ct);
+            var categories = mine.Where(i => i.Service == service).Select(i => i.Category).Distinct().ToList();
+            try
+            {
+                // The photo is only held in memory for this request and is never saved.
+                var read = await reader.Read(bytes, type, categories, ct);
+                return Ok(new
+                {
+                    items = read.Items.Select(i =>
+                    {
+                        var match = PriceMatch.Find(mine, service, i.Name, i.Category);
+                        return new { i.Name, i.Category, i.Price, i.Confidence, matchId = match?.Id, currentPrice = match?.Price, currentCategory = match?.Category };
+                    }),
+                    read.Demo,
+                });
+            }
+            catch (DetectionException e)
+            {
+                return StatusCode(503, new { message = e.Message });
+            }
+        }
+
+        /// <summary>Saves checked prices: an item already on the list gets the new price, any other item is added.</summary>
+        [HttpPost("items/bulk")]
+        public async Task<IActionResult> SavePrices(PriceListRequest input)
+        {
+            await Shops.OwnShop(Db, UserId);
+            var service = input.Service.Trim();
+            if (service == "") return BadRequest(new { message = "Choose a service." });
+            var mine = await Db.ShopItems.Where(i => i.LaundryId == UserId).ToListAsync();
+            var lines = input.Items
+                .Select(i => (name: i.Name.Trim(), category: i.Category.Trim(), price: Math.Round(i.Price!.Value, 2)))
+                .Where(i => i.name != "" && i.category != "")
+                .DistinctBy(i => (i.name.ToLowerInvariant(), i.category.ToLowerInvariant()))
+                .ToList();
+            var added = lines.Count(l => PriceMatch.Find(mine, service, l.name, l.category) == null);
+            if (mine.Count + added > MaxItems) return BadRequest(new { message = $"A shop can have up to {MaxItems} items." });
+            foreach (var (name, category, price) in lines)
+            {
+                var item = PriceMatch.Find(mine, service, name, category);
+                if (item == null)
+                {
+                    item = new ShopItem { Id = Guid.NewGuid(), LaundryId = UserId, Service = service, Category = category, Name = name };
+                    Db.ShopItems.Add(item);
+                    mine.Add(item);
+                }
+                (item.Price, item.IsActive) = (price, true);
+            }
+            await Db.SaveChangesAsync();
+            return await Mine();
+        }
+
         [HttpDelete("items/{id}")]
         public async Task<IActionResult> RemoveItem(Guid id)
         {
@@ -190,6 +282,19 @@ namespace ELaundry.Web.Mobile
             if (input.Category == null) await group.ExecuteUpdateAsync(s => s.SetProperty(i => i.Service, name));
             else await group.ExecuteUpdateAsync(s => s.SetProperty(i => i.Category, name));
             return await Mine();
+        }
+    }
+
+    public static class PriceMatch
+    {
+        /// <summary>
+        /// The item of this service with the same name, ignoring case. When the name is in several categories, the one in
+        /// <paramref name="category"/>; when none of them is, no match, so a new item is made in that category.
+        /// </summary>
+        public static ShopItem? Find(IEnumerable<ShopItem> items, string service, string name, string category)
+        {
+            var same = items.Where(i => i.Service == service && string.Equals(i.Name.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+            return same.Count == 1 ? same[0] : same.FirstOrDefault(i => string.Equals(i.Category, category.Trim(), StringComparison.OrdinalIgnoreCase));
         }
     }
 

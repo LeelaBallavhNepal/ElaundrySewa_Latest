@@ -162,6 +162,7 @@ try {
   assert.equal(w.balance, 1); assert.equal(w.canTakeOrders, false);
   assert.equal(w.entries.filter(e => e.kind === 'OrderFee').length, 3);
   assert.deepEqual(await ok('GET', 'jobs?view=available', wash), []);
+  assert.equal((await ok('GET', 'jobs/new', wash)).count, 0, 'no new-order alerts in the app either');
   const leftOver = placed.find((o, i) => accepts[i].status === 409);
   await refused(409, 'POST', `jobs/${leftOver.id}/accept`, wash);
   assert.equal((await ok('GET', 'shop/wallet', wash)).balance, 1, 'a refused accept takes nothing');

@@ -93,6 +93,7 @@ namespace ELaundry.Web.Mobile
                 ["items"] = o.Items.Select(i => new { name = i.ItemName ?? i.ItemType, count = i.ItemCount, price = i.ItemPrice, note = i.Note }),
                 ["pickupFrom"] = o.PickupFrom,
                 ["pickupTo"] = o.PickupTo,
+                ["pickupNow"] = o.PickupNow,
                 ["deliveryFrom"] = o.DeliveryFrom,
                 ["deliveryTo"] = o.DeliveryTo,
                 ["preferences"] = (o.Preferences ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries),

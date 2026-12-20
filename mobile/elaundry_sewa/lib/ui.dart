@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
@@ -387,7 +389,7 @@ class OrderCard extends StatelessWidget {
             StatusPill(order),
             const SizedBox(height: 10),
             Text([?subtitle, '${order.pieces} pieces'].join(' · '), style: const TextStyle(color: ink)),
-            if (order.pickup != null) Text('Pickup ${order.pickup!.label}', style: const TextStyle(color: muted)),
+            if (order.pickupText != null) Text('Pickup ${order.pickupNow ? order.pickupText!.toLowerCase() : order.pickupText}', style: TextStyle(color: order.pickupNow && order.active ? brandTeal : muted, fontWeight: order.pickupNow && order.active ? FontWeight.w700 : null)),
             if (order.delivery != null) Text('${order.atCounter ? 'Ready' : 'Delivery'} ${order.delivery!.label}', style: const TextStyle(color: muted)),
             if (footer != null) ...[const SizedBox(height: 12), footer!],
           ]),
@@ -432,6 +434,58 @@ class OrderContents extends StatelessWidget {
           ],
         ]),
       ),
+    );
+  }
+}
+
+/// A picture for an item: the customer's own photo when there is one, otherwise an icon for its kind.
+class ItemPicture extends StatelessWidget {
+  const ItemPicture({super.key, required this.item, this.photo, this.size = 52, this.onTap});
+  final CatalogItem item;
+  final String? photo;
+  final double size;
+  final VoidCallback? onTap;
+
+  static IconData iconFor(CatalogItem item) {
+    final text = '${item.name} ${item.category} ${item.service}'.toLowerCase();
+    bool has(List<String> words) => words.any(text.contains);
+    if (has(['shoe', 'sneaker', 'boot', 'sandal', 'footwear'])) return Icons.roller_skating_outlined;
+    if (has(['bed', 'blanket', 'pillow', 'quilt', 'duvet', 'household', 'towel', 'sheet'])) return Icons.bed_outlined;
+    if (has(['curtain'])) return Icons.curtains_outlined;
+    if (has(['suit', 'coat', 'blazer', 'jacket', 'dry'])) return Icons.dry_cleaning_outlined;
+    if (has(['iron', 'press', 'polish'])) return Icons.iron_outlined;
+    if (has(['kid', 'child', 'baby'])) return Icons.child_care_outlined;
+    return Icons.checkroom_rounded;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final placeholder = Container(
+      width: size,
+      height: size,
+      color: brandTeal.withValues(alpha: .12),
+      alignment: Alignment.center,
+      child: Icon(iconFor(item), color: brandTeal, size: size * .5),
+    );
+    final picture = ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: photo == null
+          ? placeholder
+          : Image.file(
+              File(photo!),
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              cacheWidth: (size * 3).round(),
+              // The phone may have cleared an old photo.
+              errorBuilder: (_, _, _) => placeholder,
+            ),
+    );
+    if (onTap == null) return Semantics(label: item.name, image: true, child: picture);
+    return Semantics(
+      button: true,
+      label: photo == null ? 'Add a photo of ${item.name}' : 'Photo of ${item.name}',
+      child: InkWell(borderRadius: BorderRadius.circular(12), onTap: onTap, child: picture),
     );
   }
 }

@@ -46,5 +46,7 @@ namespace ELaundry.Web.Data
         public string? ShopName { get; set; }
         /// <summary>Handed in and collected at the shop: no pickup, address, delivery fee or delivery PIN.</summary>
         public bool AtCounter { get; set; }
+        /// <summary>Booked for pickup as soon as possible instead of in a chosen slot.</summary>
+        public bool PickupNow { get; set; }
     }
 }

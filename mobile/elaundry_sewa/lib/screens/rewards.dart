@@ -5,6 +5,7 @@ import 'package:intl/intl.dart' hide TextDirection;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../ads.dart';
 import '../api.dart';
 import '../models.dart';
 import '../state.dart';
@@ -271,6 +272,9 @@ class _AdScreenState extends State<AdScreen> {
   bool _done = false;
   Timer? _timer;
 
+  /// From AdMob, when set up: true once watched to the end, false if closed early, null if none was shown.
+  bool? _watched;
+
   @override
   void initState() {
     super.initState();
@@ -289,7 +293,7 @@ class _AdScreenState extends State<AdScreen> {
       final data = await api.post('wallet/ad');
       if (!mounted) return;
       setState(() {
-        _ad = Offer.fromJson(data['ad']);
+        _ad = data['ad'] == null ? null : Offer.fromJson(data['ad']);
         _ticket = data['ticket'];
         _coins = data['coins'];
         _left = data['seconds'];
@@ -298,9 +302,17 @@ class _AdScreenState extends State<AdScreen> {
         setState(() => _left--);
         if (_left <= 0) t.cancel();
       });
+      await _watch();
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
+  }
+
+  /// Plays an AdMob ad when the app is built with one; otherwise the admin's ad below is the ad.
+  Future<void> _watch() async {
+    if (rewardedUnit == null) return;
+    final watched = await showRewardedAd();
+    if (mounted) setState(() => _watched = watched);
   }
 
   Future<void> _claim() async {
@@ -316,11 +328,14 @@ class _AdScreenState extends State<AdScreen> {
       body: SafeArea(
         child: _error != null
             ? EmptyNote(icon: Icons.smart_display_outlined, title: _error!, action: OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Back')))
-            : ad == null
+            : _ticket == null
                 ? const Center(child: CircularProgressIndicator())
                 : Column(children: [
                     Expanded(
                       child: ListView(padding: const EdgeInsets.all(16), children: [
+                        if (ad == null)
+                          const EmptyNote(icon: Icons.smart_display_rounded, title: 'Thanks for watching', detail: 'Your coins are worth money off your next laundry order.')
+                        else ...[
                         ClipRRect(
                           borderRadius: BorderRadius.circular(20),
                           child: AspectRatio(aspectRatio: 4 / 3, child: OfferPicture(ad, icon: Icons.campaign_outlined, fit: BoxFit.contain)),
@@ -333,6 +348,7 @@ class _AdScreenState extends State<AdScreen> {
                             alignment: Alignment.centerLeft,
                             child: TextButton.icon(onPressed: () => openOffer(context, ad), icon: const Icon(Icons.open_in_new_rounded), label: Text('Visit ${ad.store}')),
                           ),
+                        ],
                       ]),
                     ),
                     Padding(
@@ -343,7 +359,9 @@ class _AdScreenState extends State<AdScreen> {
                               const SizedBox(height: 12),
                               SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Done'))),
                             ])
-                          : BusyButton(label: _left > 0 ? 'Your coins in $_left s' : 'Get $_coins coins', onPressed: _left > 0 ? null : _claim),
+                          : _watched == false
+                              ? BusyButton(label: 'Watch to the end for $_coins coins', icon: Icons.replay_rounded, onPressed: _watch)
+                              : BusyButton(label: _left > 0 ? 'Your coins in $_left s' : 'Get $_coins coins', onPressed: _left > 0 ? null : _claim),
                     ),
                   ]),
       ),

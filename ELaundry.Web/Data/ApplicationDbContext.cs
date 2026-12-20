@@ -31,6 +31,7 @@ namespace ELaundry.Web.Data
         public DbSet<WalletEntry> WalletEntries { get; set; }
         public DbSet<WalletTopUp> WalletTopUps { get; set; }
         public DbSet<RouteTransfer> RouteTransfers { get; set; }
+        public DbSet<DeviceToken> DeviceTokens { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -57,6 +58,8 @@ namespace ELaundry.Web.Data
             builder.Entity<RouteTransfer>().Property(t => t.Amount).HasPrecision(18, 2);
             builder.Entity<RouteTransfer>().HasOne<Orders>().WithOne().HasForeignKey<RouteTransfer>(t => t.OrderId);
             builder.Entity<RouteTransfer>().HasIndex(t => t.Status);
+            builder.Entity<DeviceToken>().HasIndex(d => d.Token).IsUnique();
+            builder.Entity<DeviceToken>().HasOne<ApplicationUser>().WithMany().HasForeignKey(d => d.UserId);
         }
     }
 }

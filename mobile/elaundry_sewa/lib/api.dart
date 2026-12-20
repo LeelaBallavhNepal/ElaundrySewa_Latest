@@ -89,15 +89,20 @@ class Api {
     return ScanResult.fromJson(await _send(request, timeout: const Duration(seconds: 130)));
   }
 
+  /// Items and prices read from a photo of a laundry's price list. Nothing is saved.
+  Future<dynamic> scanPrices(String photoPath, {required String service}) async {
+    final request = http.MultipartRequest('POST', _uri('shop/items/scan'))
+      ..fields['service'] = service
+      ..files.add(await http.MultipartFile.fromPath('photo', photoPath));
+    return _send(request, timeout: const Duration(seconds: 130));
+  }
+
   Future<HomeFeed> home(Place? at) async => HomeFeed.fromJson(await get('home${at == null ? '' : '?${at.query}'}'));
   Future<Wallet> wallet() async => Wallet.fromJson(await get('wallet'));
 
   Future<List<Address>> addresses() async => [for (final a in await get('addresses')) Address.fromJson(a)];
 
-  Future<(List<Slot>, List<Slot>)> slots() async {
-    final data = await get('slots');
-    return ([for (final s in data['pickup']) Slot.fromJson(s)], [for (final s in data['delivery']) Slot.fromJson(s)]);
-  }
+  Future<Times> slots() async => Times.fromJson(await get('slots'));
 
   Future<List<Order>> orders() async => [for (final o in await get('orders')) Order.fromJson(o)];
   Future<Order> order(String id) async => Order.fromJson(await get('orders/$id'));

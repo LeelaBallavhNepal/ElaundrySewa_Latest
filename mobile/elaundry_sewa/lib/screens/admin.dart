@@ -7,6 +7,7 @@ import 'account.dart';
 import 'admin_wallet.dart';
 import 'counter.dart';
 import 'dashboard.dart';
+import 'offers_admin.dart';
 import 'report.dart';
 
 class AdminHome extends StatefulWidget {
@@ -28,7 +29,18 @@ class _AdminHomeState extends State<AdminHome> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: _tab == 4 ? null : AppBar(title: Text(const ['Admin dashboard', 'Reports', 'Clients', 'Fees and margin'][_tab])),
+      appBar: _tab == 4
+          ? null
+          : AppBar(
+              title: Text(const ['Admin dashboard', 'Reports', 'Clients', 'Fees and margin'][_tab]),
+              actions: [
+                IconButton(
+                  tooltip: 'Offers and ads',
+                  icon: const Icon(Icons.campaign_outlined),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OffersAdminScreen())),
+                ),
+              ],
+            ),
       body: SafeArea(child: switch (_tab) {
           0 => AdminDashboard(openReports: () => setState(() => _tab = 1), openClients: _openClients),
           1 => const ReportView(),

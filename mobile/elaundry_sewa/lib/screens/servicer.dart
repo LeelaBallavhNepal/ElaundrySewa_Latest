@@ -1,7 +1,12 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../job_alerts.dart';
 import '../models.dart';
+import '../push.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'account.dart';
@@ -23,7 +28,52 @@ class _ServicerHomeState extends State<ServicerHome> {
   int _tab = 0;
   bool _finished = false;
   int _loads = 0;
+  bool _alerting = false;
+  final _subs = <StreamSubscription<dynamic>>[];
   static const _titles = ['Dashboard', 'New jobs', 'My jobs', 'My shop'];
+
+  /// New orders are noticed while the app is open, and pushed to the phone when it is closed.
+  void _startAlerts() {
+    if (_alerting) return;
+    _alerting = true;
+    _subs
+      ..add(jobAlerts.arrived.listen(_arrived))
+      ..add(jobAlerts.openNewRequests.listen((_) {
+        if (mounted) _show(1);
+      }));
+    jobAlerts.start();
+    push.start();
+  }
+
+  @override
+  void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    jobAlerts.stop();
+    super.dispose();
+  }
+
+  void _show(int tab) {
+    if (tab == 1) jobAlerts.markSeen();
+    setState(() => _tab = tab);
+  }
+
+  void _arrived(List<NewJob> jobs) {
+    if (!mounted) return;
+    HapticFeedback.heavyImpact();
+    // The lists on screen show the new orders straight away.
+    if (_tab <= 1) setState(() => _loads++);
+    if (_tab == 1) return jobAlerts.markSeen();
+    final more = jobs.length > 1 ? ' and ${jobs.length - 1} more' : '';
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('New order ${jobs.first.summary}$more'),
+        duration: const Duration(seconds: 8),
+        action: SnackBarAction(label: 'View', onPressed: () => _show(1)),
+      ));
+  }
 
   Future<void> _open(Order job, VoidCallback reload) async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => JobScreen(job: job)));
@@ -76,6 +126,7 @@ class _ServicerHomeState extends State<ServicerHome> {
   @override
   Widget build(BuildContext context) {
     if (!session.account!.approved) return const _WaitingForApproval();
+    if (!_alerting) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _startAlerts() : null);
     return Scaffold(
       appBar: _tab == 4 ? null : AppBar(
               title: Text(_titles[_tab]),
@@ -88,7 +139,7 @@ class _ServicerHomeState extends State<ServicerHome> {
         child: switch (_tab) {
           0 => LaundryDashboard(
               key: ValueKey(_loads),
-              openNew: () => setState(() => _tab = 1),
+              openNew: () => _show(1),
               openJobs: () => setState(() {
                 _tab = 2;
                 _finished = false;
@@ -118,7 +169,7 @@ class _ServicerHomeState extends State<ServicerHome> {
                 empty: EmptyNote(
                   icon: Icons.local_laundry_service_outlined,
                   title: _tab == 1 ? 'No new jobs right now' : _finished ? 'No finished jobs yet' : 'You have no open jobs',
-                  detail: 'Pull down to refresh.',
+                  detail: _tab == 1 ? 'New orders show up here by themselves.' : 'Pull down to refresh.',
                 ),
                 itemBuilder: (context, job, reload) => _tab == 1
                     ? OrderCard(
@@ -138,16 +189,26 @@ class _ServicerHomeState extends State<ServicerHome> {
           ]),
         },
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: ListenableBuilder(
+        listenable: jobAlerts,
+        builder: (context, _) => NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Dashboard'),
-          NavigationDestination(icon: Icon(Icons.notifications_none_rounded), label: 'New'),
-          NavigationDestination(icon: Icon(Icons.local_shipping_outlined), label: 'My jobs'),
-          NavigationDestination(icon: Icon(Icons.storefront_outlined), label: 'My shop'),
-          NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'Account'),
+        onDestinationSelected: _show,
+        destinations: [
+          const NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Dashboard'),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: jobAlerts.fresh.isNotEmpty,
+              label: Text('${jobAlerts.fresh.length}'),
+              child: const Icon(Icons.notifications_none_rounded),
+            ),
+            label: 'New',
+          ),
+          const NavigationDestination(icon: Icon(Icons.local_shipping_outlined), label: 'My jobs'),
+          const NavigationDestination(icon: Icon(Icons.storefront_outlined), label: 'My shop'),
+          const NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'Account'),
         ],
+      ),
       ),
     );
   }
@@ -268,7 +329,7 @@ class _JobScreenState extends State<JobScreen> {
               if (job.address != null) ...[const SizedBox(height: 6), SelectableText(job.address!.full)],
               if (job.delivery != null) ...[
                 const Divider(height: 24),
-                if (job.pickup != null) Text('Pickup: ${job.pickup!.label}'),
+                if (job.pickup != null) Text('Pickup: ${job.pickupText}', style: TextStyle(fontWeight: job.pickupNow ? FontWeight.w700 : null)),
                 Text('${job.atCounter ? 'Ready' : 'Delivery'}: ${job.delivery!.label}'),
               ],
             ]),

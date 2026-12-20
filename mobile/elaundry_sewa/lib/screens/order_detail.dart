@@ -119,7 +119,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           if (o.delivery != null)
             Card(
               child: Column(children: [
-                if (o.pickup != null) ListTile(leading: const Icon(Icons.upload_outlined, color: brandTeal), title: const Text('Pickup'), subtitle: Text(o.pickup!.label)),
+                if (o.pickup != null) ListTile(leading: const Icon(Icons.upload_outlined, color: brandTeal), title: const Text('Pickup'), subtitle: Text(o.pickupText!)),
                 ListTile(leading: const Icon(Icons.download_outlined, color: brandTeal), title: Text(o.atCounter ? 'Ready to collect' : 'Delivery'), subtitle: Text(o.delivery!.label)),
               ]),
             ),

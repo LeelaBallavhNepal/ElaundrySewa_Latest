@@ -16,6 +16,11 @@ namespace ELaundry.Web.Mobile
         public double DeliveryFee { get; set; } = 100;
         public int TurnaroundHours { get; set; } = 48;
         public bool AutoConfirmEmail { get; set; }
+        /// <summary>"Book now" asks for a pickup within this many minutes.</summary>
+        public int BookNowMinutes { get; set; } = 60;
+        /// <summary>Local hours when "book now" is offered: from this hour up to, not including, the second.</summary>
+        public int BookNowFromHour { get; set; } = 7;
+        public int BookNowUntilHour { get; set; } = 19;
     }
 
     public static class PlatformSettingsReader
@@ -31,15 +36,46 @@ namespace ELaundry.Web.Mobile
         {
             services.Configure<MobileOptions>(config.GetSection("Mobile"));
             services.Configure<DetectionOptions>(config.GetSection("ClothesDetection"));
+            services.Configure<PushOptions>(config.GetSection("Push"));
             services.AddMemoryCache();
             services.AddHttpClient<Core.RazorpayApi>(c => c.Timeout = TimeSpan.FromSeconds(15));
             services.AddHostedService<RouteSender>();
+            Rewards.NetworkAds = config.GetValue<bool>("Ads:Network");
             services.AddAuthentication()
                 .AddScheme<AuthenticationSchemeOptions, MobileTokenHandler>(MobileTokenHandler.SchemeName, null);
             if (string.Equals(config["ClothesDetection:Provider"], "Demo", StringComparison.OrdinalIgnoreCase))
+            {
                 services.AddSingleton<IClothesDetector, DemoClothesDetector>();
+                services.AddSingleton<IPriceListReader, DemoPriceListReader>();
+            }
             else
+            {
                 services.AddSingleton<IClothesDetector, ClaudeClothesDetector>();
+                services.AddSingleton<IPriceListReader, ClaudePriceListReader>();
+            }
+
+            // Push notifications start working once the Firebase project id and service account are set.
+            var push = config.GetSection("Push");
+            if (!string.IsNullOrWhiteSpace(push["ProjectId"]) && (!string.IsNullOrWhiteSpace(push["ServiceAccountJson"]) || !string.IsNullOrWhiteSpace(push["ServiceAccountFile"])))
+            {
+                services.AddHttpClient<FcmPushSender>(c => c.Timeout = TimeSpan.FromSeconds(15));
+                services.AddSingleton<IPushSender>(s =>
+                {
+                    try
+                    {
+                        return s.GetRequiredService<FcmPushSender>();
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or Newtonsoft.Json.JsonException)
+                    {
+                        // A wrong key must not take the site down: orders still show in the app while it is open.
+                        s.GetRequiredService<ILogger<NoPushSender>>().LogError(e, "Push notifications are off: the Firebase service account could not be read");
+                        return new NoPushSender();
+                    }
+                });
+            }
+            else services.AddSingleton<IPushSender, NoPushSender>();
+            services.AddSingleton<NewOrderAlerts>();
+            services.AddHostedService(s => s.GetRequiredService<NewOrderAlerts>());
             return services;
         }
     }

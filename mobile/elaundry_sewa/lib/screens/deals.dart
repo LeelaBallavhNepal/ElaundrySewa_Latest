@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../activity.dart';
+import '../art.dart';
 import '../models.dart';
 import '../place.dart';
 import '../prices.dart';
@@ -9,7 +10,7 @@ import '../ui.dart';
 import 'stores.dart';
 
 const navy = Color(0xFF0F1D36);
-const dealGreen = Color(0xFF1B7F4B);
+const dealGreen = Color(0xFF1A8F4C);
 
 /// A picture for each kind of service, by the words in its name.
 IconData serviceIcon(String service) {
@@ -48,50 +49,134 @@ class Tag extends StatelessWidget {
   );
 }
 
-/// A service as a tile in the home page's grid: a soft square with its picture, the name under it, and its lowest price.
+/// A service as a tile on the home page's coloured zone: its name on top, 3D clothes at the bottom,
+/// and its lowest price as a tag on the top edge. A tall tile shows larger pictures.
 class ServiceTile extends StatelessWidget {
-  const ServiceTile({super.key, required this.name, required this.from, required this.colour, required this.onTap});
+  const ServiceTile({super.key, required this.name, required this.from, required this.colour, required this.onTap, this.tall = false});
   final String name;
   final double? from;
+
+  /// The zone the tile sits on; the tile is a shade lighter.
   final Color colour;
   final VoidCallback onTap;
+  final bool tall;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: [name, if (from != null) 'from ${rupees(from!)}'].join(', '),
-    excludeSemantics: true,
-    child: Pressable(
-      onTap: onTap,
-      child: Column(
-        children: [
-          AspectRatio(
-            aspectRatio: 1,
-            child: Container(
-              decoration: BoxDecoration(color: colour, borderRadius: BorderRadius.circular(20)),
-              alignment: Alignment.center,
-              child: Icon(serviceIcon(name), size: 30, color: navy),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            name,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: ink, fontWeight: FontWeight.w600, fontSize: 12.5, height: 1.2),
-          ),
-          if (from != null) ...[
-            const SizedBox(height: 2),
-            Text('from ${rupees(from!)}', style: const TextStyle(color: muted, fontSize: 11.5)),
-          ],
-        ],
+  Widget build(BuildContext context) {
+    final (main, second) = Art.forService(name);
+    return Semantics(
+      button: true,
+      label: [name, if (from != null) 'from ${rupees(from!)}'].join(', '),
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: onTap,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final w = box.maxWidth;
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(colour, Colors.white, .16)!, Color.lerp(colour, Colors.white, .06)!]),
+                    border: Border.all(color: Colors.white.withValues(alpha: .14)),
+                  ),
+                  child: Column(
+                    children: [
+                      SizedBox(height: from == null ? 12 : 18),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Text(
+                          name,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: tall ? 16 : 13.5, height: 1.2),
+                        ),
+                      ),
+                      if (tall && from != null) ...[
+                        const SizedBox(height: 14),
+                        const Text('Starting at', style: TextStyle(color: Color(0xB3FFFFFF), fontSize: 12)),
+                        const SizedBox(height: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(color: dealGreen, borderRadius: BorderRadius.circular(10)),
+                          child: Text(
+                            rupees(from!),
+                            style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ],
+                      const Spacer(),
+                      SizedBox(
+                        height: w * (tall ? .95 : .62),
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          alignment: Alignment.bottomCenter,
+                          children: [
+                            Positioned(
+                              left: w * .08,
+                              bottom: 4,
+                              child: ArtImage(main, size: w * (tall ? .8 : .56)),
+                            ),
+                            Positioned(
+                              right: w * .06,
+                              bottom: 2,
+                              child: ArtImage(second, size: w * (tall ? .42 : .34)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (from != null && !tall)
+                  Positioned(
+                    top: -9,
+                    left: 4,
+                    right: 4,
+                    child: Center(
+                      // Shrinks on narrow tiles rather than spilling over the edge.
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(7),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                color: const Color(0xFF0A1426),
+                                padding: const EdgeInsets.fromLTRB(7, 3, 5, 3),
+                                child: const Text(
+                                  'From',
+                                  style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                              Container(
+                                color: dealGreen,
+                                padding: const EdgeInsets.fromLTRB(5, 3, 7, 3),
+                                child: Text(
+                                  rupees(from!),
+                                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-/// One deal, like a product card: the item, how much it saves, its price, what others charge and the laundry.
+/// One deal as a product card: a big picture with the saving, the price against what others charge, and the laundry.
 class DealCard extends StatelessWidget {
   const DealCard(this.deal, {super.key, required this.onTap, this.width = 172});
   final Deal deal;
@@ -101,79 +186,90 @@ class DealCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
-    child: Container(
+    child: SizedBox(
       width: width,
-      clipBehavior: Clip.antiAlias,
-      decoration: softCard(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            height: 108,
-            color: ivory,
+            height: width * .86,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: hairline),
+            ),
             child: Stack(
               children: [
-                Align(alignment: const Alignment(0, .4), child: Icon(serviceIcon(deal.service), size: 36, color: deepGold)),
+                Center(child: ArtImage(Art.forItem(deal.name), size: width * .5)),
                 Positioned(
-                  left: 10,
-                  top: 10,
+                  left: 0,
+                  top: 0,
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(color: midnight, borderRadius: BorderRadius.circular(8)),
-                    child: Text('Save ${deal.savePercent}%', style: const TextStyle(color: champagne, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF2F6FDE),
+                      borderRadius: BorderRadius.only(topLeft: Radius.circular(15), bottomRight: Radius.circular(12)),
+                    ),
+                    child: Text(
+                      'Save ${deal.savePercent}%',
+                      style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: 8,
+                  bottom: 8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3FBF5),
+                      border: Border.all(color: dealGreen, width: 1.2),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: const Text(
+                      'VIEW',
+                      style: TextStyle(color: dealGreen, fontWeight: FontWeight.w800, fontSize: 13),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 12, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  deal.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: ink),
-                ),
-                Text(
-                  'at ${deal.shop.name}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: muted, fontSize: 12),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.end,
-                        spacing: 6,
-                        children: [
-                          Text(
-                            rupees(deal.shop.price),
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: ink),
-                          ),
-                          Text(
-                            rupees(deal.average),
-                            semanticsLabel: 'others charge ${rupees(deal.average)}',
-                            style: const TextStyle(color: muted, decoration: TextDecoration.lineThrough, fontSize: 12),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      width: 30,
-                      height: 30,
-                      decoration: const BoxDecoration(color: midnight, shape: BoxShape.circle),
-                      child: const Icon(Icons.arrow_forward_rounded, color: champagne, size: 16),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+          const SizedBox(height: 8),
+          Text(
+            deal.service,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: muted, fontSize: 12),
+          ),
+          const SizedBox(height: 2),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.end,
+            spacing: 6,
+            children: [
+              Text(
+                rupees(deal.shop.price),
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: ink),
+              ),
+              Text(
+                rupees(deal.average),
+                semanticsLabel: 'others charge ${rupees(deal.average)}',
+                style: const TextStyle(color: muted, decoration: TextDecoration.lineThrough, fontSize: 12.5),
+              ),
+            ],
+          ),
+          Text(
+            deal.name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink, height: 1.25),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'at ${deal.shop.name}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: deepGold, fontSize: 12, fontWeight: FontWeight.w600),
           ),
         ],
       ),
@@ -197,22 +293,14 @@ Future<void> showPrices(BuildContext context, PriceRow row, {required VoidCallba
             row.name,
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: ink),
           ),
-          Text(
-            '${row.service} · ${row.category} · ${row.shops.length} ${row.shops.length == 1 ? 'laundry' : 'laundries'}',
-            style: const TextStyle(color: muted),
-          ),
+          Text('${row.service} · ${row.category} · ${row.shops.length} ${row.shops.length == 1 ? 'laundry' : 'laundries'}', style: const TextStyle(color: muted)),
           const SizedBox(height: 8),
           for (final (i, p) in row.shops.indexed)
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: ShopLogo(p.logo, size: 44),
               title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(
-                [
-                  if (p.rating != null) '★ ${p.rating!.toStringAsFixed(1)} (${p.ratings})' else 'New',
-                  if (p.km != null) '${NumberFormat('0.#').format(p.km)} km',
-                ].join(' · '),
-              ),
+              subtitle: Text([if (p.rating != null) '★ ${p.rating!.toStringAsFixed(1)} (${p.ratings})' else 'New', if (p.km != null) '${NumberFormat('0.#').format(p.km)} km'].join(' · ')),
               trailing: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -314,22 +402,14 @@ class _DealsTabState extends State<DealsTab> {
                     for (final s in [null, ...prices.services.map((s) => s.name)])
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          avatar: s == null ? null : Icon(serviceIcon(s), size: 18),
-                          label: Text(s ?? 'All'),
-                          selected: _service == s,
-                          onSelected: (_) => setState(() => _service = s),
-                        ),
+                        child: ChoiceChip(avatar: s == null ? null : Icon(serviceIcon(s), size: 18), label: Text(s ?? 'All'), selected: _service == s, onSelected: (_) => setState(() => _service = s)),
                       ),
                   ],
                 ),
               ),
               if (_search.isEmpty && deals.isNotEmpty) ...[
                 const SectionTitle('Best deals'),
-                Text(
-                  'The lowest price for an item when it is at least 15% below what other laundries charge.',
-                  style: TextStyle(color: muted.withValues(alpha: .9), fontSize: 13),
-                ),
+                Text('The lowest price for an item when it is at least 15% below what other laundries charge.', style: TextStyle(color: muted.withValues(alpha: .9), fontSize: 13)),
                 const SizedBox(height: 10),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,

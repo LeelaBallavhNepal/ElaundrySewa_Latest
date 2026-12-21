@@ -56,7 +56,8 @@ void main() {
       theme: appTheme(),
       home: Scaffold(body: Center(child: SizedBox(width: 90, child: ServiceTile(name: 'Dry clean', from: 120, colour: tileColours.first, onTap: () => tapped = true)))),
     ));
-    expect(find.text('from ₹120'), findsOneWidget);
+    expect(find.text('From'), findsOneWidget);
+    expect(find.text('₹120'), findsOneWidget);
     await tester.tap(find.byType(ServiceTile));
     expect(tapped, isTrue);
   });

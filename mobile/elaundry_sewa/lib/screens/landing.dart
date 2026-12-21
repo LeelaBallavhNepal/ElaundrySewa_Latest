@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../art.dart';
 import '../ui.dart';
 import 'sign_in.dart';
 
@@ -14,7 +15,7 @@ class LandingScreen extends StatelessWidget {
     (Icons.snowshoeing_outlined, 'Shoe care'),
   ];
 
-  static const _steps = [(Icons.center_focus_strong_outlined, 'Scan your\nclothes'), (Icons.schedule_outlined, 'Book now or\nschedule'), (Icons.local_shipping_outlined, 'Track it to\nyour door')];
+  static const _steps = [(Art.tshirt, 'Scan your\nclothes'), (Art.calendar, 'Book now or\nschedule'), (Art.truck, 'Track it to\nyour door')];
 
   void _open(BuildContext context, {bool register = false, bool servicer = false}) => Navigator.push(
     context,
@@ -85,7 +86,8 @@ class LandingScreen extends StatelessWidget {
                                 width: 48,
                                 height: 48,
                                 decoration: BoxDecoration(color: ivory, borderRadius: BorderRadius.circular(14)),
-                                child: Icon(icon, color: deepGold),
+                                alignment: Alignment.center,
+                                child: ArtImage(icon, size: 32),
                               ),
                               const SizedBox(height: 8),
                               Text(
@@ -156,6 +158,16 @@ class _Hero extends StatelessWidget {
             ),
           ),
           Opacity(opacity: t, child: const BrandMark(size: 84, onDark: true)),
+          // 3D clothes drift in around the mark.
+          for (final (art, x, y, size) in const [(Art.tshirt, 0.0, 6.0, 50.0), (Art.bubbles, 174.0, 0.0, 44.0), (Art.basket, 2.0, 112.0, 58.0), (Art.sparkles, 180.0, 122.0, 36.0)])
+            Positioned(
+              left: x,
+              top: y + 12 * (1 - t),
+              child: Opacity(
+                opacity: t,
+                child: ArtImage(art, size: size),
+              ),
+            ),
         ],
       ),
     ),

@@ -1,3 +1,4 @@
+import 'package:elaundry_sewa/art.dart';
 import 'package:elaundry_sewa/job_alerts.dart';
 import 'package:elaundry_sewa/models.dart';
 import 'package:elaundry_sewa/screens/cart.dart';
@@ -5,6 +6,7 @@ import 'package:elaundry_sewa/screens/price_scan.dart';
 import 'package:elaundry_sewa/screens/admin.dart';
 import 'package:elaundry_sewa/screens/checkout.dart';
 import 'package:elaundry_sewa/screens/report.dart';
+import 'package:elaundry_sewa/screens/scan.dart';
 import 'package:elaundry_sewa/screens/shop.dart';
 import 'package:elaundry_sewa/screens/tags.dart';
 import 'package:elaundry_sewa/screens/sign_in.dart';
@@ -134,13 +136,13 @@ void main() {
     expect(cart.lines['s']!.photo, isNull);
   });
 
-  testWidgets('each cart line shows its photo, or an icon for the kind of item', (tester) async {
+  testWidgets('each cart line shows its photo, or a picture of the kind of item', (tester) async {
     final cart = Cart()
       ..add(shirt, 1, photo: '/not/on/this/phone.jpg')
       ..add(saree, 1);
     await tester.pumpWidget(MaterialApp(theme: appTheme(), home: Scaffold(body: SingleChildScrollView(child: CartLines(cart)))));
     expect(find.byType(ItemPicture), findsNWidgets(2));
-    expect(find.byType(Image), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is ArtImage && w.art == Art.sari), findsOneWidget, reason: 'the saree has no photo, so it shows a saree picture');
     expect(find.bySemanticsLabel('Add a photo of Saree'), findsOneWidget);
     expect(ItemPicture.iconFor(const CatalogItem(id: 'b', name: 'Bedsheet', category: 'Household', price: 80, service: 'Wash & clean')), Icons.bed_outlined);
   });
@@ -234,5 +236,36 @@ void main() {
       'service': 'Wash & clean',
       'items': [{'name': 'Shirt', 'category': 'Men', 'price': 50.0}],
     });
+  });
+
+  testWidgets('clothes can be added by hand with a picture, then go to the cart', (tester) async {
+    tester.view.physicalSize = const Size(412 * 3, 915 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final cart = Cart()
+      ..catalog = Catalog.fromJson({
+        'shop': {'id': 'a', 'name': 'Fresh Fold Express'},
+        'items': [
+          {'id': 's', 'name': 'Shirt', 'category': 'Men', 'price': 45, 'service': 'Wash & clean'},
+          {'id': 'w', 'name': 'Saree', 'category': 'Women', 'price': 300, 'service': 'Wash & clean'},
+        ],
+        'preferences': <String>[],
+        'platformFee': 5,
+        'deliveryFee': 20,
+        'turnaroundHours': 48,
+      });
+    await tester.pumpWidget(MaterialApp(theme: appTheme(), home: ScanScreen(cart: cart, service: 'Wash & clean')));
+    expect(find.text('Scan with camera'), findsOneWidget);
+    expect(find.text('Upload from gallery'), findsOneWidget);
+    await tester.tap(find.text('Enter manually'));
+    await tester.pumpAndSettle();
+    expect(find.byWidgetPredicate((w) => w is ArtImage && w.art == Art.sari), findsOneWidget);
+    await tester.tap(find.text('Saree'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add photo'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is ArtImage && w.art == Art.sari), findsOneWidget, reason: 'the saree shows a saree picture until a photo is added');
+    await tester.tap(find.text('Add to cart'));
+    await tester.pumpAndSettle();
+    expect(cart.pieces, 1);
   });
 }

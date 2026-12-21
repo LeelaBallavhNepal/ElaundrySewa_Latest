@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'art.dart';
 import 'models.dart';
 
 // The eLaundry Sewa palette, from brand/brand-sheet.png: midnight, ivory and gold.
@@ -750,12 +751,13 @@ class ItemPicture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A picture of the kind of clothing until the customer adds a photo of their own.
     final placeholder = Container(
       width: size,
       height: size,
-      color: brandTeal.withValues(alpha: .12),
+      color: ivory,
       alignment: Alignment.center,
-      child: Icon(iconFor(item), color: brandTeal, size: size * .5),
+      child: ArtImage(Art.forItem(item.name), size: size * .64),
     );
     final picture = ClipRRect(
       borderRadius: BorderRadius.circular(12),

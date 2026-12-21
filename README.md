@@ -22,8 +22,37 @@ On a server, set environment variables instead, with `__` in place of `:`.
 | `Authentication:Google:ClientId`, `Authentication:Google:ClientSecret` | Sign in with Google | The Google button is hidden |
 | `Seed:AdminPassword` | Creating the first admin (username `admin`) | No admin is created |
 | `TestAccounts:0:Password`, `1`, `2` | Local test customer, laundry and admin | That test account is not created |
+| `Razorpay:Mode` (in appsettings, not a secret) | Which keys this copy may use: `Test` takes only `rzp_test_` keys, `Live` only `rzp_live_`, empty either. Development is `Test` | Keys of the other kind are refused and the log says why |
 | `ANTHROPIC_API_KEY` (environment variable) | Recognising clothes and reading price lists in photos | Photo scanning fails unless in demo mode |
 | `Push:ProjectId`, `Push:ServiceAccountFile` or `Push:ServiceAccountJson` | Push notifications to laundries for new orders (Firebase) | No pushes; laundries see new orders while the app is open |
+
+### Razorpay test keys on your PC
+
+Development uses Razorpay test mode only, so no real money moves. In the Razorpay Dashboard, switch to Test Mode and
+open Account & Settings, then API Keys, to get a test Key Id (starts with `rzp_test_`) and its Key Secret.
+
+In PowerShell, in the `ELaundry.Web` folder, type your own values in place of the dots:
+
+```powershell
+dotnet user-secrets set "Razorpay:API_Key" "rzp_test_..."
+dotnet user-secrets set "Razorpay:Secret" "..."
+dotnet user-secrets list
+```
+
+Or in Visual Studio, right-click the ELaundry.Web project, choose Manage User Secrets, and add these two lines to the
+`secrets.json` that opens:
+
+```json
+{
+  "Razorpay:API_Key": "rzp_test_...",
+  "Razorpay:Secret": "..."
+}
+```
+
+That file lives in your Windows profile (`%APPDATA%\Microsoft\UserSecrets\aspnet-ELaundry.Web-0E6DD6CE-2E08-490A-80AB-5C5E0DA3F2D5\secrets.json`),
+not in this folder, so it never goes to GitHub. User secrets are only read when the site runs as Development.
+When the site starts, its log says "Razorpay is on with test keys", or why Razorpay is off. In test mode, pay with
+Razorpay's test cards or test UPI from Razorpay's own docs. A live key (`rzp_live_`) is refused in Development.
 
 ## Checks
 

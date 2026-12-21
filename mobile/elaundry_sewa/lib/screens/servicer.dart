@@ -129,6 +129,10 @@ class _ServicerHomeState extends State<ServicerHome> {
     if (!_alerting) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _startAlerts() : null);
     return Scaffold(
       appBar: _tab == 4 ? null : AppBar(
+              // The dashboard's coloured zone starts under the title.
+              backgroundColor: _tab == 0 ? dashTop : null,
+              foregroundColor: _tab == 0 ? Colors.white : null,
+              titleTextStyle: _tab == 0 ? const TextStyle(fontFamily: brandFont, color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700) : null,
               title: Text(_titles[_tab]),
               actions: [
                 if (_tab == 2) IconButton(tooltip: 'Find a piece by its tag', icon: const Icon(Icons.qr_code_scanner_rounded), onPressed: _findByTag),
@@ -191,24 +195,19 @@ class _ServicerHomeState extends State<ServicerHome> {
       ),
       bottomNavigationBar: ListenableBuilder(
         listenable: jobAlerts,
-        builder: (context, _) => NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: _show,
-        destinations: [
-          const NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Dashboard'),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: jobAlerts.fresh.isNotEmpty,
-              label: Text('${jobAlerts.fresh.length}'),
-              child: const Icon(Icons.notifications_none_rounded),
-            ),
-            label: 'New',
-          ),
-          const NavigationDestination(icon: Icon(Icons.local_shipping_outlined), label: 'My jobs'),
-          const NavigationDestination(icon: Icon(Icons.storefront_outlined), label: 'My shop'),
-          const NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'Account'),
-        ],
-      ),
+        builder: (context, _) => PillNavBar(
+          selected: _tab,
+          background: _tab == 0 ? Colors.white : pageGrey,
+          dark: true,
+          onSelected: _show,
+          items: [
+            const PillNavItem(Icons.dashboard_outlined, Icons.dashboard_rounded, 'Dashboard'),
+            PillNavItem(Icons.notifications_none_rounded, Icons.notifications_rounded, 'New', badge: jobAlerts.fresh.length),
+            const PillNavItem(Icons.local_shipping_outlined, Icons.local_shipping_rounded, 'My jobs'),
+            const PillNavItem(Icons.storefront_outlined, Icons.storefront_rounded, 'My shop'),
+            const PillNavItem(Icons.person_outline_rounded, Icons.person_rounded, 'Account'),
+          ],
+        ),
       ),
     );
   }

@@ -45,14 +45,7 @@ enum Art {
   gloves('gloves'),
   shorts('shorts'),
   check('check_mark_button'),
-  tree('christmas_tree'),
-  people('busts_in_silhouette'),
-  store('convenience_store'),
-  receipt('receipt'),
-  megaphone('megaphone'),
-  growth('chart_increasing'),
-  hourglass('hourglass_done'),
-  bell('bell');
+  tree('christmas_tree');
 
   const Art(this.file);
   final String file;

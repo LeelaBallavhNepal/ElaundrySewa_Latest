@@ -130,9 +130,9 @@ class _ServicerHomeState extends State<ServicerHome> {
     return Scaffold(
       appBar: _tab == 4 ? null : AppBar(
               // The dashboard's coloured zone starts under the title.
-              backgroundColor: _tab == 0 ? const Color(0xFF1D3A6B) : null,
+              backgroundColor: _tab == 0 ? dashTop : null,
               foregroundColor: _tab == 0 ? Colors.white : null,
-              titleTextStyle: _tab == 0 ? const TextStyle(fontFamily: brandFont, color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800) : null,
+              titleTextStyle: _tab == 0 ? const TextStyle(fontFamily: brandFont, color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700) : null,
               title: Text(_titles[_tab]),
               actions: [
                 if (_tab == 2) IconButton(tooltip: 'Find a piece by its tag', icon: const Icon(Icons.qr_code_scanner_rounded), onPressed: _findByTag),
@@ -198,6 +198,7 @@ class _ServicerHomeState extends State<ServicerHome> {
         builder: (context, _) => PillNavBar(
           selected: _tab,
           background: _tab == 0 ? Colors.white : pageGrey,
+          dark: true,
           onSelected: _show,
           items: [
             const PillNavItem(Icons.dashboard_outlined, Icons.dashboard_rounded, 'Dashboard'),

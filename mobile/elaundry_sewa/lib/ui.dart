@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
-import 'art.dart';
 import 'models.dart';
 
 // The eLaundry Sewa palette, from brand/brand-sheet.png: midnight, ivory and gold.
@@ -115,8 +114,8 @@ ThemeData appTheme() {
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: SegmentedButton.styleFrom(
-        selectedBackgroundColor: const Color(0xFFF1E6CF),
-        selectedForegroundColor: midnight,
+        selectedBackgroundColor: midnight,
+        selectedForegroundColor: Colors.white,
         side: const BorderSide(color: hairline),
         textStyle: const TextStyle(fontFamily: brandFont, fontWeight: FontWeight.w600),
       ),
@@ -612,8 +611,12 @@ class StatusPill extends StatelessWidget {
     final color = switch (order.status) { 'Completed' => const Color(0xFF1A8F4C), 'Cancelled' || 'PaymentFailed' => const Color(0xFFB3372F), 'Ready' || 'InDelivery' => const Color(0xFF2F6FDE), _ => deepGold };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: color.withValues(alpha: .1), borderRadius: BorderRadius.circular(20)),
-      child: Text(order.statusLabel, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+      decoration: BoxDecoration(color: color.withValues(alpha: .08), borderRadius: BorderRadius.circular(20)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        const SizedBox(width: 6),
+        Text(order.statusLabel, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+      ]),
     );
   }
 }
@@ -625,14 +628,14 @@ class OrderCard extends StatelessWidget {
   final Widget? footer;
   final String? subtitle;
 
-  /// A picture for where the order is.
-  static Art artFor(Order o) => switch (o.status) {
-        'Confirmed' => Art.receipt,
-        'ForPickup' || 'InDelivery' => Art.truck,
-        'PickedUp' || 'Washing' => Art.bubbles,
-        'Ready' => Art.package,
-        'Completed' => Art.check,
-        _ => Art.basket,
+  /// A line icon for where the order is.
+  static IconData iconFor(Order o) => switch (o.status) {
+        'Confirmed' => Icons.receipt_long_outlined,
+        'ForPickup' || 'InDelivery' => Icons.local_shipping_outlined,
+        'PickedUp' || 'Washing' => Icons.local_laundry_service_outlined,
+        'Ready' => Icons.inventory_2_outlined,
+        'Completed' => Icons.check_circle_outline_rounded,
+        _ => Icons.shopping_bag_outlined,
       };
 
   @override
@@ -658,11 +661,11 @@ class OrderCard extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Container(
-                  width: 46,
-                  height: 46,
-                  decoration: const BoxDecoration(color: ivory, shape: BoxShape.circle),
+                  width: 44,
+                  height: 44,
+                  decoration: const BoxDecoration(color: Color(0xFFF2F4F8), shape: BoxShape.circle),
                   alignment: Alignment.center,
-                  child: ArtImage(artFor(order), size: 28),
+                  child: Icon(iconFor(order), color: midnight, size: 22),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -788,11 +791,14 @@ class PillNavItem {
 
 /// The tabs as a white pill floating above the bottom of the screen, with the chosen one highlighted.
 class PillNavBar extends StatelessWidget {
-  const PillNavBar({super.key, required this.items, required this.selected, required this.onSelected, this.background = pageGrey});
+  const PillNavBar({super.key, required this.items, required this.selected, required this.onSelected, this.background = pageGrey, this.dark = false});
   final List<PillNavItem> items;
   final int selected;
   final ValueChanged<int> onSelected;
   final Color background;
+
+  /// A midnight pill with a gold icon for the selected tab, as on the vendor and admin apps.
+  final bool dark;
 
   @override
   Widget build(BuildContext context) => ColoredBox(
@@ -825,7 +831,7 @@ class PillNavBar extends StatelessWidget {
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 220),
                       curve: Curves.easeOut,
-                      decoration: BoxDecoration(color: i == selected ? const Color(0xFFF6EEDC) : Colors.transparent, borderRadius: BorderRadius.circular(28)),
+                      decoration: BoxDecoration(color: i == selected ? (dark ? midnight : const Color(0xFFF6EEDC)) : Colors.transparent, borderRadius: BorderRadius.circular(28)),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -833,12 +839,19 @@ class PillNavBar extends StatelessWidget {
                             isLabelVisible: item.badge > 0,
                             backgroundColor: deepGold,
                             label: Text('${item.badge}'),
-                            child: Icon(i == selected ? item.selectedIcon : item.icon, color: i == selected ? deepGold : muted, size: 24),
+                            child: Icon(i == selected ? item.selectedIcon : item.icon, color: i == selected ? (dark ? champagne : deepGold) : muted, size: 24),
                           ),
                           const SizedBox(height: 2),
-                          Text(
-                            item.label,
-                            style: TextStyle(fontSize: 11.5, color: i == selected ? ink : muted, fontWeight: i == selected ? FontWeight.w800 : FontWeight.w500),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                item.label,
+                                maxLines: 1,
+                                style: TextStyle(fontSize: 11.5, color: i == selected ? (dark ? Colors.white : ink) : muted, fontWeight: i == selected ? (dark ? FontWeight.w600 : FontWeight.w800) : FontWeight.w500),
+                              ),
+                            ),
                           ),
                         ],
                       ),

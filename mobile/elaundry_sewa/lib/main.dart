@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'screens/admin.dart';
 import 'screens/customer_home.dart';
+import 'screens/landing.dart';
 import 'screens/servicer.dart';
-import 'screens/sign_in.dart';
 import 'state.dart';
 import 'ui.dart';
 
@@ -32,12 +32,12 @@ class ELaundryApp extends StatelessWidget {
   }
 
   Widget _home() {
-    if (session.loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (session.loading) return const BrandLoader();
     if (session.startupError != null) {
       return Scaffold(body: ErrorNote(message: session.startupError!, onRetry: session.restore));
     }
     return switch (session.account?.role) {
-      null => const SignInScreen(),
+      null => const LandingScreen(),
       'admin' => const AdminHome(),
       'servicer' => const ServicerHome(),
       _ => const CustomerHome(),

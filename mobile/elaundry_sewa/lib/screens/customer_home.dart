@@ -60,22 +60,39 @@ class _CustomerHomeState extends State<CustomerHome> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        top: _tab != _home, // the home page colours the area behind the status bar
-        child: switch (_tab) {
-          _home => HomeTab(
-              feed: _feed,
-              prices: _prices,
-              activity: _activity,
-              openCart: _openCart,
-              openAccount: () => setState(() => _tab = _account),
-              openDeals: () => setState(() => _tab = _deals),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: SafeArea(
+              top: _tab != _home, // the home page colours the area behind the status bar
+              child: switch (_tab) {
+                _home => HomeTab(
+                  feed: _feed,
+                  prices: _prices,
+                  activity: _activity,
+                  openCart: _openCart,
+                  openAccount: () => setState(() => _tab = _account),
+                  openDeals: () => setState(() => _tab = _deals),
+                ),
+                _deals => DealsTab(prices: _prices, openCart: _openCart, activity: _activity),
+                _cart => CartView(onPlaced: _openOrder),
+                _orders => const _Orders(),
+                _ => const AccountView(),
+              },
             ),
-          _deals => DealsTab(prices: _prices, openCart: _openCart, activity: _activity),
-          _cart => CartView(onPlaced: _openOrder),
-          _orders => const _Orders(),
-          _ => const AccountView(),
-        },
+          ),
+          // A cart bar floats over Home and Deals once something is in the cart, as in quick-commerce apps.
+          if (_tab == _home || _tab == _deals)
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 10,
+              child: ListenableBuilder(
+                listenable: cart,
+                builder: (context, _) => cart.pieces == 0 ? const SizedBox.shrink() : CartBar(onTap: _openCart),
+              ),
+            ),
+        ],
       ),
       bottomNavigationBar: ListenableBuilder(
         listenable: cart,
@@ -115,6 +132,65 @@ class _Orders extends StatelessWidget {
             await Navigator.push(context, MaterialPageRoute(builder: (_) => OrderDetailScreen(order: order)));
             reload();
           },
+        ),
+      ),
+    );
+  }
+}
+
+/// What is in the cart and the way to it, in one tap.
+class CartBar extends StatelessWidget {
+  const CartBar({super.key, required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final pieces = cart.pieces;
+    final shop = cart.catalog?.shop.name;
+    return Material(
+      color: midnight,
+      elevation: 4,
+      shadowColor: Colors.black38,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: ivory, borderRadius: BorderRadius.circular(10)),
+                child: const Icon(Icons.shopping_basket_rounded, color: midnight, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '$pieces ${pieces == 1 ? 'item' : 'items'} · ${rupees(cart.subtotal)}',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
+                    ),
+                    if (shop != null)
+                      Text(
+                        shop,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12.5),
+                      ),
+                  ],
+                ),
+              ),
+              const Text(
+                'View cart',
+                style: TextStyle(color: champagne, fontWeight: FontWeight.w800, fontSize: 15),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: champagne),
+            ],
+          ),
         ),
       ),
     );

@@ -820,6 +820,8 @@ class PillNavBar extends StatelessWidget {
           children: [
             for (final (i, item) in items.indexed)
               Expanded(
+                // The selected tab is a little wider so its label fits inside the pill on narrow phones.
+                flex: i == selected ? 13 : 10,
                 child: Semantics(
                   button: true,
                   selected: i == selected,

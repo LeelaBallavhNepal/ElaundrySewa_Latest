@@ -53,13 +53,16 @@ namespace ELaundry.Web.Core
             _logger = logger;
         }
 
+        /// <summary>False when this copy of the site has no usable Razorpay keys, so online payment can't start.</summary>
+        public bool IsReady => RazorpayKeys.Read(_config) != null;
+
         /// <summary>Gets the payment window's details for an order. The order must be open and unpaid.</summary>
         public async Task<Checkout?> Start(Orders order)
         {
             try
             {
                 var amount = Paise(order.Amount);
-                var key = _config["Razorpay:API_Key"]!;
+                var key = (RazorpayKeys.Read(_config, out var problem) ?? throw new HttpRequestException(problem)).Key;
                 var last = await Attempts(order.Id).OrderByDescending(a => a.CreatedDate).FirstOrDefaultAsync();
                 if (last != null)
                 {
@@ -184,12 +187,10 @@ namespace ELaundry.Web.Core
 
         private async Task<JsonElement> Send(HttpMethod method, string path, object? body = null)
         {
-            var (key, secret) = (_config["Razorpay:API_Key"], _config["Razorpay:Secret"]);
-            if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(secret))
-                throw new HttpRequestException("The Razorpay keys are not set. See README.md.");
+            var keys = RazorpayKeys.Read(_config, out var problem) ?? throw new HttpRequestException(problem);
 
             using var request = new HttpRequestMessage(method, $"{_config["Razorpay:ApiUrl"] ?? "https://api.razorpay.com"}/v1/{path}");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{key}:{secret}")));
+            request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{keys.Key}:{keys.Secret}")));
             if (body != null) request.Content = JsonContent.Create(body);
             using var response = await _http.SendAsync(request);
             response.EnsureSuccessStatusCode();

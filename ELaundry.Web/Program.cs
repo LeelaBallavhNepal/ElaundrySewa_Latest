@@ -70,6 +70,7 @@ builder.Services.AddHttpClient<WebsitePayments>(c => c.Timeout = TimeSpan.FromSe
 builder.Services.AddMobileApi(builder.Configuration);
 
 var app = builder.Build();
+RazorpayKeys.LogState(app.Configuration, app.Environment, app.Logger);
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

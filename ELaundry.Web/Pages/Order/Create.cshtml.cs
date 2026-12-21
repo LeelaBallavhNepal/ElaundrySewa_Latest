@@ -164,6 +164,8 @@ namespace ELaundry.Web.Pages.Order
         public async Task<IActionResult> OnPostCreatePayment([FromBody] OrderIdInput input)
         {
             if (input == null || !await IsMine(input.OrderId)) return NotYours();
+            // Without keys Razorpay can't be asked at all, so say so plainly instead of "try again".
+            if (!_payments.IsReady) return Problem(503, "Online payment isn't available right now. Please contact eLaundry Sewa.");
             var paid = await _payments.Confirm(input.OrderId, SiteUrl);
             if (paid != PaymentResult.NotPaid) return PaidOrUnknown(paid);
 

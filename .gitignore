@@ -3,3 +3,9 @@ obj/
 .vs/
 *.user
 .claude/
+
+# Keys and passwords never go to GitHub (see "Keys and passwords" in README.md)
+secrets.json
+.env
+*.env
+appsettings.*.local.json

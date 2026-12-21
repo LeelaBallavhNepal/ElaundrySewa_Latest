@@ -18,7 +18,7 @@ namespace ELaundry.Web.Core
         }
 
         /// <summary>False when the keys are missing, so the app can say top-ups aren't ready instead of failing.</summary>
-        public bool IsSet => !string.IsNullOrEmpty(_config["Razorpay:API_Key"]) && !string.IsNullOrEmpty(_config["Razorpay:Secret"]);
+        public bool IsSet => RazorpayKeys.Read(_config) != null;
 
         public static long Paise(decimal rupees) => (long)Math.Round(rupees * 100);
 
@@ -27,10 +27,10 @@ namespace ELaundry.Web.Core
 
         private async Task<JsonElement> Send(HttpMethod method, string path, object? body = null)
         {
-            if (!IsSet) throw new HttpRequestException("The Razorpay keys are not set. See README.md.");
+            var keys = RazorpayKeys.Read(_config, out var problem) ?? throw new HttpRequestException(problem);
             using var request = new HttpRequestMessage(method, $"{_config["Razorpay:ApiUrl"] ?? "https://api.razorpay.com"}/v1/{path}");
             request.Headers.Authorization = new AuthenticationHeaderValue("Basic",
-                Convert.ToBase64String(Encoding.UTF8.GetBytes($"{_config["Razorpay:API_Key"]}:{_config["Razorpay:Secret"]}")));
+                Convert.ToBase64String(Encoding.UTF8.GetBytes($"{keys.Key}:{keys.Secret}")));
             if (body != null) request.Content = JsonContent.Create(body);
             using var response = await _http.SendAsync(request);
             if (!response.IsSuccessStatusCode)

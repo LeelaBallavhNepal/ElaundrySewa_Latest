@@ -32,6 +32,9 @@ namespace ELaundry.Web.Data
         public DbSet<WalletTopUp> WalletTopUps { get; set; }
         public DbSet<RouteTransfer> RouteTransfers { get; set; }
         public DbSet<DeviceToken> DeviceTokens { get; set; }
+        public DbSet<AppNotification> Notifications { get; set; }
+        public DbSet<NotificationPrefs> NotificationPrefs { get; set; }
+        public DbSet<OrderTrack> OrderTracks { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -60,6 +63,10 @@ namespace ELaundry.Web.Data
             builder.Entity<RouteTransfer>().HasIndex(t => t.Status);
             builder.Entity<DeviceToken>().HasIndex(d => d.Token).IsUnique();
             builder.Entity<DeviceToken>().HasOne<ApplicationUser>().WithMany().HasForeignKey(d => d.UserId);
+            builder.Entity<AppNotification>().HasOne<ApplicationUser>().WithMany().HasForeignKey(n => n.UserId);
+            builder.Entity<AppNotification>().HasIndex(n => new { n.UserId, n.CreatedUtc });
+            builder.Entity<NotificationPrefs>().HasOne<ApplicationUser>().WithOne().HasForeignKey<NotificationPrefs>(p => p.UserId);
+            builder.Entity<OrderTrack>().HasOne<Orders>().WithOne().HasForeignKey<OrderTrack>(t => t.OrderId);
         }
     }
 }

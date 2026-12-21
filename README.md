@@ -24,7 +24,8 @@ On a server, set environment variables instead, with `__` in place of `:`.
 | `TestAccounts:0:Password`, `1`, `2` | Local test customer, laundry and admin | That test account is not created |
 | `Razorpay:Mode` (in appsettings, not a secret) | Which keys this copy may use: `Test` takes only `rzp_test_` keys, `Live` only `rzp_live_`, empty either. Development is `Test` | Keys of the other kind are refused and the log says why |
 | `ANTHROPIC_API_KEY` (environment variable) | Recognising clothes and reading price lists in photos | Photo scanning fails unless in demo mode |
-| `Push:ProjectId`, `Push:ServiceAccountFile` or `Push:ServiceAccountJson` | Push notifications to laundries for new orders (Firebase) | No pushes; laundries see new orders while the app is open |
+| `Push:ProjectId`, `Push:ServiceAccountFile` or `Push:ServiceAccountJson` | Push notifications (Firebase): order updates and offers for customers, new orders and alerts for laundries, alerts for admins | No pushes; everything still shows in the app's notification centre |
+| `Push:PublicBaseUrl` (not a secret) | The site's public https address, so offer pushes can carry a picture | Offer pushes go without a picture |
 
 ### Razorpay test keys on your PC
 

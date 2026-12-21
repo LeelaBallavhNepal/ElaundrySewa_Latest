@@ -27,6 +27,7 @@ namespace ELaundry.Web.Mobile
             if (to is OrderStatus.Completed or OrderStatus.Cancelled) await Rewards.OrderEnded(db, id, delivered: to == OrderStatus.Completed);
             if (to == OrderStatus.Cancelled) await VendorWallet.ReturnFee(db, id);
             if (to == OrderStatus.Completed) await RouteTransfers.Queue(db, id);
+            await Tracking.TripEnded(db, id, to);
             await Record(db, id, to, now, userId);
             await tx.CommitAsync();
             return true;

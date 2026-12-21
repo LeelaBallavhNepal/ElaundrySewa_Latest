@@ -74,6 +74,9 @@ namespace ELaundry.Web.Mobile
                 });
             }
             else services.AddSingleton<IPushSender, NoPushSender>();
+            services.AddSingleton<PushQueue>();
+            services.AddHostedService(s => s.GetRequiredService<PushQueue>());
+            services.AddSingleton<Notifier>();
             services.AddSingleton<NewOrderAlerts>();
             services.AddHostedService(s => s.GetRequiredService<NewOrderAlerts>());
             return services;

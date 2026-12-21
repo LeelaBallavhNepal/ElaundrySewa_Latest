@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../models.dart';
+import '../place.dart';
 import '../state.dart';
 import '../ui.dart';
+import 'track.dart';
 
 /// Order tracking for the customer. Refreshes itself while open.
 class OrderDetailScreen extends StatefulWidget {
@@ -19,15 +22,14 @@ class OrderDetailScreen extends StatefulWidget {
 
 class _OrderDetailScreenState extends State<OrderDetailScreen> {
   late Order _order = widget.order;
+  Track? _track;
   Timer? _timer;
+  bool _pinning = false;
 
   @override
   void initState() {
     super.initState();
     _refresh(quiet: true);
-    _timer = Timer.periodic(const Duration(seconds: 20), (_) {
-      if (_order.active) _refresh(quiet: true);
-    });
   }
 
   @override
@@ -36,14 +38,61 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     super.dispose();
   }
 
+  /// Asks again sooner while the rider is moving (every 5 seconds), and stops once the order is finished.
+  void _next() {
+    _timer?.cancel();
+    if (!mounted || !_order.active) return;
+    _timer = Timer(_track?.refresh ?? const Duration(seconds: 20), () => _poll());
+  }
+
+  Future<void> _poll() async {
+    try {
+      final track = Track.fromJson(await api.get('orders/${_order.id}/track'));
+      // The stage moved on: the order itself has news too (history, PIN, rating).
+      final order = track.status != _order.status ? await api.order(_order.id) : _order;
+      if (mounted) {
+        setState(() {
+          _track = track;
+          _order = order;
+        });
+      }
+    } on ApiException {
+      // Offline for a moment: keep showing the last place.
+    }
+    _next();
+  }
+
   Future<void> _refresh({bool quiet = false}) async {
     try {
       final order = await api.order(_order.id);
-      if (mounted) setState(() => _order = order);
+      final track = Track.fromJson(await api.get('orders/${order.id}/track'));
+      if (mounted) {
+        setState(() {
+          _order = order;
+          _track = track;
+        });
+      }
     } on ApiException catch (e) {
       if (mounted && !quiet) showMessage(context, e.message);
     }
+    _next();
   }
+
+  /// The customer shares where they are once, so the rider finds the door and the arrival time is closer.
+  Future<void> _pin() async {
+    setState(() => _pinning = true);
+    try {
+      final here = await Place.ask();
+      final track = Track.fromJson(await api.post('orders/${_order.id}/pin', {'latitude': here.lat, 'longitude': here.lng}));
+      if (mounted) setState(() => _track = track);
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    } finally {
+      if (mounted) setState(() => _pinning = false);
+    }
+  }
+
+  Future<void> _call(String phone) => launchUrl(Uri(scheme: 'tel', path: phone.replaceAll(' ', '')));
 
   Future<void> _cancel() async {
     final sure = await showDialog<bool>(
@@ -70,21 +119,88 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final o = _order;
+    final t = _track;
     return Scaffold(
-      appBar: AppBar(title: Text(o.number)),
+      appBar: AppBar(title: const Text('Track order')),
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(16), children: [
-          Align(alignment: Alignment.centerLeft, child: StatusPill(o)),
+          TrackHero(order: o, track: t),
           const SizedBox(height: 12),
-          if (o.pin != null && o.active)
-            Card(
-              color: brandYellow.withValues(alpha: .35),
-              child: ListTile(
-                leading: const Icon(Icons.lock_outline_rounded, color: ink),
-                title: Text('Delivery PIN  ${o.pin}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-                subtitle: const Text('Share it only when you have your clothes back.'),
+          if (t?.leg != null && (t!.live || t.home != null || t.shop != null)) ...[
+            Stack(children: [
+              TrackMap(track: t),
+              Positioned(
+                left: 10,
+                top: 10,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6)]),
+                  child: Text(
+                    t.live ? 'Rider updated ${seenAgo(t.riderAt!)}' : t.leg == 'pickup' ? 'Map goes live when the rider sets off' : 'Map goes live when your rider sends their location',
+                    style: const TextStyle(color: ink, fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                ),
               ),
+            ]),
+            const SizedBox(height: 12),
+          ],
+          if (t?.leg == 'pickup' && t?.home == null)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: softCard(),
+              child: ListTile(
+                contentPadding: const EdgeInsets.fromLTRB(14, 4, 10, 4),
+                leading: const Icon(Icons.my_location_rounded, color: deepGold),
+                title: const Text('Help your rider find you', style: TextStyle(fontWeight: FontWeight.w800, color: ink)),
+                subtitle: const Text('Share your location once for this pickup. It shows the arrival time too.'),
+                trailing: _pinning ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)) : TextButton(onPressed: _pin, child: const Text('Share')),
+              ),
+            ),
+          if (o.servicerName != null && o.active)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: softCard(),
+              child: Row(children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: const BoxDecoration(color: ivory, shape: BoxShape.circle),
+                  alignment: Alignment.center,
+                  child: const Icon(Icons.local_laundry_service_rounded, color: deepGold),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(o.servicerName!, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: ink)),
+                    Text(t?.live == true ? 'Your rider is on the move' : 'Your laundry', style: const TextStyle(color: muted, fontSize: 13)),
+                  ]),
+                ),
+                if (o.servicerPhone?.isNotEmpty ?? false)
+                  IconButton.filled(
+                    tooltip: 'Call ${o.servicerName}',
+                    style: IconButton.styleFrom(backgroundColor: midnight, foregroundColor: champagne),
+                    onPressed: () => _call(o.servicerPhone!),
+                    icon: const Icon(Icons.call_rounded),
+                  ),
+              ]),
+            ),
+          if (o.pin != null && o.active)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+              decoration: BoxDecoration(color: const Color(0xFFFBF5E8), borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFEBDDBE))),
+              child: Row(children: [
+                const Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Delivery PIN', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: ink)),
+                    SizedBox(height: 2),
+                    Text('Share it only when you have your clothes back.', style: TextStyle(color: muted, fontSize: 12.5)),
+                  ]),
+                ),
+                PinBoxes(o.pin!),
+              ]),
             ),
           if (o.status != 'Cancelled' && o.steps.containsKey(o.status)) OrderTimeline(o),
           if (o.coinsEarned > 0)
@@ -108,7 +224,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 },
               ),
             ),
-          if (o.servicerName != null)
+          if (o.servicerName != null && !o.active)
             Card(
               child: ListTile(
                 leading: const Icon(Icons.local_laundry_service_outlined, color: brandTeal),

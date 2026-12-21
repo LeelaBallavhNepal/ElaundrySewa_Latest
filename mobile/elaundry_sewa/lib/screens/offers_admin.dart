@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models.dart';
 import '../state.dart';
 import '../ui.dart';
+import 'offer_push.dart';
 
 /// What each kind of offer is for, as the admin sees it.
 const offerKinds = {
@@ -38,6 +39,16 @@ class _OfferList extends StatefulWidget {
 class _OfferListState extends State<_OfferList> {
   Key _list = UniqueKey();
 
+  Future<void> _push() async {
+    var offers = <Offer>[];
+    try {
+      offers = [for (final o in await api.get('admin/offers')) Offer.fromJson(o)];
+    } on Exception {
+      // The push works without a picture.
+    }
+    if (mounted) await Navigator.push(context, MaterialPageRoute(builder: (_) => OfferPushScreen(offers: offers)));
+  }
+
   Future<void> _edit(Offer? offer) async {
     final changed = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => OfferForm(offer: offer)));
     if (changed ?? false) setState(() => _list = UniqueKey());
@@ -45,7 +56,10 @@ class _OfferListState extends State<_OfferList> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Offers and ads')),
+        appBar: AppBar(
+          title: const Text('Offers and ads'),
+          actions: [TextButton.icon(onPressed: _push, icon: const Icon(Icons.notifications_active_outlined), label: const Text('Send push'))],
+        ),
         floatingActionButton: FloatingActionButton.extended(onPressed: () => _edit(null), icon: const Icon(Icons.add_rounded), label: const Text('New')),
         body: LoadedList<Offer>(
           key: _list,

@@ -22,6 +22,8 @@ namespace ELaundry.Web.Mobile
         public string? ServiceAccountFile { get; set; }
         /// <summary>The same JSON as text, for hosts where a file is awkward (an environment variable).</summary>
         public string? ServiceAccountJson { get; set; }
+        /// <summary>The site's public https address, like https://elaundrysewa.com. Pushes carry offer pictures only when it is set.</summary>
+        public string? PublicBaseUrl { get; set; }
     }
 
     public enum PushResult { Sent, Unregistered, Failed }
@@ -29,21 +31,19 @@ namespace ELaundry.Web.Mobile
     public interface IPushSender
     {
         bool Enabled { get; }
-        Task<PushResult> Send(string token, string title, string body, IReadOnlyDictionary<string, string> data, CancellationToken ct);
+        Task<PushResult> Send(string token, PushMessage message, CancellationToken ct);
     }
 
     /// <summary>Used until Firebase is set up.</summary>
     public class NoPushSender : IPushSender
     {
         public bool Enabled => false;
-        public Task<PushResult> Send(string token, string title, string body, IReadOnlyDictionary<string, string> data, CancellationToken ct) =>
-            Task.FromResult(PushResult.Failed);
+        public Task<PushResult> Send(string token, PushMessage message, CancellationToken ct) => Task.FromResult(PushResult.Failed);
     }
 
     /// <summary>Sends through the FCM HTTP v1 API, which reaches both Android and iPhone.</summary>
     public class FcmPushSender : IPushSender
     {
-        public const string AndroidChannel = "new_orders";
         private readonly HttpClient _http;
         private readonly string _projectId;
         private readonly ITokenAccess _credential;
@@ -61,22 +61,47 @@ namespace ELaundry.Web.Mobile
 
         public bool Enabled => true;
 
-        public async Task<PushResult> Send(string token, string title, string body, IReadOnlyDictionary<string, string> data, CancellationToken ct)
+        /// <summary>The body FCM gets. A picture shows on Android by itself; on iPhone it needs a notification service extension.</summary>
+        public static object Body(string token, PushMessage m) => new
         {
-            var message = new
+            message = new
             {
-                message = new
+                token,
+                notification = new { title = m.Title, body = m.Body, image = m.ImageUrl },
+                data = m.Data,
+                android = new
                 {
-                    token,
-                    notification = new { title, body },
-                    data,
-                    android = new { priority = "HIGH", notification = new { channel_id = AndroidChannel, sound = "default" } },
-                    apns = new { payload = new { aps = new { sound = "default" } } },
+                    // Offers can wait; order updates and new orders should show at once.
+                    priority = m.Channel == PushChannel.Offers ? "NORMAL" : "HIGH",
+                    notification = new { channel_id = m.Channel, sound = "default", image = m.ImageUrl },
                 },
-            };
+                apns = new
+                {
+                    // APNs keys have hyphens, so they are written as a dictionary.
+                    payload = new
+                    {
+                        aps = new Dictionary<string, object>
+                        {
+                            ["sound"] = "default",
+                            ["thread-id"] = m.Channel,
+                            ["mutable-content"] = m.ImageUrl == null ? 0 : 1,
+                        },
+                    },
+                    fcm_options = m.ImageUrl == null ? null : new { image = m.ImageUrl },
+                },
+            },
+        };
+
+        private static readonly JsonSerializerOptions Json = new()
+        {
+            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+        };
+
+        public async Task<PushResult> Send(string token, PushMessage m, CancellationToken ct)
+        {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"https://fcm.googleapis.com/v1/projects/{_projectId}/messages:send")
             {
-                Content = JsonContent.Create(message),
+                Content = JsonContent.Create(Body(token, m), options: Json),
             };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await _credential.GetAccessTokenForRequestAsync(cancellationToken: ct));
             using var response = await _http.SendAsync(request, ct);
@@ -131,15 +156,16 @@ namespace ELaundry.Web.Mobile
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             var order = await db.Orders.AsNoTracking().Include(o => o.Items).Include(o => o.Address).SingleOrDefaultAsync(o => o.Id == id, ct);
             if (order == null || order.ServicerId != null || order.Address == null) return;
-            var laundries = await Recipients(db, order.ShopId).ToListAsync(ct);
+            // Laundries that turned alerts off in the app still see new orders while it is open.
+            var laundries = await Recipients(db, order.ShopId).Where(id => !db.NotificationPrefs.Any(p => p.UserId == id && !p.Alerts)).ToListAsync(ct);
             var tokens = await db.DeviceTokens.AsNoTracking().Where(d => laundries.Contains(d.UserId)).Select(d => d.Token).ToListAsync(ct);
             if (tokens.Count == 0) return;
 
             var (title, body) = Text(order);
-            var data = new Dictionary<string, string> { ["type"] = "new_order", ["orderId"] = order.Id.ToString() };
+            var message = new PushMessage(title, body, new Dictionary<string, string> { ["type"] = "new_order", ["orderId"] = order.Id.ToString() }, PushChannel.NewOrders);
             var gone = new List<string>();
             foreach (var token in tokens)
-                if (await _push.Send(token, title, body, data, ct) == PushResult.Unregistered) gone.Add(token);
+                if (await _push.Send(token, message, ct) == PushResult.Unregistered) gone.Add(token);
             if (gone.Count > 0) await db.DeviceTokens.Where(d => gone.Contains(d.Token)).ExecuteDeleteAsync(ct);
         }
 
@@ -152,10 +178,11 @@ namespace ELaundry.Web.Mobile
         public static (string Title, string Body) Text(Orders order)
         {
             var pieces = order.Items.Sum(i => i.ItemCount);
-            var pickup = order.PickupNow ? "Pickup now"
-                : order.PickupFrom is DateTime p ? $"Pickup {p:ddd d MMM, h tt}" : "Pickup to arrange";
+            var pickup = order.PickupNow ? "pickup now"
+                : order.PickupFrom is DateTime p ? $"pickup {p:ddd d MMM, h tt}" : "pickup to arrange";
             var area = order.Address == null ? "" : $" · {order.Address.City}";
-            return ($"New order {OrderView.Number(order.Id)}", $"{pieces} {(pieces == 1 ? "piece" : "pieces")} · {pickup}{area}");
+            return (order.PickupNow ? $"New order, pickup now! ⚡ {OrderView.Number(order.Id)}" : $"New order nearby 🔔 {OrderView.Number(order.Id)}",
+                $"{pieces} {(pieces == 1 ? "piece" : "pieces")} · {pickup}{area}. Tap to accept.");
         }
     }
 

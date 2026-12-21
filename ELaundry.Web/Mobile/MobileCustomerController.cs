@@ -196,15 +196,40 @@ namespace ELaundry.Web.Mobile
         }
 
         [HttpPost("orders/{id}/cancel")]
-        public async Task<IActionResult> Cancel(Guid id)
+        public async Task<IActionResult> Cancel(Guid id, [FromServices] Notifier notify)
         {
             // Orders paid on the website need a refund, so they can't be cancelled here.
             if (!await _db.Orders.AnyAsync(o => o.Id == id && o.User.Id == UserId && o.PaymentMethod != null))
                 return NotFound(new { message = "This order can't be cancelled in the app." });
             foreach (var from in new[] { OrderStatus.Confirmed, OrderStatus.ForPickup })
                 if (await OrderFlow.Move(_db, id, from, OrderStatus.Cancelled, UserId))
+                {
+                    await notify.OrderMoved(_db, id, OrderStatus.Cancelled, UserId);
                     return await Order(id);
+                }
             return Conflict(new { message = "This order has already been picked up, so it can't be cancelled." });
+        }
+
+        /// <summary>Live tracking: the stage, the rider's place during a trip, and a rough arrival time.</summary>
+        [HttpGet("orders/{id}/track")]
+        public async Task<IActionResult> Track(Guid id)
+        {
+            var order = await _db.Orders.AsNoTracking().Where(o => o.Id == id && o.User.Id == UserId)
+                .Select(o => new Tracking.TrackFacts(o.Id, o.OrderStatus, o.AtCounter, o.ServicerId, o.PickupFrom, o.PickupTo, o.DeliveryFrom, o.DeliveryTo))
+                .SingleOrDefaultAsync();
+            if (order == null) return NotFound(new { message = "Order not found." });
+            return Ok(await Tracking.View(_db, order));
+        }
+
+        /// <summary>The customer drops a pin where they are, so the rider finds them and the arrival time is closer.</summary>
+        [HttpPost("orders/{id}/pin")]
+        public async Task<IActionResult> Pin(Guid id, LocationRequest input)
+        {
+            var status = await _db.Orders.Where(o => o.Id == id && o.User.Id == UserId).Select(o => (OrderStatus?)o.OrderStatus).SingleOrDefaultAsync();
+            if (status == null) return NotFound(new { message = "Order not found." });
+            if (status is OrderStatus.Completed or OrderStatus.Cancelled) return Conflict(new { message = "This order is finished." });
+            await Tracking.Pin(_db, id, input);
+            return await Track(id);
         }
 
     }

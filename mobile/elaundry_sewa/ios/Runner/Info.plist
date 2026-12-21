@@ -5,7 +5,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Show the laundries nearest to you, or save where your own shop is.</string>
+	<string>Show the laundries nearest to you, help your rider find you, save where your own shop is, or show a customer where you are during a pickup or delivery.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take photos of your clothes to add them to your order, and scan the tags on them.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -8,6 +9,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'api.dart';
 import 'job_alerts.dart';
+import 'notifications.dart';
 import 'state.dart';
 
 // Firebase settings, given at build time with --dart-define (see the app's README).
@@ -18,17 +20,31 @@ const _projectId = String.fromEnvironment('FIREBASE_PROJECT_ID');
 const _androidAppId = String.fromEnvironment('FIREBASE_ANDROID_APP_ID');
 const _iosAppId = String.fromEnvironment('FIREBASE_IOS_APP_ID');
 
-/// The Android channel the server's pushes use. Its name shows in the phone's notification settings.
+/// The Android channels the server's pushes use. Each shows as its own switch in the phone's notification settings.
 const newOrdersChannel = AndroidNotificationChannel(
   'new_orders',
   'New orders',
   description: 'A customer placed an order your laundry can take',
   importance: Importance.high,
 );
+const orderUpdatesChannel = AndroidNotificationChannel(
+  'order_updates',
+  'Order updates',
+  description: 'Pickup, cleaning and delivery of your orders',
+  importance: Importance.high,
+);
+const offersChannel = AndroidNotificationChannel('offers', 'Offers', description: 'Deals on laundry services');
+const alertsChannel = AndroidNotificationChannel(
+  'alerts',
+  'Shop and admin alerts',
+  description: 'Cancellations, ratings, wallet and sign-ups',
+  importance: Importance.high,
+);
 
 final push = Push();
 
-/// New-order push notifications for laundries, through Firebase Cloud Messaging.
+/// Push notifications for everyone, through Firebase Cloud Messaging: order updates and offers for customers,
+/// new orders and alerts for laundries, alerts for admins.
 class Push {
   String? _token;
   bool _started = false;
@@ -54,9 +70,19 @@ class Push {
           ),
         );
       }
-      await FlutterLocalNotificationsPlugin()
-          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-          ?.createNotificationChannel(newOrdersChannel);
+      final android = _local.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      for (final c in [newOrdersChannel, orderUpdatesChannel, offersChannel, alertsChannel]) {
+        await android?.createNotificationChannel(c);
+      }
+      await _local.initialize(
+        settings: const InitializationSettings(
+          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+          iOS: DarwinInitializationSettings(requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false),
+        ),
+        onDidReceiveNotificationResponse: (r) {
+          if (r.payload case final p?) notes.openFromPush(Map<String, dynamic>.from(jsonDecode(p) as Map));
+        },
+      );
       final messaging = FirebaseMessaging.instance;
       final settings = await messaging.requestPermission();
       if (settings.authorizationStatus == AuthorizationStatus.denied) {
@@ -68,8 +94,7 @@ class Push {
       _subs
         // ignore: deprecated_member_use
         ..add(messaging.onTokenRefresh.listen(_register))
-        // A push while the app is open: the in-app alert shows it.
-        ..add(FirebaseMessaging.onMessage.listen((_) => jobAlerts.check()))
+        ..add(FirebaseMessaging.onMessage.listen(_whileOpen))
         ..add(FirebaseMessaging.onMessageOpenedApp.listen(_opened));
       final first = await messaging.getInitialMessage();
       if (first != null) _opened(first);
@@ -91,8 +116,34 @@ class Push {
     }
   }
 
+  final _local = FlutterLocalNotificationsPlugin();
+
+  /// Phones don't show pushes while the app is open, so order updates are shown here. New orders have their own in-app alert,
+  /// and offers wait in the notification centre.
+  void _whileOpen(RemoteMessage message) {
+    notes.received();
+    final type = message.data['type'];
+    if (type == 'new_order') return jobAlerts.check().ignore();
+    final n = message.notification;
+    if (n == null || type == 'offer') return;
+    final channel = type == 'order' ? orderUpdatesChannel : alertsChannel;
+    _local
+        .show(
+          id: message.hashCode & 0x7fffffff,
+          title: n.title,
+          body: n.body,
+          notificationDetails: NotificationDetails(
+            android: AndroidNotificationDetails(channel.id, channel.name, channelDescription: channel.description, importance: channel.importance, styleInformation: BigTextStyleInformation(n.body ?? '')),
+            iOS: const DarwinNotificationDetails(),
+          ),
+          payload: jsonEncode(message.data),
+        )
+        .ignore();
+  }
+
   void _opened(RemoteMessage message) {
     if (message.data['type'] == 'new_order') jobAlerts.openNew();
+    notes.openFromPush(message.data);
   }
 
   /// Stops this phone's alerts. [tellServer] is false when the server already signed the account out.

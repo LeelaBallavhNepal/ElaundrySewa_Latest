@@ -26,7 +26,8 @@ namespace ELaundry.Web.Mobile
     public class MobileJobsController : LaundryController
     {
         private readonly ApplicationDbContext _db;
-        public MobileJobsController(ApplicationDbContext db, IOptions<MobileOptions> options) : base(db, options) { _db = db; }
+        private readonly Notifier _notify;
+        public MobileJobsController(ApplicationDbContext db, IOptions<MobileOptions> options, Notifier notify) : base(db, options) { _db = db; _notify = notify; }
 
         [HttpGet]
         public async Task<IActionResult> List(string view = "available")
@@ -86,6 +87,13 @@ namespace ELaundry.Web.Mobile
         public async Task<IActionResult> Accept(Guid id)
         {
             var (result, wallet) = await OrderFlow.Accept(_db, Options, id, UserId, await MyMargin());
+            if (result == AcceptResult.Accepted)
+            {
+                await _notify.OrderMoved(_db, id, OrderStatus.ForPickup, UserId);
+                // The fee for this order emptied the wallet: say so before the next order is missed.
+                var after = await VendorWallet.State(_db, Options, UserId);
+                if (!after.CanTakeOrders) await _notify.WalletLow(_db, UserId, after.LowMessage);
+            }
             return result switch
             {
                 AcceptResult.Accepted => await Get(id),
@@ -96,10 +104,14 @@ namespace ELaundry.Web.Mobile
 
         /// <summary>Only for orders sent to this laundry. Others simply stay available to the rest.</summary>
         [HttpPost("{id}/decline")]
-        public async Task<IActionResult> Decline(Guid id) =>
-            await _db.Orders.AnyAsync(o => o.Id == id && o.ShopId == UserId && o.ServicerId == null)
-                && await OrderFlow.Move(_db, id, OrderStatus.Confirmed, OrderStatus.Cancelled, UserId)
-                ? NoContent() : Conflict(new { message = "This order can't be declined any more." });
+        public async Task<IActionResult> Decline(Guid id)
+        {
+            if (!(await _db.Orders.AnyAsync(o => o.Id == id && o.ShopId == UserId && o.ServicerId == null)
+                && await OrderFlow.Move(_db, id, OrderStatus.Confirmed, OrderStatus.Cancelled, UserId)))
+                return Conflict(new { message = "This order can't be declined any more." });
+            await _notify.OrderMoved(_db, id, OrderStatus.Cancelled, UserId);
+            return NoContent();
+        }
 
         /// <summary>Makes one tag per piece. Calling it again returns the same tags.</summary>
         [HttpPost("{id}/tags")]
@@ -160,9 +172,36 @@ namespace ELaundry.Web.Mobile
                 if (missing.Count > 0)
                     return Conflict(new { message = "Not scanned yet: " + string.Join(", ", missing.Select(t => $"{t.Number}. {t.ItemName}")), code = "pieces-missing" });
             }
-            return await OrderFlow.Move(_db, id, from, to, UserId)
-                ? await Get(id)
-                : Conflict(new { message = "This job has changed. Refresh and try again." });
+            if (!await OrderFlow.Move(_db, id, from, to, UserId)) return Conflict(new { message = "This job has changed. Refresh and try again." });
+            await _notify.OrderMoved(_db, id, to, UserId);
+            return await Get(id);
+        }
+
+        /// <summary>The rider sets off to pick up: the customer is told and can follow on the map.</summary>
+        [HttpPost("{id}/on-the-way")]
+        public async Task<IActionResult> OnTheWay(Guid id, LocationRequest? input)
+        {
+            var order = await _db.Orders.AsNoTracking().Where(o => o.Id == id && o.ServicerId == UserId)
+                .Select(o => new { o.OrderStatus, o.AtCounter, Customer = o.User.Id, o.ShopName }).SingleOrDefaultAsync();
+            if (order == null) return NotFound(new { message = "Job not found." });
+            if (order.OrderStatus != OrderStatus.ForPickup || order.AtCounter) return Conflict(new { message = "This job isn't waiting for a pickup." });
+            if (await Tracking.Start(_db, id, "pickup", input))
+                await _notify.RiderOnTheWay(_db, order.Customer, id, order.ShopName);
+            return await Get(id);
+        }
+
+        /// <summary>
+        /// The rider's phone sends its place every few seconds while a pickup or delivery trip is under way.
+        /// It is refused at any other time, so the laundry's place is never shared outside a trip.
+        /// </summary>
+        [HttpPost("{id}/location")]
+        public async Task<IActionResult> Location(Guid id, LocationRequest input)
+        {
+            var status = await _db.Orders.Where(o => o.Id == id && o.ServicerId == UserId && !o.AtCounter).Select(o => (OrderStatus?)o.OrderStatus).SingleOrDefaultAsync();
+            var leg = Tracking.LegOf(status);
+            if (leg == null) return Conflict(new { message = "Location is shared only during a pickup or delivery trip.", code = "not-on-trip" });
+            await Tracking.Save(_db, id, leg, input);
+            return NoContent();
         }
     }
 

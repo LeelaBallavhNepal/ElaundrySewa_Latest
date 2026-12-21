@@ -14,6 +14,7 @@ import '../state.dart';
 import '../ui.dart';
 import 'account.dart';
 import 'deals.dart';
+import 'notifications.dart';
 import 'order_detail.dart';
 import 'premium.dart';
 import 'rewards.dart';
@@ -408,7 +409,9 @@ class _HomeTabState extends State<HomeTab> {
             ),
           ),
           const SizedBox(width: 10),
-          if (feed.rewardsOn) ...[_coinButton(feed), const SizedBox(width: 10)],
+          NotificationBell(light: true, onTap: () => _open(const NotificationsScreen())),
+          const SizedBox(width: 8),
+          if (feed.rewardsOn) ...[_coinButton(feed), const SizedBox(width: 8)],
           Semantics(
             button: true,
             label: 'Your account',

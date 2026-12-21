@@ -151,17 +151,19 @@ namespace ELaundry.Web.Mobile
         }
 
         [HttpPost("orders/{id}/rating")]
-        public async Task<IActionResult> Rate(Guid id, RatingRequest input)
+        public async Task<IActionResult> Rate(Guid id, RatingRequest input, [FromServices] Notifier notify)
         {
             var order = await _db.Orders.AsNoTracking().Where(o => o.Id == id && o.User.Id == UserId).Select(o => new { o.OrderStatus, o.ServicerId }).SingleOrDefaultAsync();
             if (order == null) return NotFound(new { message = "Order not found." });
             if (order.OrderStatus != OrderStatus.Completed || order.ServicerId == null) return Conflict(new { message = "You can rate an order once it's delivered." });
             var rating = await _db.ShopRatings.SingleOrDefaultAsync(r => r.OrderId == id);
+            var first = rating == null;
             if (rating == null) _db.ShopRatings.Add(rating = new ShopRating { OrderId = id, LaundryId = order.ServicerId });
             rating.Stars = input.Stars!.Value;
             rating.Comment = string.IsNullOrWhiteSpace(input.Comment) ? null : input.Comment.Trim();
             rating.At = DateTime.Now;
             await _db.SaveChangesAsync();
+            if (first) await notify.NewRating(_db, order.ServicerId, id, rating.Stars);
             return NoContent();
         }
     }

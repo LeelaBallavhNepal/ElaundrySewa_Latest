@@ -73,6 +73,7 @@ namespace ELaundry.Web.Mobile
             {
                 if (!await _roles.RoleExistsAsync("Provider")) await _roles.CreateAsync(new IdentityRole("Provider"));
                 await _users.AddToRoleAsync(user, "Provider");
+                await HttpContext.RequestServices.GetRequiredService<Notifier>().LaundrySignedUp(_db, $"{user.FirstName} {user.LastName}".Trim());
             }
 
             if (!user.EmailConfirmed) await SendConfirmation(user);

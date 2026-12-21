@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'art.dart';
 import 'models.dart';
 
 // The eLaundry Sewa palette, from brand/brand-sheet.png: midnight, ivory and gold.
@@ -106,6 +107,20 @@ ThemeData appTheme() {
     bottomSheetTheme: const BottomSheetThemeData(backgroundColor: Colors.white, surfaceTintColor: Colors.transparent),
     dialogTheme: const DialogThemeData(backgroundColor: Colors.white, surfaceTintColor: Colors.transparent),
     progressIndicatorTheme: const ProgressIndicatorThemeData(color: deepGold),
+    floatingActionButtonTheme: const FloatingActionButtonThemeData(
+      backgroundColor: midnight,
+      foregroundColor: ivory,
+      elevation: 3,
+      extendedTextStyle: TextStyle(fontFamily: brandFont, fontWeight: FontWeight.w700, fontSize: 15),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(
+        selectedBackgroundColor: const Color(0xFFF1E6CF),
+        selectedForegroundColor: midnight,
+        side: const BorderSide(color: hairline),
+        textStyle: const TextStyle(fontFamily: brandFont, fontWeight: FontWeight.w600),
+      ),
+    ),
   );
 }
 
@@ -594,7 +609,7 @@ class StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (order.status) { 'Completed' => const Color(0xFF1B7F4B), 'Cancelled' || 'PaymentFailed' => const Color(0xFFB3372F), _ => brandBlue };
+    final color = switch (order.status) { 'Completed' => const Color(0xFF1A8F4C), 'Cancelled' || 'PaymentFailed' => const Color(0xFFB3372F), 'Ready' || 'InDelivery' => const Color(0xFF2F6FDE), _ => deepGold };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(color: color.withValues(alpha: .1), borderRadius: BorderRadius.circular(20)),
@@ -610,27 +625,61 @@ class OrderCard extends StatelessWidget {
   final Widget? footer;
   final String? subtitle;
 
+  /// A picture for where the order is.
+  static Art artFor(Order o) => switch (o.status) {
+        'Confirmed' => Art.receipt,
+        'ForPickup' || 'InDelivery' => Art.truck,
+        'PickedUp' || 'Washing' => Art.bubbles,
+        'Ready' => Art.package,
+        'Completed' => Art.check,
+        _ => Art.basket,
+      };
+
   @override
   Widget build(BuildContext context) {
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: Text(order.number, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
-              Text(rupees(order.amount), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-            ]),
-            const SizedBox(height: 8),
-            StatusPill(order),
-            const SizedBox(height: 10),
-            Text([?subtitle, '${order.pieces} pieces'].join(' · '), style: const TextStyle(color: ink)),
-            if (order.pickupText != null) Text('Pickup ${order.pickupNow ? order.pickupText!.toLowerCase() : order.pickupText}', style: TextStyle(color: order.pickupNow && order.active ? brandTeal : muted, fontWeight: order.pickupNow && order.active ? FontWeight.w700 : null)),
-            if (order.delivery != null) Text('${order.atCounter ? 'Ready' : 'Delivery'} ${order.delivery!.label}', style: const TextStyle(color: muted)),
-            if (footer != null) ...[const SizedBox(height: 12), footer!],
+    Widget fact(IconData icon, String text, {bool strong = false}) => Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(icon, size: 16, color: strong ? deepGold : muted),
+            const SizedBox(width: 6),
+            Expanded(child: Text(text, style: TextStyle(color: strong ? deepGold : ink, fontWeight: strong ? FontWeight.w700 : FontWeight.w500, fontSize: 13.5))),
           ]),
+        );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: softCard(),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: const BoxDecoration(color: ivory, shape: BoxShape.circle),
+                  alignment: Alignment.center,
+                  child: ArtImage(artFor(order), size: 28),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(order.number, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: ink)),
+                    Text([?subtitle, '${order.pieces} pieces'].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: muted, fontSize: 13)),
+                  ]),
+                ),
+                Text(rupees(order.amount), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: ink)),
+              ]),
+              const SizedBox(height: 10),
+              StatusPill(order),
+              if (order.pickupText != null) fact(Icons.schedule_rounded, 'Pickup ${order.pickupNow ? order.pickupText!.toLowerCase() : order.pickupText}', strong: order.pickupNow && order.active),
+              if (order.delivery != null) fact(Icons.local_shipping_outlined, '${order.atCounter ? 'Ready' : 'Delivery'} ${order.delivery!.label}'),
+              if (footer != null) ...[const SizedBox(height: 12), footer!],
+            ]),
+          ),
         ),
       ),
     );
@@ -726,4 +775,80 @@ class ItemPicture extends StatelessWidget {
       child: InkWell(borderRadius: BorderRadius.circular(12), onTap: onTap, child: picture),
     );
   }
+}
+
+class PillNavItem {
+  const PillNavItem(this.icon, this.selectedIcon, this.label, {this.badge = 0});
+  final IconData icon, selectedIcon;
+  final String label;
+
+  /// A count shown on the icon, such as pieces in the cart; none when 0.
+  final int badge;
+}
+
+/// The tabs as a white pill floating above the bottom of the screen, with the chosen one highlighted.
+class PillNavBar extends StatelessWidget {
+  const PillNavBar({super.key, required this.items, required this.selected, required this.onSelected, this.background = pageGrey});
+  final List<PillNavItem> items;
+  final int selected;
+  final ValueChanged<int> onSelected;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: background,
+    child: SafeArea(
+      top: false,
+      minimum: const EdgeInsets.only(bottom: 8),
+      child: Container(
+        height: 64,
+        margin: const EdgeInsets.fromLTRB(14, 4, 14, 2),
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(32),
+          border: Border.all(color: hairline),
+          boxShadow: const [BoxShadow(color: Color(0x1F0F1D36), blurRadius: 20, offset: Offset(0, 6))],
+        ),
+        child: Row(
+          children: [
+            for (final (i, item) in items.indexed)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: i == selected,
+                  label: item.badge > 0 ? '${item.label}, ${item.badge}' : item.label,
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onSelected(i),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOut,
+                      decoration: BoxDecoration(color: i == selected ? const Color(0xFFF6EEDC) : Colors.transparent, borderRadius: BorderRadius.circular(28)),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Badge(
+                            isLabelVisible: item.badge > 0,
+                            backgroundColor: deepGold,
+                            label: Text('${item.badge}'),
+                            child: Icon(i == selected ? item.selectedIcon : item.icon, color: i == selected ? deepGold : muted, size: 24),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            item.label,
+                            style: TextStyle(fontSize: 11.5, color: i == selected ? ink : muted, fontWeight: i == selected ? FontWeight.w800 : FontWeight.w500),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

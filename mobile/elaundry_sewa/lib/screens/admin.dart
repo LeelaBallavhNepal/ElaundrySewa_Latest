@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../art.dart';
 import '../models.dart';
 import '../state.dart';
 import '../ui.dart';
@@ -32,6 +33,10 @@ class _AdminHomeState extends State<AdminHome> {
       appBar: _tab == 4
           ? null
           : AppBar(
+              // The dashboard's coloured zone starts under the title.
+              backgroundColor: _tab == 0 ? const Color(0xFF1D3A6B) : null,
+              foregroundColor: _tab == 0 ? Colors.white : null,
+              titleTextStyle: _tab == 0 ? const TextStyle(fontFamily: brandFont, color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800) : null,
               title: Text(const ['Admin dashboard', 'Reports', 'Clients', 'Fees and margin'][_tab]),
               actions: [
                 IconButton(
@@ -49,15 +54,16 @@ class _AdminHomeState extends State<AdminHome> {
           _ => const AccountView(),
         },
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Dashboard'),
-          NavigationDestination(icon: Icon(Icons.insights_rounded), label: 'Reports'),
-          NavigationDestination(icon: Icon(Icons.groups_outlined), label: 'Clients'),
-          NavigationDestination(icon: Icon(Icons.percent_rounded), label: 'Fees'),
-          NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'Account'),
+      bottomNavigationBar: PillNavBar(
+        selected: _tab,
+        background: _tab == 0 ? Colors.white : pageGrey,
+        onSelected: (i) => setState(() => _tab = i),
+        items: const [
+          PillNavItem(Icons.dashboard_outlined, Icons.dashboard_rounded, 'Dashboard'),
+          PillNavItem(Icons.insights_outlined, Icons.insights_rounded, 'Reports'),
+          PillNavItem(Icons.groups_outlined, Icons.groups_rounded, 'Clients'),
+          PillNavItem(Icons.percent_outlined, Icons.percent_rounded, 'Fees'),
+          PillNavItem(Icons.person_outline_rounded, Icons.person_rounded, 'Account'),
         ],
       ),
     );
@@ -132,6 +138,13 @@ class _ClientsState extends State<_Clients> {
             clipBehavior: Clip.antiAlias,
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              leading: Container(
+                width: 46,
+                height: 46,
+                decoration: const BoxDecoration(color: ivory, shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: ArtImage(c.laundry ? Art.store : Art.people, size: 28),
+              ),
               title: Row(children: [
                 Flexible(child: Text(c.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
                 if (c.premium) const Padding(padding: EdgeInsets.only(left: 8), child: PremiumBadge()),

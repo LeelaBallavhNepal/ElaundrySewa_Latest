@@ -23,9 +23,12 @@ const ink = midnight;
 const muted = Color(0xFF5D6B7E);
 const coinGold = deepGold;
 
+/// The app's typeface, bundled in assets/fonts (SIL Open Font License).
+const brandFont = 'PlusJakartaSans';
+
 /// The light grey behind pages, and the hairlines between things.
 const pageGrey = Color(0xFFF4F5F7);
-const hairline = Color(0xFFE5E8ED);
+const hairline = Color(0xFFEAECF0);
 
 ThemeData appTheme() {
   final scheme = ColorScheme.fromSeed(
@@ -40,6 +43,7 @@ ThemeData appTheme() {
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
   return ThemeData(
     colorScheme: scheme,
+    fontFamily: brandFont,
     scaffoldBackgroundColor: pageGrey,
     appBarTheme: const AppBarTheme(
       backgroundColor: Colors.white,
@@ -47,19 +51,19 @@ ThemeData appTheme() {
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0.5,
       shadowColor: hairline,
-      titleTextStyle: TextStyle(color: ink, fontSize: 19, fontWeight: FontWeight.w800),
+      titleTextStyle: TextStyle(fontFamily: brandFont, color: ink, fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -.3),
     ),
     cardTheme: CardThemeData(
       color: Colors.white,
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: hairline)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: hairline)),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(64, 50),
         shape: shape,
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(fontFamily: brandFont, fontSize: 15.5, fontWeight: FontWeight.w700),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -68,10 +72,10 @@ ThemeData appTheme() {
         shape: shape,
         side: const BorderSide(color: midnight, width: 1.2),
         foregroundColor: midnight,
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(fontFamily: brandFont, fontSize: 15.5, fontWeight: FontWeight.w700),
       ),
     ),
-    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: deepGold, textStyle: const TextStyle(fontWeight: FontWeight.w700))),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: deepGold, textStyle: const TextStyle(fontFamily: brandFont, fontWeight: FontWeight.w700))),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: Colors.white,
@@ -84,16 +88,21 @@ ThemeData appTheme() {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       height: 66,
-      indicatorColor: champagne.withValues(alpha: .25),
+      indicatorColor: const Color(0xFFF3EBDB),
       labelTextStyle: WidgetStateProperty.resolveWith(
-        (states) => TextStyle(fontSize: 12, color: ink, fontWeight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500),
+        (states) => TextStyle(
+          fontFamily: brandFont,
+          fontSize: 11.5,
+          color: states.contains(WidgetState.selected) ? ink : muted,
+          fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+        ),
       ),
       iconTheme: WidgetStateProperty.resolveWith(
         (states) => IconThemeData(color: states.contains(WidgetState.selected) ? midnight : muted),
       ),
     ),
     chipTheme: const ChipThemeData(shape: StadiumBorder(side: BorderSide(color: hairline)), backgroundColor: Colors.white),
-    snackBarTheme: const SnackBarThemeData(backgroundColor: midnight, contentTextStyle: TextStyle(color: Colors.white)),
+    snackBarTheme: const SnackBarThemeData(backgroundColor: midnight, contentTextStyle: TextStyle(fontFamily: brandFont, color: Colors.white)),
     bottomSheetTheme: const BottomSheetThemeData(backgroundColor: Colors.white, surfaceTintColor: Colors.transparent),
     dialogTheme: const DialogThemeData(backgroundColor: Colors.white, surfaceTintColor: Colors.transparent),
     progressIndicatorTheme: const ProgressIndicatorThemeData(color: deepGold),
@@ -234,6 +243,44 @@ class Skeleton extends StatelessWidget {
         width: width,
         height: height,
         decoration: BoxDecoration(color: const Color(0xFFE6E9EE), borderRadius: BorderRadius.circular(radius)),
+      );
+}
+
+/// A white card with a soft shadow and no border, for the calmer customer pages.
+BoxDecoration softCard({double radius = 18}) => BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(radius),
+      boxShadow: const [
+        BoxShadow(color: Color(0x0F0F1D36), blurRadius: 18, offset: Offset(0, 6)),
+        BoxShadow(color: Color(0x0A0F1D36), blurRadius: 3, offset: Offset(0, 1)),
+      ],
+    );
+
+/// Shrinks a little while pressed, so taps feel physical.
+class Pressable extends StatefulWidget {
+  const Pressable({super.key, required this.child, this.onTap});
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  State<Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<Pressable> {
+  bool _down = false;
+
+  void _set(bool down) {
+    if (widget.onTap != null && down != _down) setState(() => _down = down);
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _set(true),
+        onTapUp: (_) => _set(false),
+        onTapCancel: () => _set(false),
+        onTap: widget.onTap,
+        child: AnimatedScale(scale: _down ? .97 : 1, duration: const Duration(milliseconds: 120), curve: Curves.easeOut, child: widget.child),
       );
 }
 
@@ -506,9 +553,9 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 12, bottom: 8),
+        padding: const EdgeInsets.only(top: 12, bottom: 12),
         child: Row(children: [
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: ink))),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -.3, color: ink))),
           ?trailing,
         ]),
       );

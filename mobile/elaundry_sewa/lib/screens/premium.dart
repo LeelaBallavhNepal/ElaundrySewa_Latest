@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../state.dart';
+import '../ui.dart';
 import 'deals.dart';
 
 /// What Premium gives. Only list what the app and server really do.
@@ -139,33 +140,46 @@ class PremiumStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final premium = session.account?.premium ?? false;
-    return Material(
-      color: navy,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              const Icon(Icons.workspace_premium_rounded, color: _gold, size: 36),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      premium ? "You're Premium" : 'eLaundry Sewa Premium',
-                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
+    return Pressable(
+      onTap: onTap,
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: const LinearGradient(colors: [Color(0xFF213A66), navy], begin: Alignment.topLeft, end: Alignment.bottomRight),
+        ),
+        child: Stack(
+          children: [
+            const Positioned(right: -20, top: -24, child: Opacity(opacity: .08, child: BrandMark(size: 120, onDark: true))),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 18, 14, 18),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: _gold.withValues(alpha: .6))),
+                    child: const Icon(Icons.workspace_premium_outlined, color: _gold, size: 24),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          premium ? "You're Premium" : 'eLaundry Sewa Premium',
+                          style: const TextStyle(color: ivory, fontSize: 16, fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(premium ? 'See your member benefits' : 'See what members get', style: const TextStyle(color: Color(0xB3F8F4EC), fontSize: 13)),
+                      ],
                     ),
-                    Text(premium ? 'See your member benefits' : 'See what members get', style: const TextStyle(color: Colors.white70)),
-                  ],
-                ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, color: _gold),
+                ],
               ),
-              const Icon(Icons.chevron_right_rounded, color: _gold),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

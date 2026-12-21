@@ -73,7 +73,6 @@ void main() {
     expect(find.text('Save 40%'), findsOneWidget);
     expect(find.text('₹150'), findsOneWidget);
     expect(find.text('₹250'), findsOneWidget);
-    expect(find.text('VIEW'), findsOneWidget);
     expect(find.text('at Shop a'), findsOneWidget);
   });
 

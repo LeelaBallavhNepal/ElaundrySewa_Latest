@@ -94,21 +94,26 @@ class _CustomerHomeState extends State<CustomerHome> {
             ),
         ],
       ),
-      bottomNavigationBar: ListenableBuilder(
-        listenable: cart,
-        builder: (context, _) => NavigationBar(
-          selectedIndex: _tab,
-          onDestinationSelected: (i) => setState(() => _tab = i),
-          destinations: [
-            const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
-            const NavigationDestination(icon: Icon(Icons.local_offer_outlined), selectedIcon: Icon(Icons.local_offer_rounded), label: 'Deals'),
-            NavigationDestination(
-              icon: Badge(isLabelVisible: cart.pieces > 0, label: Text('${cart.pieces}'), child: const Icon(Icons.shopping_basket_outlined)),
-              label: 'Cart',
-            ),
-            const NavigationDestination(icon: Icon(Icons.receipt_long_outlined), label: 'Orders'),
-            const NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'Account'),
-          ],
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: hairline)),
+        ),
+        child: ListenableBuilder(
+          listenable: cart,
+          builder: (context, _) => NavigationBar(
+            selectedIndex: _tab,
+            onDestinationSelected: (i) => setState(() => _tab = i),
+            destinations: [
+              const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
+              const NavigationDestination(icon: Icon(Icons.local_offer_outlined), selectedIcon: Icon(Icons.local_offer_rounded), label: 'Deals'),
+              NavigationDestination(
+                icon: Badge(isLabelVisible: cart.pieces > 0, backgroundColor: deepGold, label: Text('${cart.pieces}'), child: const Icon(Icons.shopping_basket_outlined)),
+                label: 'Cart',
+              ),
+              const NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long_rounded), label: 'Orders'),
+              const NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded), label: 'Account'),
+            ],
+          ),
         ),
       ),
     );
@@ -151,9 +156,9 @@ class CartBar extends StatelessWidget {
       color: midnight,
       elevation: 4,
       shadowColor: Colors.black38,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),

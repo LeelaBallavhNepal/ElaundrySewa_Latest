@@ -5,45 +5,283 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'models.dart';
 
-const brandBlue = Color(0xFF0B4FA8);
-const brandTeal = Color(0xFF0E94AA);
-const brandYellow = Color(0xFFFFD166);
-const ink = Color(0xFF17293D);
-const muted = Color(0xFF52657A);
-const coinGold = Color(0xFFB87700);
+// The eLaundry Sewa palette, from brand/brand-sheet.png: midnight, ivory and gold.
+const midnight = Color(0xFF0F1D36);
+const ivory = Color(0xFFF8F4EC);
+const champagne = Color(0xFFC6A15B);
+const deepGold = Color(0xFF946C2B);
+
+/// Buttons, links and selected things.
+const brandBlue = midnight;
+
+/// Icons and small accents.
+const brandTeal = deepGold;
+
+/// Highlights on dark backgrounds, such as coins.
+const brandYellow = Color(0xFFE4C688);
+const ink = midnight;
+const muted = Color(0xFF5D6B7E);
+const coinGold = deepGold;
+
+/// The app's typeface, bundled in assets/fonts (SIL Open Font License).
+const brandFont = 'PlusJakartaSans';
+
+/// The light grey behind pages, and the hairlines between things.
+const pageGrey = Color(0xFFF4F5F7);
+const hairline = Color(0xFFEAECF0);
 
 ThemeData appTheme() {
-  final scheme = ColorScheme.fromSeed(seedColor: brandBlue, primary: brandBlue, secondary: brandTeal, surface: Colors.white);
-  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+  final scheme = ColorScheme.fromSeed(
+    seedColor: midnight,
+    primary: midnight,
+    secondary: deepGold,
+    surface: Colors.white,
+    // Selected chips and segments take a soft gold, not the seed's lavender.
+    secondaryContainer: const Color(0xFFF1E6CF),
+    onSecondaryContainer: midnight,
+  );
+  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
   return ThemeData(
     colorScheme: scheme,
-    scaffoldBackgroundColor: const Color(0xFFF3F7FB),
+    fontFamily: brandFont,
+    scaffoldBackgroundColor: pageGrey,
     appBarTheme: const AppBarTheme(
-      backgroundColor: Color(0xFFF3F7FB),
+      backgroundColor: Colors.white,
       foregroundColor: ink,
-      titleTextStyle: TextStyle(color: ink, fontSize: 20, fontWeight: FontWeight.w700),
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0.5,
+      shadowColor: hairline,
+      titleTextStyle: TextStyle(fontFamily: brandFont, color: ink, fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -.3),
     ),
     cardTheme: CardThemeData(
       color: Colors.white,
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Color(0xFFDFE8F1))),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: hairline)),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(64, 52),
+        minimumSize: const Size(64, 50),
         shape: shape,
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(fontFamily: brandFont, fontSize: 15.5, fontWeight: FontWeight.w700),
       ),
     ),
-    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: const Size(64, 52), shape: shape)),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(64, 50),
+        shape: shape,
+        side: const BorderSide(color: midnight, width: 1.2),
+        foregroundColor: midnight,
+        textStyle: const TextStyle(fontFamily: brandFont, fontSize: 15.5, fontWeight: FontWeight.w700),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: deepGold, textStyle: const TextStyle(fontFamily: brandFont, fontWeight: FontWeight.w700))),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: Colors.white,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFC9D6E3))),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFCFD5DE))),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: midnight, width: 1.6)),
     ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      height: 66,
+      indicatorColor: const Color(0xFFF3EBDB),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => TextStyle(
+          fontFamily: brandFont,
+          fontSize: 11.5,
+          color: states.contains(WidgetState.selected) ? ink : muted,
+          fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+        ),
+      ),
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(color: states.contains(WidgetState.selected) ? midnight : muted),
+      ),
+    ),
+    chipTheme: const ChipThemeData(shape: StadiumBorder(side: BorderSide(color: hairline)), backgroundColor: Colors.white),
+    snackBarTheme: const SnackBarThemeData(backgroundColor: midnight, contentTextStyle: TextStyle(fontFamily: brandFont, color: Colors.white)),
+    bottomSheetTheme: const BottomSheetThemeData(backgroundColor: Colors.white, surfaceTintColor: Colors.transparent),
+    dialogTheme: const DialogThemeData(backgroundColor: Colors.white, surfaceTintColor: Colors.transparent),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(color: deepGold),
   );
+}
+
+/// The eLaundry Sewa mark (the "e" with two waves), drawn from brand/mark.svg so it stays sharp at any size.
+/// [wave] runs from 0 to 1 and shows that much of the gold wave, left to right, for the loader.
+class BrandMarkPainter extends CustomPainter {
+  const BrandMarkPainter({required this.colour, this.gold = champagne, this.wave = 1});
+  final Color colour, gold;
+  final double wave;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 200, size.height / 200);
+    final ring = Path()
+      ..moveTo(181, 103)
+      ..arcToPoint(const Offset(158, 157), radius: const Radius.circular(81), largeArc: true, clockwise: false)
+      ..lineTo(150, 148.5)
+      ..arcToPoint(const Offset(41.6, 103), radius: const Radius.circular(66.5))
+      ..cubicTo(41.6, 64, 70, 33, 108, 33)
+      ..cubicTo(145, 33, 172.5, 60, 174, 96)
+      ..close();
+    final upper = Path()
+      ..moveTo(34, 120)
+      ..cubicTo(52, 82, 88, 70, 119, 88)
+      ..cubicTo(143, 102, 160, 107, 174, 93)
+      ..lineTo(181, 101)
+      ..cubicTo(180, 127, 140, 131, 111, 115)
+      ..cubicTo(83, 98, 58, 101, 34, 128)
+      ..close();
+    final lower = Path()
+      ..moveTo(57, 133)
+      ..cubicTo(73, 114, 91, 111, 111, 122)
+      ..cubicTo(132, 133, 148, 136, 163, 128)
+      ..cubicTo(146, 149, 124, 146, 104, 135)
+      ..cubicTo(87, 126, 72, 125, 57, 133)
+      ..close();
+    final paint = Paint()..color = colour;
+    canvas
+      ..drawPath(ring, paint)
+      ..drawPath(upper, paint)
+      ..save()
+      ..clipRect(Rect.fromLTRB(55, 100, 55 + 110 * wave.clamp(0, 1), 150))
+      ..drawPath(lower, Paint()..color = gold)
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(BrandMarkPainter old) => old.colour != colour || old.gold != gold || old.wave != wave;
+}
+
+class BrandMark extends StatelessWidget {
+  const BrandMark({super.key, this.size = 48, this.onDark = false});
+  final double size;
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'eLaundry Sewa',
+        image: true,
+        child: CustomPaint(size: Size.square(size), painter: BrandMarkPainter(colour: onDark ? ivory : midnight)),
+      );
+}
+
+/// The mark with its gold wave washing in and out: the app's own loading sign.
+class BrandSpinner extends StatefulWidget {
+  const BrandSpinner({super.key, this.size = 56, this.onDark = false});
+  final double size;
+  final bool onDark;
+
+  @override
+  State<BrandSpinner> createState() => _BrandSpinnerState();
+}
+
+class _BrandSpinnerState extends State<BrandSpinner> with SingleTickerProviderStateMixin {
+  late final _wave = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _wave.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'Loading',
+        child: AnimatedBuilder(
+          animation: _wave,
+          builder: (context, _) => CustomPaint(
+            size: Size.square(widget.size),
+            painter: BrandMarkPainter(colour: widget.onDark ? ivory : midnight, wave: Curves.easeInOut.transform(_wave.value)),
+          ),
+        ),
+      );
+}
+
+/// The full-screen loader while the app starts: midnight, the moving mark, the name and a line about the service.
+class BrandLoader extends StatelessWidget {
+  const BrandLoader({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: midnight,
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: RadialGradient(center: Alignment(0, -.2), radius: 1.1, colors: [Color(0xFF1C3157), midnight]),
+          ),
+          child: SafeArea(
+            child: Column(children: [
+              const Spacer(flex: 3),
+              const Center(child: BrandSpinner(size: 120, onDark: true)),
+              const SizedBox(height: 28),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 64),
+                child: Image.asset('assets/logo-on-dark.png', height: 34, excludeFromSemantics: true),
+              ),
+              const SizedBox(height: 12),
+              const Text('Doorstep laundry, done right', style: TextStyle(color: Color(0xCCF8F4EC), fontSize: 15, letterSpacing: .3)),
+              const Spacer(flex: 4),
+              Container(width: 36, height: 3, decoration: BoxDecoration(color: champagne, borderRadius: BorderRadius.circular(2))),
+              const SizedBox(height: 32),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// A grey block that stands in for content while it loads.
+class Skeleton extends StatelessWidget {
+  const Skeleton({super.key, this.width, required this.height, this.radius = 12});
+  final double? width;
+  final double height, radius;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(color: const Color(0xFFE6E9EE), borderRadius: BorderRadius.circular(radius)),
+      );
+}
+
+/// A white card with a soft shadow and no border, for the calmer customer pages.
+BoxDecoration softCard({double radius = 18}) => BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(radius),
+      boxShadow: const [
+        BoxShadow(color: Color(0x0F0F1D36), blurRadius: 18, offset: Offset(0, 6)),
+        BoxShadow(color: Color(0x0A0F1D36), blurRadius: 3, offset: Offset(0, 1)),
+      ],
+    );
+
+/// Shrinks a little while pressed, so taps feel physical.
+class Pressable extends StatefulWidget {
+  const Pressable({super.key, required this.child, this.onTap});
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  State<Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<Pressable> {
+  bool _down = false;
+
+  void _set(bool down) {
+    if (widget.onTap != null && down != _down) setState(() => _down = down);
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _set(true),
+        onTapUp: (_) => _set(false),
+        onTapCancel: () => _set(false),
+        onTap: widget.onTap,
+        child: AnimatedScale(scale: _down ? .97 : 1, duration: const Duration(milliseconds: 120), curve: Curves.easeOut, child: widget.child),
+      );
 }
 
 void showMessage(BuildContext context, String message) {
@@ -235,7 +473,7 @@ class _LoadedListState<T> extends State<LoadedList<T>> {
   Widget build(BuildContext context) {
     if (_error != null) return ErrorNote(message: _error!, onRetry: _load);
     final items = _items;
-    if (items == null) return const Center(child: CircularProgressIndicator());
+    if (items == null) return const Center(child: BrandSpinner(size: 52));
     return RefreshIndicator(
       onRefresh: _load,
       child: items.isEmpty
@@ -315,9 +553,9 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 12, bottom: 8),
+        padding: const EdgeInsets.only(top: 12, bottom: 12),
         child: Row(children: [
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: ink))),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -.3, color: ink))),
           ?trailing,
         ]),
       );

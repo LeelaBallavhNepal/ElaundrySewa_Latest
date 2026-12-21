@@ -4,7 +4,10 @@ import '../state.dart';
 import '../ui.dart';
 
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key});
+  const SignInScreen({super.key, this.register = false, this.servicer = false});
+
+  /// Opens on the sign-up form rather than sign in, and for a servicer rather than a customer.
+  final bool register, servicer;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -14,7 +17,8 @@ class _SignInScreenState extends State<SignInScreen> {
   final _form = GlobalKey<FormState>();
   final _first = TextEditingController(), _last = TextEditingController(), _phone = TextEditingController();
   final _email = TextEditingController(), _password = TextEditingController();
-  bool _register = false, _servicer = false, _hidden = true;
+  late bool _register = widget.register, _servicer = widget.servicer;
+  bool _hidden = true;
 
   @override
   void dispose() {
@@ -53,16 +57,26 @@ class _SignInScreenState extends State<SignInScreen> {
   Widget build(BuildContext context) {
     const gap = SizedBox(height: 14);
     return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: Navigator.canPop(context) ? AppBar(backgroundColor: Colors.white) : null,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 36, 24, 24),
+          padding: EdgeInsets.fromLTRB(24, Navigator.canPop(context) ? 4 : 36, 24, 24),
           child: Form(
             key: _form,
             child: AutofillGroup(
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Image.asset('assets/logo.png', height: 84, semanticLabel: 'eLaundrySewa'),
-                const SizedBox(height: 32),
-                Text(_register ? 'Create your account' : 'Welcome back', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: ink)),
+                Row(children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(color: midnight, borderRadius: BorderRadius.circular(16)),
+                    child: const BrandMark(size: 40, onDark: true),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(child: Image.asset('assets/logo.png', height: 26, alignment: Alignment.centerLeft, semanticLabel: 'eLaundrySewa')),
+                ]),
+                const SizedBox(height: 28),
+                Text(_register ? 'Create your account' : 'Welcome back', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: ink)),
                 const SizedBox(height: 4),
                 Text(
                   _register ? 'Scan your clothes and we handle the rest.' : 'Sign in to schedule your laundry.',

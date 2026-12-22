@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The AdMob rewarded ad unit for "Watch and earn".
 /// Build with --dart-define=ADMOB_REWARDED_ID=ca-app-pub-.../... for real ads,
@@ -17,17 +18,117 @@ String? get rewardedUnit {
   return _rewardedId == 'test' ? _testIds[Platform.isAndroid ? 'android' : 'ios'] : _rewardedId;
 }
 
-bool _started = false;
+/// The AdMob banner unit shown between sections of the home page.
+/// Build with --dart-define=ADMOB_BANNER_ID=ca-app-pub-.../... for real ads, or ADMOB_BANNER_ID=test for Google's
+/// test ads. Left empty, no banner is shown. The admin can also turn banners off in the app.
+const _bannerId = String.fromEnvironment('ADMOB_BANNER_ID');
+
+/// Google's public test units for adaptive banners, which never pay out.
+const _testBannerIds = {'android': 'ca-app-pub-3940256099942544/9214589741', 'ios': 'ca-app-pub-3940256099942544/2435281174'};
+
+String? get bannerUnit {
+  if (_bannerId.isEmpty || kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return null;
+  return _bannerId == 'test' ? _testBannerIds[Platform.isAndroid ? 'android' : 'ios'] : _bannerId;
+}
+
+Future<bool>? _ready;
+
+/// Asks for consent where the law needs it (Google's consent form, set up in AdMob under Privacy & messaging),
+/// then starts AdMob. False when ads may not be requested. Runs once per app start.
+Future<bool> _start() => _ready ??= () async {
+  final updated = Completer<void>();
+  void done([_]) {
+    if (!updated.isCompleted) updated.complete();
+  }
+
+  ConsentInformation.instance.requestConsentInfoUpdate(ConsentRequestParameters(), () => ConsentForm.loadAndShowConsentFormIfRequired(done), done);
+  await updated.future.timeout(const Duration(seconds: 30), onTimeout: () {});
+  if (!await ConsentInformation.instance.canRequestAds()) return false;
+  await MobileAds.instance.initialize();
+  return true;
+}();
+
+/// True when the customer must be able to change their ad consent (in the EEA and UK).
+Future<bool> adChoicesNeeded() async {
+  if (bannerUnit == null && rewardedUnit == null) return false;
+  await _start();
+  return await ConsentInformation.instance.getPrivacyOptionsRequirementStatus() == PrivacyOptionsRequirementStatus.required;
+}
+
+Future<void> showAdChoices() => ConsentForm.showPrivacyOptionsForm((_) {});
+
+/// One AdMob banner, marked as an ad, sized to the page's width. Shows nothing until an ad has loaded,
+/// so the page never jumps around an empty box. Never put this on cart, checkout or payment pages.
+class AdBanner extends StatefulWidget {
+  const AdBanner({super.key});
+
+  @override
+  State<AdBanner> createState() => _AdBannerState();
+}
+
+class _AdBannerState extends State<AdBanner> {
+  BannerAd? _ad;
+  AdSize? _size;
+  int? _width;
+
+  Future<void> _load(int width) async {
+    final unit = bannerUnit;
+    if (unit == null || width == _width) return;
+    _width = width;
+    if (!await _start() || !mounted) return;
+    final ad = BannerAd(
+      adUnitId: unit,
+      size: AdSize.getCurrentOrientationInlineAdaptiveBannerAdSize(width),
+      request: const AdRequest(),
+      listener: BannerAdListener(
+        onAdLoaded: (ad) async {
+          final size = await (ad as BannerAd).getPlatformAdSize();
+          if (!mounted || size == null) return ad.dispose();
+          setState(() => _size = size);
+        },
+        onAdFailedToLoad: (ad, _) => ad.dispose(),
+      ),
+    );
+    _ad?.dispose();
+    _ad = ad;
+    await ad.load();
+  }
+
+  @override
+  void dispose() {
+    _ad?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (bannerUnit == null) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, box) {
+        _load(box.maxWidth.truncate());
+        final ad = _ad, size = _size;
+        if (ad == null || size == null) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(bottom: 6),
+              child: Text('Ad', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF5D6B7E))),
+            ),
+            SizedBox(width: size.width.toDouble(), height: size.height.toDouble(), child: AdWidget(ad: ad)),
+          ],
+        );
+      },
+    );
+  }
+}
 
 /// Shows one AdMob rewarded ad. True when the customer watched it to the end,
 /// false when it was closed early, and null when no ad could be shown.
 Future<bool?> showRewardedAd() async {
   final unit = rewardedUnit;
   if (unit == null) return null;
-  if (!_started) {
-    await MobileAds.instance.initialize();
-    _started = true;
-  }
+  if (!await _start()) return null;
   final loaded = Completer<RewardedAd?>();
   await RewardedAd.load(
     adUnitId: unit,

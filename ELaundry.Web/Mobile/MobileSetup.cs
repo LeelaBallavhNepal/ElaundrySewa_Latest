@@ -39,6 +39,8 @@ namespace ELaundry.Web.Mobile
             services.Configure<PushOptions>(config.GetSection("Push"));
             services.AddMemoryCache();
             services.AddHttpClient<Core.RazorpayApi>(c => c.Timeout = TimeSpan.FromSeconds(15));
+            services.Configure<Core.FlipkartOptions>(config.GetSection("Flipkart"));
+            services.AddHttpClient<Core.Flipkart>(c => c.Timeout = TimeSpan.FromSeconds(8));
             services.AddHostedService<RouteSender>();
             Rewards.NetworkAds = config.GetValue<bool>("Ads:Network");
             services.AddAuthentication()

@@ -13,6 +13,7 @@ import 'counter.dart';
 import 'dashboard.dart';
 import 'notifications.dart';
 import 'offers_admin.dart';
+import 'picks_admin.dart';
 import 'report.dart';
 
 class AdminHome extends StatefulWidget {
@@ -63,6 +64,11 @@ class _AdminHomeState extends State<AdminHome> {
               titleTextStyle: _tab == 0 ? const TextStyle(fontFamily: brandFont, color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700) : null,
               title: Text(const ['Admin dashboard', 'Reports', 'Clients', 'Fees and margin'][_tab]),
               actions: [
+                IconButton(
+                  tooltip: 'Shopping picks and ads',
+                  icon: const Icon(Icons.shopping_bag_outlined),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PicksAdminScreen())),
+                ),
                 IconButton(
                   tooltip: 'Offers and ads',
                   icon: const Icon(Icons.campaign_outlined),

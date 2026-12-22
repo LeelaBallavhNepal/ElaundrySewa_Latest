@@ -1,0 +1,22 @@
+@using ELaundry.Web.Core
+@inject IConfiguration Config
+@inject ELaundry.Web.Data.ApplicationDbContext Db
+@inject IWebHostEnvironment Env
+@*
+    One AdSense ad, only where a page puts this partial (the home page). Never on order, checkout or payment pages.
+    Nothing loads until AdSense:Client and AdSense:HomeSlot are set and the admin has website ads on.
+*@
+@{
+    var client = WebAds.Client(Config);
+    var slot = WebAds.HomeSlot(Config);
+}
+@if (client != null && slot != null && await WebAds.WebOn(Db))
+{
+    <div class="container my-4 text-center" aria-label="Advertisement">
+        <small class="text-muted d-block mb-1">Advertisement</small>
+        <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=@client" crossorigin="anonymous"></script>
+        <ins class="adsbygoogle" style="display:block" data-ad-client="@client" data-ad-slot="@slot"
+             data-ad-format="auto" data-full-width-responsive="true" data-adtest="@(Env.IsDevelopment() ? "on" : null)"></ins>
+        <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+    </div>
+}

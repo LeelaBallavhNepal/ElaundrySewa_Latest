@@ -744,6 +744,41 @@ namespace ELaundry.Web.Migrations
                     b.ToTable("PriceMaster");
                 });
 
+            modelBuilder.Entity("ELaundry.Web.Data.PromoSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("AppAdsOn")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("CombosOn")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("DealsOn")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("GameOn")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("PicksOn")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime?>("UpdatedOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("WebAdsOn")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PromoSettings");
+                });
+
             modelBuilder.Entity("ELaundry.Web.Data.RewardSettings", b =>
                 {
                     b.Property<int>("Id")

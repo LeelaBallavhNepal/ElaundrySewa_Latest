@@ -35,12 +35,14 @@ namespace ELaundry.Web.Data
         public DbSet<AppNotification> Notifications { get; set; }
         public DbSet<NotificationPrefs> NotificationPrefs { get; set; }
         public DbSet<OrderTrack> OrderTracks { get; set; }
+        public DbSet<PromoSettings> PromoSettings { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
             builder.Entity<PlatformSettings>().Property(s => s.Id).ValueGeneratedNever();
             builder.Entity<RewardSettings>().Property(s => s.Id).ValueGeneratedNever();
+            builder.Entity<PromoSettings>().Property(s => s.Id).ValueGeneratedNever();
             builder.Entity<CoinEntry>().HasOne<ApplicationUser>().WithMany().HasForeignKey(c => c.UserId);
             builder.Entity<ShopRating>().HasOne<Orders>().WithOne().HasForeignKey<ShopRating>(r => r.OrderId);
             builder.Entity<ShopRating>().HasIndex(r => r.LaundryId);

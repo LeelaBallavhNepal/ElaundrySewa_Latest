@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../ads.dart';
 import '../api.dart';
 import '../models.dart';
 import '../reminders.dart';
@@ -105,6 +106,22 @@ class _AccountViewState extends State<AccountView> {
           ),
         ),
       ],
+      // Where the law asks for it (the EEA and UK), customers can change their ad consent at any time.
+      if (a.role == 'customer')
+        FutureBuilder(
+          future: adChoicesNeeded(),
+          builder: (context, needed) => needed.data ?? false
+              ? Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    leading: const Icon(Icons.privacy_tip_outlined),
+                    title: const Text('Ad privacy choices'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: showAdChoices,
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
       OutlinedButton.icon(onPressed: session.signOut, icon: const Icon(Icons.logout_rounded), label: const Text('Sign out')),
     ]);
   }

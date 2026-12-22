@@ -18,6 +18,7 @@ import 'notifications.dart';
 import 'order_detail.dart';
 import 'premium.dart';
 import 'rewards.dart';
+import 'shop_picks.dart';
 import 'stores.dart';
 
 /// Shown when the admin has no banner of their own.
@@ -82,6 +83,7 @@ class _HomeTabState extends State<HomeTab> {
 
   Future<void> _load() async {
     try {
+      picks.load().ignore();
       final (feed, addresses) = await (api.home(_place), api.addresses()).wait;
       if (!mounted) return;
       widget.feed.value = feed;
@@ -254,7 +256,6 @@ class _HomeTabState extends State<HomeTab> {
         if (a.style != 'game') a,
     ];
     final activity = widget.activity;
-    final suggestions = activity == null ? [for (final p in feed.products) Suggestion(p, null)] : suggest(feed.products, activity);
     final services = prices == null ? const <ServicePrice>[] : (activity == null ? prices.services : byUse(prices.services, (s) => s.name, activity));
     const gap = SizedBox(height: 16);
     return CustomScrollView(
@@ -309,14 +310,11 @@ class _HomeTabState extends State<HomeTab> {
               ],
               if (feed.rewardsOn) ...[gap, ..._rewards(feed)],
               if (games.isNotEmpty) ...[gap, if (!feed.rewardsOn) const SectionTitle('Games'), ..._games(games)],
-              if (suggestions.isNotEmpty) ...[
-                gap,
-                SectionTitle(activity == null || activity.isEmpty ? 'Care for your clothes' : 'Picked for you'),
-                _row([for (final s in suggestions) _product(s)]),
-                _disclosure,
-              ],
+              // Flipkart picks for the clothes they wash, outfit combos, deals and the friends' game.
+              const _FullBleed(child: ShopPicks()),
               gap,
               _tipCard(),
+              const HomeAd(),
               const SizedBox(height: 24),
               PremiumStrip(onTap: () => _open(const PremiumScreen())),
               gap,
@@ -1231,50 +1229,6 @@ class _HomeTabState extends State<HomeTab> {
     ],
   ];
 
-  Widget _product(Suggestion s) {
-    final p = s.offer;
-    return Pressable(
-      onTap: () => openOffer(context, p),
-      child: SizedBox(
-        width: 140,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: AspectRatio(
-                aspectRatio: 1,
-                child: p.picture == null
-                    ? Container(color: const Color(0xFFF4F6FA), alignment: Alignment.center, child: ArtImage(Art.forItem('${p.goesWith ?? ''} ${p.title}'), size: 64))
-                    : OfferPicture(p, icon: Icons.checkroom_outlined),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              p.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w700, color: ink, fontSize: 13.5, height: 1.3),
-            ),
-            if (s.reason != null)
-              Text(
-                s.reason!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: dealGreen, fontSize: 12, fontWeight: FontWeight.w600),
-              ),
-            const SizedBox(height: 2),
-            Text(
-              'On ${p.store}',
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: muted, fontSize: 12),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   /// A laundry tip, different each time the page opens.
   Widget _tipCard() => Container(
     padding: const EdgeInsets.all(16),
@@ -1302,11 +1256,6 @@ class _HomeTabState extends State<HomeTab> {
         ),
       ],
     ),
-  );
-
-  static const _disclosure = Padding(
-    padding: EdgeInsets.only(top: 10),
-    child: Text('Ad. We may earn a commission when you buy through these links.', style: TextStyle(color: muted, fontSize: 11.5)),
   );
 
   /// Cards in a row that scrolls sideways, edge to edge, with the first card on the page's margin.

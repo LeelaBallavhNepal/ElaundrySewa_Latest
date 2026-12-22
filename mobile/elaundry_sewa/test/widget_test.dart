@@ -3,6 +3,7 @@ import 'package:elaundry_sewa/job_alerts.dart';
 import 'package:elaundry_sewa/models.dart';
 import 'package:elaundry_sewa/screens/cart.dart';
 import 'package:elaundry_sewa/screens/price_scan.dart';
+import 'package:elaundry_sewa/screens/problems.dart';
 import 'package:elaundry_sewa/screens/refer.dart';
 import 'package:elaundry_sewa/screens/admin.dart';
 import 'package:elaundry_sewa/screens/checkout.dart';
@@ -321,6 +322,69 @@ void main() {
         };
     expect(Referral.fromJson(r(true)).message, contains('code K7MQ2X and get 50 coins'));
     expect(Referral.fromJson(r(false)).message, allOf(contains('K7MQ2X'), isNot(contains('coins'))), reason: 'no coins promised while paused');
+  });
+
+  Json problem({String status = 'Open', String? resolution, List<Json> messages = const []}) => {
+        'id': 'p1', 'orderId': 'o1', 'order': 'ELS-ABC123', 'shop': 'Test Laundry', 'type': 'Damaged', 'typeName': 'Damaged',
+        'status': status, 'note': 'The left sleeve came back torn.', 'items': ['Shirt'], 'resolution': resolution,
+        'createdAt': '2026-12-22T09:00:00', 'updatedAt': '2026-12-22T09:30:00Z', 'photos': <String>[], 'messages': messages,
+        'customer': null,
+      };
+
+  test('problem reports read server times as UTC and name their statuses', () {
+    final r = ProblemReport.fromJson(problem(messages: [{'role': 'laundry', 'text': 'Sorry!', 'at': '2026-12-22T09:15:00'}]));
+    expect(r.createdAt, DateTime.utc(2026, 12, 22, 9).toLocal());
+    expect(r.updatedAt, DateTime.utc(2026, 12, 22, 9, 30).toLocal());
+    expect(r.messages.single.at, DateTime.utc(2026, 12, 22, 9, 15).toLocal());
+    expect([r.closed, ProblemReport.fromJson(problem(status: 'Rejected')).closed], [false, true]);
+    expect(problemStatusName('InReview'), 'In review');
+    expect(r.photoPath('x'), 'problems/p1/photos/x');
+  });
+
+  testWidgets('reporting a problem needs a type and a note, and offers the order items', (tester) async {
+    final o = Order.fromJson(order(status: 'Completed'));
+    await tester.pumpWidget(MaterialApp(theme: appTheme(), home: ReportProblemScreen(order: o)));
+    for (final (_, label, _) in problemTypes) {
+      expect(find.text(label), findsOneWidget);
+    }
+    for (final name in {for (final i in o.items) i.name}) {
+      expect(find.widgetWithText(FilterChip, name), findsOneWidget);
+    }
+    await tester.ensureVisible(find.text('Send report'));
+    await tester.tap(find.text('Send report'));
+    await tester.pump();
+    expect(find.text('Choose what went wrong'), findsOneWidget);
+    expect(find.text('Tell us a little more'), findsOneWidget);
+    expect(find.textContaining('it is agreed with you and written on the report'), findsOneWidget);
+  });
+
+  testWidgets('only the laundry and admins get status buttons, and closing asks what was decided', (tester) async {
+    // A phone-height screen, so the whole report is built.
+    tester.view
+      ..physicalSize = const Size(1080, 3200)
+      ..devicePixelRatio = 1.5;
+    addTearDown(tester.view.reset);
+    final r = ProblemReport.fromJson(problem());
+    await tester.pumpWidget(MaterialApp(theme: appTheme(), home: ProblemScreen(report: r)));
+    expect(find.text('Resolve'), findsNothing);
+    expect(find.text('Write a reply'), findsOneWidget);
+    await tester.pumpWidget(MaterialApp(theme: appTheme(), home: ProblemScreen(report: r, staffBase: 'shop/problems')));
+    expect(find.text('Mark in review'), findsOneWidget);
+    await tester.ensureVisible(find.text('Resolve'));
+    await tester.tap(find.text('Resolve'));
+    await tester.pumpAndSettle();
+    expect(find.text('Resolve this report'), findsOneWidget);
+    expect(find.textContaining('The app does not move money'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Resolve').last);
+    await tester.pump();
+    expect(find.text('Write what was decided'), findsWidgets);
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Resolve this report'), findsNothing, reason: 'Back closes the dialog without a change');
+    final closed = ProblemReport.fromJson(problem(status: 'Resolved', resolution: 'Mended and ₹50 refunded at the shop.'));
+    await tester.pumpWidget(MaterialApp(theme: appTheme(), home: ProblemScreen(key: const ValueKey('closed'), report: closed, staffBase: 'admin/problems')));
+    expect(find.text('Reopen'), findsOneWidget);
+    expect(find.text('Mended and ₹50 refunded at the shop.'), findsOneWidget);
   });
 
   testWidgets("sign-up offers a friend's code for customers only, and it can be removed", (tester) async {

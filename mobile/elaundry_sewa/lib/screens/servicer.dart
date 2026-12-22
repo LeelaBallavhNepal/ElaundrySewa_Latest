@@ -16,6 +16,7 @@ import 'counter.dart';
 import 'dashboard.dart';
 import 'notifications.dart';
 import 'order_detail.dart';
+import 'problems.dart';
 import 'shop.dart';
 import 'tags.dart';
 import 'vendor_wallet.dart';
@@ -72,6 +73,8 @@ class _ServicerHomeState extends State<ServicerHome> {
         Navigator.push(context, MaterialPageRoute(builder: (_) => const FeeWalletScreen()));
       case 'reviews':
         setState(() => _tab = 3);
+      case 'problems':
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const ProblemsListScreen(base: 'shop/problems')));
     }
   }
 
@@ -157,6 +160,11 @@ class _ServicerHomeState extends State<ServicerHome> {
               title: Text(_titles[_tab]),
               actions: [
                 if (_tab == 2) IconButton(tooltip: 'Find a piece by its tag', icon: const Icon(Icons.qr_code_scanner_rounded), onPressed: _findByTag),
+                IconButton(
+                  tooltip: 'Reported problems',
+                  icon: const Icon(Icons.report_problem_outlined),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProblemsListScreen(base: 'shop/problems'))),
+                ),
                 Padding(
                   padding: const EdgeInsets.only(right: 10),
                   child: Transform.scale(

@@ -10,6 +10,7 @@ import '../place.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'friend_games.dart';
+import 'problems.dart';
 import 'track.dart';
 
 /// Order tracking for the customer. Refreshes itself while open.
@@ -247,6 +248,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               child: ListTile(leading: const Icon(Icons.place_outlined, color: brandTeal), title: Text(o.address!.label), subtitle: Text(o.address!.full)),
             ),
           OrderContents(o),
+          ProblemsSection(order: o),
           if (o.canCancel) TextButton(onPressed: _cancel, child: const Text('Cancel order')),
         ]),
       ),

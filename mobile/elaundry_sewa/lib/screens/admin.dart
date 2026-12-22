@@ -15,6 +15,7 @@ import 'donations_admin.dart';
 import 'notifications.dart';
 import 'offers_admin.dart';
 import 'picks_admin.dart';
+import 'problems.dart';
 import 'referrals_admin.dart';
 import 'report.dart';
 
@@ -40,6 +41,7 @@ class _AdminHomeState extends State<AdminHome> {
       if (!mounted) return;
       Navigator.popUntil(context, (route) => route.isFirst);
       if (n.action == 'approvals') _openClients(laundries: true);
+      if (n.action == 'problems') Navigator.push(context, MaterialPageRoute(builder: (_) => const ProblemsListScreen(base: 'admin/problems')));
     });
   }
 
@@ -66,6 +68,11 @@ class _AdminHomeState extends State<AdminHome> {
               titleTextStyle: _tab == 0 ? const TextStyle(fontFamily: brandFont, color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700) : null,
               title: Text(const ['Admin dashboard', 'Reports', 'Clients', 'Fees and margin'][_tab]),
               actions: [
+                IconButton(
+                  tooltip: 'Reported problems',
+                  icon: const Icon(Icons.report_problem_outlined),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProblemsListScreen(base: 'admin/problems'))),
+                ),
                 IconButton(
                   tooltip: 'Shopping picks and ads',
                   icon: const Icon(Icons.shopping_bag_outlined),

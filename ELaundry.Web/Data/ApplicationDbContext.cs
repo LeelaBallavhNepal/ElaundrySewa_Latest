@@ -37,6 +37,9 @@ namespace ELaundry.Web.Data
         public DbSet<OrderTrack> OrderTracks { get; set; }
         public DbSet<PromoSettings> PromoSettings { get; set; }
         public DbSet<FeatureInterest> FeatureInterests { get; set; }
+        public DbSet<ProblemReport> ProblemReports { get; set; }
+        public DbSet<ProblemPhoto> ProblemPhotos { get; set; }
+        public DbSet<ProblemMessage> ProblemMessages { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -73,6 +76,15 @@ namespace ELaundry.Web.Data
             builder.Entity<ApplicationUser>().HasIndex(u => u.ReferralCode).IsUnique().HasFilter("[ReferralCode] IS NOT NULL");
             builder.Entity<ApplicationUser>().HasIndex(u => u.ReferredById);
             builder.Entity<FeatureInterest>().HasKey(f => new { f.UserId, f.Feature });
+            builder.Entity<ProblemReport>(r =>
+            {
+                r.HasIndex(p => p.OrderId);
+                r.HasIndex(p => new { p.LaundryId, p.Status });
+                r.HasIndex(p => new { p.Status, p.UpdatedUtc });
+                r.HasOne<Orders>().WithMany().HasForeignKey(p => p.OrderId).OnDelete(DeleteBehavior.Cascade);
+                r.HasMany(p => p.Photos).WithOne().HasForeignKey(p => p.ReportId).OnDelete(DeleteBehavior.Cascade);
+                r.HasMany(p => p.Messages).WithOne().HasForeignKey(m => m.ReportId).OnDelete(DeleteBehavior.Cascade);
+            });
             builder.Entity<FeatureInterest>().HasOne<ApplicationUser>().WithMany().HasForeignKey(f => f.UserId);
         }
     }

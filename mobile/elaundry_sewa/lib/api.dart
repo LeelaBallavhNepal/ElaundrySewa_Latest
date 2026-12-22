@@ -33,6 +33,10 @@ class Api {
 
   Map<String, String> get _auth => {if (token != null) 'Authorization': 'Bearer $token'};
 
+  /// For pictures only signed-in people may see, such as report photos: the address and the headers to load it with.
+  String url(String path) => _uri(path).toString();
+  Map<String, String> get authHeaders => _auth;
+
   Future<dynamic> _send(http.BaseRequest request, {Duration timeout = const Duration(seconds: 20)}) async {
     request.headers.addAll(_auth);
     final http.Response res;

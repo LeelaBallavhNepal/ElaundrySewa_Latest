@@ -30,6 +30,7 @@ namespace ELaundry.Web.Mobile
             if (to == OrderStatus.Completed) await Referrals.FirstOrderDelivered(db, id);
             if (to == OrderStatus.Cancelled) await VendorWallet.ReturnFee(db, id);
             if (to == OrderStatus.Completed) await RouteTransfers.Queue(db, id);
+            if (to == OrderStatus.Completed) await VendorWallet.RepayCoins(db, id);
             await Tracking.TripEnded(db, id, to);
             await Record(db, id, to, now, userId);
             await tx.CommitAsync();
@@ -115,18 +116,24 @@ namespace ELaundry.Web.Mobile
                 view["address"] = o.Address;
                 view["customer"] = $"{o.User.FirstName} {o.User.LastName}".Trim();
                 view["phone"] = o.Address?.ContactPhone ?? o.User.PhoneNumber;
+                // The bill adds up line by line: clothes + delivery + platform fee − coins = total.
+                view["deliveryFee"] = o.DeliveryFee;
+                view["platformFee"] = o.PlatformFee;
             }
             if (viewer == Viewer.AssignedServicer)
             {
                 var money = OrderMoney.Of(o.Amount + o.Discount, o.PlatformFee, o.DeliveryFee, o.MarginPercent);
-                view["platformFee"] = o.PlatformFee;
+                view["clothes"] = money.Clothes;
                 view["margin"] = money.Margin;
                 view["earnings"] = money.Earnings;
             }
             if (viewer == Viewer.Customer)
             {
                 view["deliveryPin"] = o.DeliveryPin;
-                view["canCancel"] = o.PaymentMethod != null && (o.OrderStatus == OrderStatus.Confirmed || o.OrderStatus == OrderStatus.ForPickup);
+                view["canCancel"] = o.PaymentMethod == AppPayments.Online
+                ? AppPayments.Unpaid.Contains(o.OrderStatus) // once paid online, cancelling needs a refund
+                : o.PaymentMethod != null && (o.OrderStatus == OrderStatus.Confirmed || o.OrderStatus == OrderStatus.ForPickup);
+            view["canPay"] = o.PaymentMethod == AppPayments.Online && AppPayments.Unpaid.Contains(o.OrderStatus);
             }
             return view;
         }

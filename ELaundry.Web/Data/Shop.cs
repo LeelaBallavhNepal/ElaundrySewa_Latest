@@ -21,6 +21,11 @@ namespace ELaundry.Web.Data
         public Guid? LogoVersion { get; set; }
         /// <summary>The laundry's Razorpay Route linked account, acc_..., set by the admin. Online payments are shared to it.</summary>
         [MaxLength(40)] public string? RouteAccountId { get; set; }
+        /// <summary>Where withdrawals are paid: a UPI id, or a bank account. Set by the laundry.</summary>
+        [MaxLength(100)] public string? PayoutUpi { get; set; }
+        [MaxLength(100)] public string? PayoutName { get; set; }
+        [MaxLength(20)] public string? PayoutAccount { get; set; }
+        [MaxLength(11)] public string? PayoutIfsc { get; set; }
     }
 
     /// <summary>One line of a laundry's price list. Orders copy the name and price, so editing or deleting it is safe.</summary>

@@ -55,11 +55,14 @@ void main() {
 
   testWidgets('sign in checks its fields and can switch to servicer sign-up', (tester) async {
     await tester.pumpWidget(MaterialApp(theme: appTheme(), home: const SignInScreen()));
+    await tester.ensureVisible(find.text('Sign in'));
     await tester.tap(find.text('Sign in'));
     await tester.pump();
     expect(find.text('Enter your email or phone number'), findsOneWidget);
+    await tester.ensureVisible(find.text('New here? Create an account'));
     await tester.tap(find.text('New here? Create an account'));
     await tester.pump();
+    await tester.ensureVisible(find.text('Servicer'));
     await tester.tap(find.text('Servicer'));
     await tester.pump();
     expect(find.textContaining('We approve each servicer'), findsOneWidget);

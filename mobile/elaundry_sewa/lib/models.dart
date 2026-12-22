@@ -143,6 +143,9 @@ class Wallet {
         coinsPer100Rupees = j['coinsPer100Rupees'],
         coinsPerAd = j['coinsPerAd'],
         prizes = List<int>.from(j['prizes']),
+        wheel = j['wheel'] == null
+            ? [for (final p in j['prizes']) WheelSlice('coins', p)]
+            : [for (final s in j['wheel']) WheelSlice(s['kind'], s['coins'])],
         canSpin = j['canSpin'],
         adsLeft = j['adsLeft'],
         coinsPerDonatedPiece = j['coinsPerDonatedPiece'] ?? 0,
@@ -158,10 +161,22 @@ class Wallet {
   /// Coins for each friend whose first order is delivered.
   final int referrerCoins;
   final List<int> prizes;
+
+  /// The spin wheel's slices in order: coins, deals and misses.
+  final List<WheelSlice> wheel;
   final List<CoinEntry> entries;
 
   /// Whole rupees off, worked out the same way as on the server.
   int discount(double clothes) => on ? min(balance ~/ coinsPerRupee, (clothes * maxDiscountPercent / 100).floor()) : 0;
+}
+
+/// One slice of the spin wheel: [kind] is coins, deal (a shopping deal to open) or none (better luck next time).
+class WheelSlice {
+  const WheelSlice(this.kind, this.coins);
+  final String kind;
+  final int coins;
+
+  String get label => switch (kind) { 'coins' => '$coins', 'deal' => 'DEAL', _ => 'OOPS' };
 }
 
 class CoinEntry {
@@ -342,8 +357,11 @@ class Order {
         pin = j['deliveryPin'],
         earnings = (j['earnings'] as num?)?.toDouble(),
         platformFee = (j['platformFee'] as num?)?.toDouble(),
+        deliveryFee = (j['deliveryFee'] as num?)?.toDouble(),
+        clothes = (j['clothes'] as num?)?.toDouble(),
         margin = (j['margin'] as num?)?.toDouble(),
         canCancel = j['canCancel'] ?? false,
+        canPay = j['canPay'] ?? false,
         canDecline = j['canDecline'] ?? false,
         atCounter = j['atCounter'] ?? false,
         shop = j['shop'],
@@ -363,8 +381,8 @@ class Order {
   final String id, number, status, payment, area;
   final double amount;
 
-  /// Sent to laundries only.
-  final double? earnings, platformFee, margin;
+  /// Fees are on the customer's and the laundry's bill; clothes, margin and earnings go to the laundry only.
+  final double? earnings, platformFee, deliveryFee, clothes, margin;
   final int pieces;
   final List<OrderItem> items;
   final Slot? pickup, delivery;
@@ -378,6 +396,9 @@ class Order {
   /// Handed in and collected at the laundry.
   final bool atCounter;
   final bool canCancel, canDecline, canRate;
+
+  /// Paid online and not paid yet: the customer can open the payment page.
+  final bool canPay;
   final String? shop, comment;
 
   /// Rupees paid with coins. Already taken off [amount].
@@ -423,7 +444,7 @@ class Order {
       const {
         'Cancelled': 'Cancelled',
         'PendingAddress': 'Address needed (finish on website)',
-        'ConfirmOrder': 'Payment pending (finish on website)',
+        'ConfirmOrder': 'Payment pending',
         'PaymentFailed': 'Payment failed',
       }[status] ??
       'In progress';

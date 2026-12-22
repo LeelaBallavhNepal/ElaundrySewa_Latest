@@ -77,7 +77,8 @@ namespace ELaundry.Web.Mobile
                 DeliveryFee = fees.DeliveryFee,
                 OrderedOn = now,
                 LastUpdatedOn = now,
-                OrderStatus = OrderStatus.Confirmed,
+                // Paid online: no laundry sees it until Razorpay says it's paid (AppPayments.Check).
+                OrderStatus = input.PayOnline ? OrderStatus.ConfirmOrder : OrderStatus.Confirmed,
                 PickupFrom = pickup.From,
                 PickupTo = pickup.To,
                 PickupNow = input.PickupNow,
@@ -85,7 +86,7 @@ namespace ELaundry.Web.Mobile
                 DeliveryTo = delivery.To,
                 Preferences = Allowed(input.Preferences),
                 Instructions = string.IsNullOrWhiteSpace(input.Instructions) ? null : input.Instructions.Trim(),
-                PaymentMethod = "Cash on delivery",
+                PaymentMethod = input.PayOnline ? AppPayments.Online : "Cash on delivery",
                 DeliveryPin = RandomNumberGenerator.GetInt32(0, 10000).ToString("D4"),
                 DonatePieces = input.DonatePieces,
             };

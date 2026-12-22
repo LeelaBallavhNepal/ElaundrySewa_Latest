@@ -104,7 +104,11 @@ void main() {
     await tester.pump();
     expect(find.text('Best deals'), findsOneWidget);
     expect(find.text('Save 40%'), findsOneWidget);
-    expect(find.text('₹20 – ₹30'), findsOneWidget);
+    // The lowest price, with the usual one struck through.
+    await tester.scrollUntilVisible(find.text('Wash & clean · 2 laundries'), 200, scrollable: find.byType(Scrollable).first);
+    expect((find.text('₹20').evaluate().isNotEmpty, find.text('₹25').evaluate().isNotEmpty), (true, true));
+    await tester.ensureVisible(find.text('Shirt'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Shirt'));
     await tester.pumpAndSettle();
     expect(find.text('Lowest'), findsOneWidget);

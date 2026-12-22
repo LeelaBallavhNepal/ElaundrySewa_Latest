@@ -101,6 +101,7 @@ assert.deepEqual(t.home, { lat: 27.3389, lng: 88.6065 });
 const refused = await call('POST', `jobs/${placed.id}/location`, { token: sam.token, body: here });
 assert.equal(refused.status, 409);
 assert.equal(refused.data.code, 'not-on-trip');
+await ok('POST', `jobs/${placed.id}/tags`, { token: sam.token }); // tags come before cleaning
 await advance('PickedUp');
 await advance('Washing');
 await advance('Ready');

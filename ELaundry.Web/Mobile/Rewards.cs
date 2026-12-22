@@ -57,6 +57,32 @@ namespace ELaundry.Web.Mobile
         public static async Task<int> AdsLeft(ApplicationDbContext db, RewardSettings s, string userId) =>
             s.IsOn && (NetworkAds || await MobileOfferController.Showing(db, OfferKind.Ad).AnyAsync()) ? Math.Max(0, s.AdsPerDay - await AdsToday(db, userId)) : 0;
 
+        /// <summary>One slice of the wheel: coins, a deal to shop, or "better luck next time".</summary>
+        public record Slice(string Kind, int Coins);
+
+        /// <summary>The coin prizes with a miss or a deal between each, so the wheel mixes them. Deals only while some are showing.</summary>
+        public static List<Slice> Wheel(RewardSettings s, bool deals)
+        {
+            var slices = new List<Slice>();
+            foreach (var (prize, i) in s.Prizes().Select((p, i) => (p, i)))
+            {
+                slices.Add(new Slice("coins", prize));
+                slices.Add(new Slice(deals && i % 2 == 1 ? "deal" : "none", 0));
+            }
+            return slices;
+        }
+
+        /// <summary>Coins weigh as in <see cref="Pick"/>; a miss half as often as the smallest prize, a deal a little more than that.</summary>
+        public static int PickSlice(List<Slice> slices)
+        {
+            var smallest = slices.Where(s => s.Kind == "coins").Select(s => s.Coins).DefaultIfEmpty(1).Min();
+            var weights = slices.Select(s => s.Kind switch { "coins" => 1.0 / s.Coins, "deal" => .6 / smallest, _ => .5 / smallest }).ToList();
+            var at = RandomNumberGenerator.GetInt32(int.MaxValue) / (double)int.MaxValue * weights.Sum();
+            for (var i = 0; i < weights.Count; i++)
+                if ((at -= weights[i]) <= 0) return i;
+            return weights.Count - 1;
+        }
+
         /// <summary>A prize of 100 comes up ten times less often than one of 10.</summary>
         public static int Pick(List<int> prizes)
         {
@@ -73,7 +99,10 @@ namespace ELaundry.Web.Mobile
     {
         private readonly ApplicationDbContext _db;
         private readonly IMemoryCache _cache;
-        public MobileWalletController(ApplicationDbContext db, IMemoryCache cache) { _db = db; _cache = cache; }
+        private readonly Core.Flipkart _flipkart;
+        public MobileWalletController(ApplicationDbContext db, IMemoryCache cache, Core.Flipkart flipkart) { _db = db; _cache = cache; _flipkart = flipkart; }
+
+        private Task<bool> HasDeals() => MobileOfferController.Showing(_db, OfferKind.Product).AnyAsync(o => o.Link != null);
 
         private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
@@ -88,12 +117,14 @@ namespace ELaundry.Web.Mobile
                 balance = await Rewards.Balance(_db, UserId),
                 s.CoinsPerRupee, s.MaxDiscountPercent, s.CoinsPer100Rupees, s.CoinsPerAd,
                 prizes = s.Prizes(),
+                wheel = Rewards.Wheel(s, await HasDeals()).Select(w => new { kind = w.Kind, coins = w.Coins }),
                 canSpin = s.IsOn && await Rewards.CanSpin(_db, UserId),
                 adsLeft = await Rewards.AdsLeft(_db, s, UserId),
                 s.CoinsPerDonatedPiece,
                 donated = await Donations.Given(_db, UserId),
                 s.ReferrerCoins, s.FriendCoins,
-                entries = entries.Select(e => new
+                // A spin that won no coins is only kept to allow one spin a day.
+                entries = entries.Where(e => e.Coins != 0).Select(e => new
                 {
                     e.Coins,
                     // A referral is either for inviting a friend or for joining with a friend's code.
@@ -108,15 +139,28 @@ namespace ELaundry.Web.Mobile
         {
             var s = await Rewards.Settings(_db);
             if (!s.IsOn) return Off();
-            var prizes = s.Prizes();
-            var index = Rewards.Pick(prizes);
+            var wheel = Rewards.Wheel(s, await HasDeals());
+            var index = Rewards.PickSlice(wheel);
+            var won = wheel[index];
+            object? deal = null;
+            if (won.Kind == "deal")
+            {
+                var deals = await MobileOfferController.Showing(_db, OfferKind.Product).Where(o => o.Link != null).Select(MobileOfferController.Row).Take(20).ToListAsync();
+                if (deals.Count == 0) won = new Rewards.Slice("none", 0);
+                else
+                {
+                    var row = deals[RandomNumberGenerator.GetInt32(deals.Count)];
+                    deal = (row with { Link = _flipkart.Link(row.Link!, "spin") }).View();
+                }
+            }
             await using var tx = await _db.Database.BeginTransactionAsync();
             await Rewards.Lock(_db, UserId);
             if (!await Rewards.CanSpin(_db, UserId)) return Conflict(new { message = "You've had today's spin. Come back tomorrow." });
-            Rewards.AddSpin(_db, UserId, prizes[index]);
+            // Kept even with no coins: it is what allows one spin a day.
+            Rewards.AddSpin(_db, UserId, won.Coins);
             await _db.SaveChangesAsync();
             await tx.CommitAsync();
-            return Ok(new { index, coins = prizes[index] });
+            return Ok(new { index, kind = won.Kind, coins = won.Coins, deal });
         }
 
         /// <summary>Picks an ad and notes when it started, so coins can't be claimed without the wait.</summary>

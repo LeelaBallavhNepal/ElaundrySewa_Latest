@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../models.dart';
+import '../photos.dart';
 import '../place.dart';
 import '../state.dart';
 import '../ui.dart';
+import 'cart_bar.dart';
 import 'scan.dart';
 
 /// Makes a laundry the cart's laundry, asking first if that empties the cart. False when not changed.
@@ -53,34 +55,96 @@ class ShopFacts extends StatelessWidget {
   }
 }
 
+/// A laundry in the list: its picture, name, rating and distance, its services as chips, and Select.
 class ShopTile extends StatelessWidget {
   const ShopTile(this.shop, {super.key, required this.onTap});
   final Shop shop;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Card(
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Pressable(
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(children: [
-              ShopLogo(shop.logo, size: 60),
-              const SizedBox(width: 14),
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: softCard(radius: 16),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              ShopPicture(shop.logo, size: 104),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(shop.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: ink)),
-                  const SizedBox(height: 3),
-                  ShopFacts(shop),
-                  if (shop.services.isNotEmpty) Text(shop.services.join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: muted, fontSize: 13)),
+                  Text(shop.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: ink, height: 1.2)),
+                  const SizedBox(height: 4),
+                  Row(children: [
+                    const Icon(Icons.star_rounded, size: 17, color: Color(0xFFF2B01E), semanticLabel: 'Rating'),
+                    const SizedBox(width: 2),
+                    shop.rating == null
+                        ? const Text('New', style: TextStyle(color: muted, fontSize: 13))
+                        : Text.rich(TextSpan(children: [
+                            TextSpan(text: shop.rating!.toStringAsFixed(1), style: const TextStyle(fontWeight: FontWeight.w700, color: ink)),
+                            TextSpan(text: ' (${shop.ratings})', style: const TextStyle(color: muted)),
+                          ]), style: const TextStyle(fontSize: 13)),
+                    const Spacer(),
+                    if (shop.km != null) ...[
+                      const Icon(Icons.location_on_outlined, size: 15, color: ink),
+                      Text('${NumberFormat('0.#').format(shop.km)} km', style: const TextStyle(color: ink, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                    ],
+                  ]),
+                  if (shop.services.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Wrap(spacing: 6, runSpacing: 6, children: [
+                      for (final s in shop.services.take(3))
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(color: const Color(0xFFF1EFEA), borderRadius: BorderRadius.circular(8)),
+                          child: Text(s, style: const TextStyle(fontSize: 11.5, color: ink)),
+                        ),
+                    ]),
+                  ],
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    const Icon(Icons.local_shipping_outlined, size: 16, color: muted),
+                    const SizedBox(width: 4),
+                    const Expanded(child: Text('Pickup & delivery', style: TextStyle(color: muted, fontSize: 12))),
+                    FilledButton(
+                      onPressed: onTap,
+                      style: FilledButton.styleFrom(minimumSize: const Size(0, 34), padding: const EdgeInsets.symmetric(horizontal: 16), visualDensity: VisualDensity.compact),
+                      child: const Text('Select'),
+                    ),
+                  ]),
                 ]),
               ),
-              const Icon(Icons.chevron_right_rounded, color: muted),
             ]),
           ),
         ),
       );
+}
+
+/// A laundry's picture as a rounded photo-sized square: its logo on the brand's teal when that is all it has.
+class ShopPicture extends StatelessWidget {
+  const ShopPicture(this.path, {super.key, required this.size, this.height});
+  final String? path;
+  final double size;
+  final double? height;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = height ?? size;
+    // Until the laundry adds its own picture: a storefront in the list, the inside of a shop on its wide banner.
+    final stand = Image.asset(size > h * 1.4 ? Photos.storeInside : Photos.storefront, fit: BoxFit.cover, excludeFromSemantics: true);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        width: size,
+        height: h,
+        decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFF4EEE3), Color(0xFFE6DCCB)])),
+        child: path == null
+            ? stand
+            : Image.network('$apiBaseUrl/api/mobile/$path', fit: BoxFit.cover, excludeFromSemantics: true, errorBuilder: (_, _, _) => stand),
+      ),
+    );
+  }
 }
 
 class StoreFilter {
@@ -137,29 +201,30 @@ class _StoreSearchState extends State<StoreSearch> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Find a laundry')),
+        appBar: AppBar(title: Text(_filter.sort == 'near' || _place != null ? 'Nearby laundries' : 'Laundries')),
+        bottomNavigationBar: CartBarSlot(onTap: widget.openCart),
         body: Column(children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-            child: Row(children: [
-              Expanded(
-                child: TextField(
-                  autofocus: !widget.showFilters,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (s) {
-                    setState(() => _search = s.trim());
-                    widget.onSearch?.call(_search);
-                  },
-                  decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'Laundry, area, shirt, saree...'),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            child: TextField(
+              textInputAction: TextInputAction.search,
+              onSubmitted: (s) {
+                setState(() => _search = s.trim());
+                widget.onSearch?.call(_search);
+              },
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: Colors.white,
+                prefixIcon: const Icon(Icons.search_rounded, color: ink),
+                hintText: 'Search laundry near you',
+                suffixIcon: Badge(
+                  isLabelVisible: _filter.changed,
+                  smallSize: 9,
+                  alignment: const Alignment(.4, -.5),
+                  child: IconButton(tooltip: 'Filters', icon: const Icon(Icons.tune_rounded, color: ink), onPressed: _openFilters),
                 ),
               ),
-              const SizedBox(width: 8),
-              Badge(
-                isLabelVisible: _filter.changed,
-                smallSize: 10,
-                child: IconButton.filledTonal(tooltip: 'Filters', icon: const Icon(Icons.tune_rounded), onPressed: _openFilters),
-              ),
-            ]),
+            ),
           ),
           Expanded(
             child: LoadedList<Shop>(
@@ -274,14 +339,7 @@ class _StoreScreenState extends State<StoreScreen> {
               : catalog == null
                   ? const Center(child: CircularProgressIndicator())
                   : _body(catalog),
-          bottomNavigationBar: !mine
-              ? null
-              : SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: FilledButton(onPressed: widget.openCart, child: Text('View cart · ${cart.pieces} ${cart.pieces == 1 ? 'piece' : 'pieces'} · ${rupees(cart.subtotal)}')),
-                  ),
-                ),
+          bottomNavigationBar: mine ? CartBarSlot(onTap: widget.openCart) : null,
         );
       },
     );
@@ -296,66 +354,76 @@ class _StoreScreenState extends State<StoreScreen> {
     }
     final latest = _ratings!['latest'] as List<dynamic>;
     return ListView(padding: const EdgeInsets.all(16), children: [
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            ShopLogo(shop.logo, size: 68),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                ShopFacts(widget.shop, area: false),
-                for (final text in [shop.area, shop.phone, shop.about].nonNulls)
-                  Padding(padding: const EdgeInsets.only(top: 4), child: Text(text, style: const TextStyle(color: ink))),
-              ]),
-            ),
-          ]),
-        ),
-      ),
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(children: [
-          for (final s in catalog.services)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(label: Text(s), selected: s == service, onSelected: (_) => setState(() => _service = s)),
-            ),
-        ]),
-      ),
+      // The laundry's picture across the top, then its rating, distance and area.
+      LayoutBuilder(builder: (context, box) => ShopPicture(shop.logo, size: box.maxWidth, height: box.maxWidth * .5)),
       const SizedBox(height: 12),
+      Row(children: [
+        const Icon(Icons.star_rounded, size: 20, color: Color(0xFFF2B01E), semanticLabel: 'Rating'),
+        const SizedBox(width: 4),
+        Text(
+          widget.shop.rating == null ? 'New' : '${widget.shop.rating!.toStringAsFixed(1)} (${widget.shop.ratings} reviews)',
+          style: const TextStyle(fontWeight: FontWeight.w600, color: ink),
+        ),
+        const Spacer(),
+        if (widget.shop.km != null || shop.area != null) ...[
+          const Icon(Icons.location_on_outlined, size: 18, color: ink),
+          const SizedBox(width: 2),
+          Flexible(
+            child: Text(
+              [if (widget.shop.km != null) '${NumberFormat('0.#').format(widget.shop.km)} km', ?shop.area].join('  •  '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: ink),
+            ),
+          ),
+        ],
+      ]),
+      for (final text in [shop.phone, shop.about].nonNulls) Padding(padding: const EdgeInsets.only(top: 4), child: Text(text, style: const TextStyle(color: muted))),
+      const SizedBox(height: 14),
       FilledButton.icon(
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
         icon: const Icon(Icons.center_focus_strong_rounded),
         label: const Text('Scan your clothes'),
         onPressed: () async {
           if (await useShop(context, widget.shop) && mounted) await scanFor(context, service, widget.openCart);
         },
       ),
-      const SectionTitle('Prices'),
-      for (final MapEntry(key: category, value: items) in categories.entries)
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              key: PageStorageKey('$service/$category'),
-              initiallyExpanded: categories.length <= 2,
-              title: Text(category, style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(items.length == 1 ? '1 item' : '${items.length} items'),
-              children: [
-                for (final i in items)
-                  ListTile(
-                    contentPadding: const EdgeInsets.only(left: 16, right: 4),
-                    title: Text(i.name),
-                    subtitle: Text(rupees(i.price)),
-                    trailing: switch (cart.lines[i.id]) {
-                      final line? => CountStepper(count: line.count, onChanged: (n) => cart.setCount(i, n)),
-                      _ => IconButton(tooltip: 'Add ${i.name}', color: brandBlue, icon: const Icon(Icons.add_circle_outline_rounded), onPressed: () => _add(i)),
-                    },
-                  ),
-              ],
-            ),
-          ),
+      if (catalog.services.length > 1) ...[
+        const SizedBox(height: 12),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [
+            for (final s in catalog.services)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(label: Text(s), selected: s == service, onSelected: (_) => setState(() => _service = s)),
+              ),
+          ]),
         ),
+      ],
+      const GroupTitle('Add clothes'),
+      for (final (n, MapEntry(key: category, value: items)) in categories.entries.indexed) ...[
+        if (categories.length > 1)
+          Padding(
+            padding: EdgeInsets.only(top: n == 0 ? 0 : 16, bottom: 10),
+            child: Text('$category · ${items.length == 1 ? '1 item' : '${items.length} items'}', style: const TextStyle(color: muted, fontWeight: FontWeight.w700, fontSize: 13)),
+          ),
+        TileGrid(minTileWidth: 76, children: [
+          for (final i in items)
+            PictureTile(
+              name: i.name,
+              lines: [Text(rupees(i.price), style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 13.5))],
+              action: AddButton(
+                label: i.name,
+                wide: true,
+                count: cart.lines[i.id]?.count ?? 0,
+                onAdd: () => _add(i),
+                onChanged: (n) => cart.setCount(i, n),
+              ),
+            ),
+        ]),
+      ],
+      const SizedBox(height: 8),
       SectionTitle('What customers say', trailing: latest.isEmpty ? null : Text('${_ratings!['average']} from ${_ratings!['count']}', style: const TextStyle(color: muted))),
       if (latest.isEmpty) const Text('No ratings yet.', style: TextStyle(color: muted)),
       for (final r in latest.take(10))

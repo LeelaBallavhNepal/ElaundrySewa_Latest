@@ -210,11 +210,14 @@ class NoteTile extends StatelessWidget {
 
 /// The bell with the unread count, for headers.
 class NotificationBell extends StatelessWidget {
-  const NotificationBell({super.key, required this.onTap, this.light = false});
+  const NotificationBell({super.key, required this.onTap, this.light = false, this.plain = false});
   final VoidCallback onTap;
 
   /// On a dark header.
   final bool light;
+
+  /// Just the outline bell with a red dot when there is something unread, as in the home header.
+  final bool plain;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -229,25 +232,43 @@ class NotificationBell extends StatelessWidget {
             child: SizedBox(
               width: 46,
               height: 46,
-              child: Stack(clipBehavior: Clip.none, children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(color: light ? Colors.black.withValues(alpha: .25) : const Color(0xFFF2F4F8), shape: BoxShape.circle),
-                  child: Icon(Icons.notifications_rounded, color: light ? ivory : midnight, size: 25),
-                ),
-                if (notes.unread > 0)
-                  Positioned(
-                    right: -2,
-                    top: -2,
-                    child: Container(
-                      constraints: const BoxConstraints(minWidth: 20),
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                      decoration: BoxDecoration(color: const Color(0xFFC0255B), borderRadius: BorderRadius.circular(10), border: Border.all(color: light ? midnight : Colors.white, width: 2)),
-                      child: Text(notes.unread > 9 ? '9+' : '${notes.unread}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800)),
-                    ),
-                  ),
-              ]),
+              child: plain
+                  ? Stack(alignment: Alignment.center, children: [
+                      Icon(Icons.notifications_none_rounded, color: light ? Colors.white : midnight, size: 28),
+                      if (notes.unread > 0)
+                        Positioned(
+                          right: 11,
+                          top: 10,
+                          child: Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE5484D),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: light ? midnight : Colors.white, width: 1.5),
+                            ),
+                          ),
+                        ),
+                    ])
+                  : Stack(clipBehavior: Clip.none, children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(color: light ? Colors.black.withValues(alpha: .25) : const Color(0xFFF2F4F8), shape: BoxShape.circle),
+                        child: Icon(Icons.notifications_rounded, color: light ? ivory : midnight, size: 25),
+                      ),
+                      if (notes.unread > 0)
+                        Positioned(
+                          right: -2,
+                          top: -2,
+                          child: Container(
+                            constraints: const BoxConstraints(minWidth: 20),
+                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                            decoration: BoxDecoration(color: const Color(0xFFC0255B), borderRadius: BorderRadius.circular(10), border: Border.all(color: light ? midnight : Colors.white, width: 2)),
+                            child: Text(notes.unread > 9 ? '9+' : '${notes.unread}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800)),
+                          ),
+                        ),
+                    ]),
             ),
           ),
         ),

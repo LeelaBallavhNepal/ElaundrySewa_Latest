@@ -168,6 +168,9 @@ namespace ELaundry.Web.Mobile
             if (order.AtCounter && from == OrderStatus.Ready) to = OrderStatus.Completed; // collected at the shop
             if (to == OrderStatus.Completed && order.DeliveryPin != null && order.DeliveryPin != input.Pin)
                 return BadRequest(new { message = "Wrong delivery PIN. Ask the customer for the PIN in their app." });
+            // Every piece carries a QR tag before it goes in the wash, so nothing gets lost or mixed up. Not skippable.
+            if (to == OrderStatus.Washing && !await _db.GarmentTags.AnyAsync(t => t.OrderId == id))
+                return Conflict(new { message = "Make the QR tags and put one on each piece before cleaning.", code = "tags-needed" });
             if (from != OrderStatus.ForPickup && !input.SkipScan)
             {
                 var missing = await _db.GarmentTags.Where(t => t.OrderId == id && t.ScannedStatus != from).OrderBy(t => t.Number).ToListAsync();

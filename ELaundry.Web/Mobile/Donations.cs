@@ -40,7 +40,15 @@ namespace ELaundry.Web.Mobile
         {
             ["sell"] = "Sell old clothes",
             ["repair"] = "Repair and alter",
+            // For laundries: tools to run and grow the business, beyond laundry orders.
+            ["supplies"] = "Wholesale supplies",
+            ["loans"] = "Business loans",
+            ["staff"] = "Staff and payroll",
+            ["website"] = "Your own shop website",
         };
+
+        /// <summary>The ones shown to laundries on their home page.</summary>
+        public static readonly string[] ForLaundries = { "supplies", "loans", "staff", "website" };
     }
 
     [ApiController, Route("api/mobile/interest"), MobileAuthorize]

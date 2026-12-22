@@ -17,7 +17,8 @@ namespace ELaundry.Web.Mobile
     {
         [Required, StringLength(60)] public string FirstName { get; set; } = "";
         [Required, StringLength(60)] public string LastName { get; set; } = "";
-        [Required, EmailAddress] public string Email { get; set; } = "";
+        /// <summary>Optional: without one, the phone number is the username and signs in.</summary>
+        [EmailAddress, StringLength(256)] public string? Email { get; set; }
         [Required, RegularExpression(@"^\+?[0-9 ]{10,15}$", ErrorMessage = "Enter a valid phone number.")] public string Phone { get; set; } = "";
         [Required, StringLength(100, MinimumLength = 6)] public string Password { get; set; } = "";
         /// <summary>True to apply as a laundry partner or rider. An admin has to approve it.</summary>
@@ -53,10 +54,17 @@ namespace ELaundry.Web.Mobile
         [HttpPost("auth/register")]
         public async Task<IActionResult> Register(RegisterRequest input)
         {
-            if (await _users.FindByEmailAsync(input.Email.Trim()) is ApplicationUser taken)
+            var email = string.IsNullOrWhiteSpace(input.Email) ? null : input.Email.Trim();
+            var phone = Contact.Phone(input.Phone);
+            if (phone == null) return BadRequest(new { message = "Enter a valid phone number." });
+            if (email != null && await _users.FindByEmailAsync(email) is ApplicationUser taken)
                 return Conflict(new { message = taken.PasswordHash == null
                     ? "We already have an account for this email. Use the password link in your invoice, or ask us for a new one."
                     : "This email is already registered. Sign in instead." });
+            // Without an email the phone number signs in, so it has to be unique.
+            if (email == null && (await _users.FindByNameAsync(phone) != null
+                || await _db.Users.AnyAsync(u => u.PhoneNumber == phone || u.PhoneNumber == input.Phone.Trim())))
+                return Conflict(new { message = "This phone number is already registered. Sign in instead, or add your email." });
 
             // A wrong friend's code is pointed out before the account exists, so they can fix it and keep their coins.
             ApplicationUser? referrer = null;
@@ -71,11 +79,12 @@ namespace ELaundry.Web.Mobile
             {
                 FirstName = input.FirstName.Trim(),
                 LastName = input.LastName.Trim(),
-                Email = input.Email.Trim(),
-                UserName = input.Email.Trim(),
-                PhoneNumber = input.Phone.Trim(),
+                Email = email,
+                UserName = email ?? phone,
+                PhoneNumber = phone,
                 IsActive = !input.Servicer,
-                EmailConfirmed = _options.AutoConfirmEmail,
+                // With no email there is nothing to confirm.
+                EmailConfirmed = email == null || _options.AutoConfirmEmail,
                 ReferredById = referrer?.Id,
             };
             var result = await _users.CreateAsync(user, input.Password);
@@ -149,6 +158,7 @@ namespace ELaundry.Web.Mobile
 
         private async Task SendConfirmation(ApplicationUser user)
         {
+            if (string.IsNullOrEmpty(user.Email)) return;
             var code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(await _users.GenerateEmailConfirmationTokenAsync(user)));
             var url = Url.Page("/Account/ConfirmEmail", null, new { area = "Identity", userId = user.Id, code }, Request.Scheme);
             try

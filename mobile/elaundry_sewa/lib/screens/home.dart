@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
-import 'package:flutter/rendering.dart' show ScrollDirection;
+
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +9,7 @@ import '../activity.dart';
 import '../art.dart';
 import '../api.dart';
 import '../models.dart';
+import '../photos.dart';
 import '../place.dart';
 import '../prices.dart';
 import '../reminders.dart';
@@ -35,7 +37,15 @@ const _tips = [
 ];
 
 class HomeTab extends StatefulWidget {
-  const HomeTab({super.key, required this.feed, required this.prices, required this.openCart, required this.openAccount, required this.openDeals, this.activity});
+  const HomeTab({
+    super.key,
+    required this.feed,
+    required this.prices,
+    required this.openCart,
+    required this.openAccount,
+    required this.openDeals,
+    this.activity,
+  });
 
   /// Kept by the parent, so coming back to this tab shows the last page at once.
   final ValueNotifier<HomeFeed?> feed;
@@ -56,19 +66,9 @@ class _HomeTabState extends State<HomeTab> {
   String? _error;
   Set<String> _hidden = {};
 
-  /// The floating note bar hides while they scroll down and comes back when they scroll up or reach the top.
-  bool _barShown = true;
-
-  bool _onScroll(UserScrollNotification n) {
-    if (n.depth != 0) return false;
-    final show = switch (n.direction) {
-      ScrollDirection.reverse => false,
-      ScrollDirection.forward => true,
-      ScrollDirection.idle => n.metrics.pixels <= 0 || _barShown,
-    };
-    if (show != _barShown) setState(() => _barShown = show);
-    return false;
-  }
+  /// The floating note bar stays out of the way at the top of the page, where the hero and services are.
+  /// It shows once they have scrolled past them, and slides away again while they scroll down.
+  final _noteHider = ScrollHider(revealAfter: 360);
 
   /// Which clothes word the search box suggests now; it changes every few seconds.
   int _hint = 0;
@@ -84,6 +84,7 @@ class _HomeTabState extends State<HomeTab> {
   @override
   void dispose() {
     _hints?.cancel();
+    _noteHider.dispose();
     super.dispose();
   }
 
@@ -148,6 +149,19 @@ class _HomeTabState extends State<HomeTab> {
       onSearch: widget.activity?.searched,
     ),
   );
+
+  /// Scans clothes for the cart's laundry, or else the nearest or best-rated one; with none known, the search picks one.
+  Future<void> _scanClothes(HomeFeed feed) async {
+    final shop = cart.catalog?.shop ?? [...feed.near, ...feed.top].firstOrNull;
+    if (shop == null) {
+      showMessage(context, 'Choose a laundry first, then scan your clothes.');
+      return _search();
+    }
+    if (!await useShop(context, shop) || !mounted) return;
+    final services = cart.catalog?.services ?? const <String>[];
+    if (services.isEmpty) return _openShop(shop);
+    await scanFor(context, services.first, widget.openCart);
+  }
 
   Future<void> _findNear() async {
     final place = await Place.ask();
@@ -220,9 +234,6 @@ class _HomeTabState extends State<HomeTab> {
     }, size: 24),
   );
 
-  /// The deep brand colour behind the header, banner and service tiles.
-  static const _zoneTop = Color(0xFF1D3A6B), _zone = midnight;
-
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: widget.feed,
@@ -232,48 +243,41 @@ class _HomeTabState extends State<HomeTab> {
           child: ErrorNote(message: _error!, onRetry: _load),
         );
       }
-      return ColoredBox(
-        color: Colors.white,
-        child: Column(
-          children: [
-            // The status bar sits on the brand colour, so the header reads as one block.
-            Container(height: MediaQuery.paddingOf(context).top, color: _zoneTop),
-            Expanded(
-              child: feed == null
-                  ? const HomeSkeleton()
-                  : Stack(
-                      children: [
-                        NotificationListener<UserScrollNotification>(
-                          onNotification: _onScroll,
-                          child: RefreshIndicator(
-                            onRefresh: _load,
-                            child: ValueListenableBuilder(valueListenable: widget.prices, builder: (context, prices, _) => _page(feed, prices)),
-                          ),
-                        ),
-                        // The first note floats over the page, like an offer bar, while the cart is empty.
-                        // It slides away while they scroll down to read, so it never covers the page (or an ad).
-                        Positioned(
-                          left: 12,
-                          right: 12,
-                          bottom: 10,
-                          child: IgnorePointer(
-                            ignoring: !_barShown,
-                            child: AnimatedSlide(
-                              offset: _barShown ? Offset.zero : const Offset(0, 1.6),
-                              duration: const Duration(milliseconds: 220),
-                              curve: Curves.easeOutCubic,
-                              child: AnimatedOpacity(
-                                opacity: _barShown ? 1 : 0,
-                                duration: const Duration(milliseconds: 180),
-                                child: ListenableBuilder(listenable: cart, builder: (context, _) => cart.pieces > 0 ? const SizedBox.shrink() : _noteBar(feed)),
-                              ),
+      // White status bar icons on the teal, as in the reference.
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: ColoredBox(
+          color: pageGrey,
+          child: Column(
+            children: [
+              // The status bar sits on the brand colour, so the header reads as one block.
+              Container(height: MediaQuery.paddingOf(context).top, decoration: const BoxDecoration(gradient: _glow)),
+              Expanded(
+                child: feed == null
+                    ? const HomeSkeleton()
+                    : Stack(
+                        children: [
+                          _noteHider.listen(
+                            RefreshIndicator(
+                              onRefresh: _load,
+                              child: ValueListenableBuilder(valueListenable: widget.prices, builder: (context, prices, _) => _page(feed, prices)),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-            ),
-          ],
+                          // The first note floats over the page, like an offer bar, while the cart is empty.
+                          // It is hidden at the top and while they scroll down, so it never covers the page (or an ad).
+                          Positioned(
+                            left: 12,
+                            right: 12,
+                            bottom: 10,
+                            child: _noteHider.hide(
+                              ListenableBuilder(listenable: cart, builder: (context, _) => cart.pieces > 0 ? const SizedBox.shrink() : _noteBar(feed)),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ],
+          ),
         ),
       );
     },
@@ -286,679 +290,506 @@ class _HomeTabState extends State<HomeTab> {
     ];
     final activity = widget.activity;
     final services = prices == null ? const <ServicePrice>[] : (activity == null ? prices.services : byUse(prices.services, (s) => s.name, activity));
-    const gap = SizedBox(height: 16);
-    return CustomScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverToBoxAdapter(child: _header(feed)),
-        // The search box and service tabs stay at the top while the page scrolls.
-        SliverPersistentHeader(
-          pinned: true,
-          delegate: _PinnedBar(height: services.isEmpty ? 72 : 138, child: _searchBar(feed, services)),
-        ),
-        // The coloured zone: the season's banner, offers and the service tiles.
-        SliverToBoxAdapter(
-          child: Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF16294C), _zone]),
-            ),
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _hero(feed),
-                _offers(feed, prices),
-                if (services.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 8), child: _serviceTiles(services)),
-              ],
-            ),
-          ),
-        ),
-        const SliverToBoxAdapter(child: _TabEdge(title: 'Laundry made easy')),
-        SliverPadding(
-          padding: const EdgeInsets.only(bottom: 110),
-          sliver: SliverList.list(
-            children: _margins([
-              _FullBleed(child: _shortcuts(feed)),
-              gap,
-              ListenableBuilder(listenable: cart, builder: (_, _) => _scanCard()),
-              if (prices != null && prices.items.isNotEmpty) ...[gap, SectionTitle('Browse by clothes', trailing: _seeAll(widget.openDeals)), _clothesGrid(prices)],
-              if (prices != null && prices.deals.isNotEmpty) ...[
-                gap,
-                SectionTitle('Best prices near you', trailing: _seeAll(widget.openDeals)),
-                _row([
-                  for (final d in prices.deals.take(8))
-                    DealCard(
-                      d,
-                      width: 150,
-                      onTap: () {
-                        final row = prices.items.where((r) => r.name == d.name && r.service == d.service).firstOrNull;
-                        if (row != null) showPrices(context, row, openCart: widget.openCart, activity: activity);
-                      },
+    const gap = SizedBox(height: 20);
+    // The header (logo, where pickups go, search) stays put while the page scrolls under it.
+    return Column(
+      children: [
+        _header(feed),
+        Expanded(
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              // The teal runs on behind the hero card and fades softly into the page under it, as in the reference.
+              SliverToBoxAdapter(
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: ShaderMask(
+                        blendMode: BlendMode.dstIn,
+                        shaderCallback: (box) => const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Colors.white, Colors.white, Color(0x00FFFFFF)],
+                          stops: [0, .45, 1],
+                        ).createShader(box),
+                        child: const DecoratedBox(decoration: BoxDecoration(gradient: _glow)),
+                      ),
                     ),
-                ]),
-              ],
-              if (feed.rewardsOn) ...[gap, ..._rewards(feed)],
-              // More than cleaning: donating old clothes, and what's coming next.
-              gap,
-              GiveBack(
-                feed: feed,
-                startOrder: () => switch (cart.catalog) {
-                  null => _search(sort: 'near'),
-                  final c when cart.pieces == 0 => _openShop(c.shop),
-                  _ => widget.openCart(),
-                },
+                    Padding(padding: const EdgeInsets.fromLTRB(16, 2, 16, 18), child: _hero(feed)),
+                  ],
+                ),
               ),
-              // Flipkart picks for the clothes they wash, outfit combos, deals and the friends' game.
-              const _FullBleed(child: ShopPicks()),
-              gap,
-              _tipCard(),
-              const HomeAd(),
-              const SizedBox(height: 24),
-              PremiumStrip(onTap: () => _open(const PremiumScreen())),
-              gap,
-              SectionTitle('Laundries near you', trailing: feed.near.isEmpty ? null : _seeAll(() => _search(sort: 'near'))),
-              if (feed.near.isNotEmpty)
-                _row([for (final s in feed.near.take(8)) _shopCard(s)])
-              else if (_place == null) ...[
-                const Text('Share your location to see the laundries closest to you.', style: TextStyle(color: muted)),
-                const SizedBox(height: 12),
-                BusyButton(label: 'Find laundries near me', icon: Icons.near_me_outlined, tonal: true, onPressed: _findNear),
-              ] else
-                const Text('No laundry has shared its location yet.', style: TextStyle(color: muted)),
-              gap,
-              SectionTitle('Top rated', trailing: _seeAll(_search)),
-              if (feed.top.isEmpty) const Text('No laundries are open yet.', style: TextStyle(color: muted)),
-              for (final (i, s) in feed.top.take(5).indexed) ...[if (i > 0) const Divider(height: 1, color: hairline), _shopRow(s)],
-              if (apps.isNotEmpty) ...[gap, const SectionTitle('Apps we like'), for (final a in apps) _appTile(a)],
-              const _Footer(),
-            ]),
+              SliverPadding(
+                padding: const EdgeInsets.only(bottom: 110),
+                sliver: SliverList.list(
+                  children: _margins([
+                    if (services.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      SectionTitle('Our services', trailing: SeeAll(onTap: _search)),
+                      _servicesRow(services),
+                    ],
+                    if (prices != null && prices.deals.isNotEmpty) ...[
+                      gap,
+                      SectionTitle('Best prices near you', trailing: SeeAll(onTap: widget.openDeals)),
+                      Container(
+                        decoration: softCard(radius: 16),
+                        child: Column(
+                          children: [
+                            for (final (i, d) in prices.deals.take(3).indexed) ...[
+                              if (i > 0) const Divider(height: 1, indent: 14, endIndent: 14, color: hairline),
+                              _dealRow(d, prices),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                    gap,
+                    _scanCard(feed),
+                    ListenableBuilder(listenable: cart, builder: (_, _) => _yourLaundry()),
+                    if (prices != null && prices.items.isNotEmpty) ...[
+                      gap,
+                      SectionTitle('Browse by clothes', trailing: SeeAll(onTap: widget.openDeals)),
+                      _clothesRow(prices),
+                    ],
+                    gap,
+                    _dealsCard(),
+                    if (feed.rewardsOn) ...[gap, ..._rewards(feed)],
+                    // More than cleaning: donating old clothes, and what's coming next.
+                    gap,
+                    GiveBack(feed: feed, startOrder: _startOrder),
+                    // Flipkart picks for the clothes they wash, outfit combos, deals and the friends' game.
+                    const _FullBleed(child: ShopPicks()),
+                    gap,
+                    _tipCard(),
+                    const HomeAd(),
+                    const SizedBox(height: 24),
+                    PremiumStrip(onTap: () => _open(const PremiumScreen())),
+                    gap,
+                    SectionTitle(
+                      'Laundries near you',
+                      trailing: feed.near.isEmpty ? null : SeeAll(onTap: () => _search(sort: 'near')),
+                    ),
+                    if (feed.near.isNotEmpty)
+                      _row([for (final s in feed.near.take(8)) _shopCard(s)])
+                    else if (_place == null) ...[
+                      const Text('Share your location to see the laundries closest to you.', style: TextStyle(color: muted)),
+                      const SizedBox(height: 12),
+                      BusyButton(label: 'Find laundries near me', icon: Icons.near_me_outlined, tonal: true, onPressed: _findNear),
+                    ] else
+                      const Text('No laundry has shared its location yet.', style: TextStyle(color: muted)),
+                    gap,
+                    SectionTitle('Top rated', trailing: SeeAll(onTap: _search)),
+                    if (feed.top.isEmpty) const Text('No laundries are open yet.', style: TextStyle(color: muted)),
+                    for (final (i, s) in feed.top.take(5).indexed) ...[if (i > 0) const Divider(height: 1, color: hairline), _shopRow(s)],
+                    if (apps.isNotEmpty) ...[gap, const SectionTitle('Apps we like'), for (final a in apps) _appTile(a)],
+                    const _Footer(),
+                  ]),
+                ),
+              ),
+            ],
           ),
         ),
       ],
     );
   }
+
+  /// The header's teal, top and bottom: the hero card's backdrop continues the bottom one.
+  /// The header's deep blue-teal, lighter in the middle and darker at the sides, as in the reference.
+  static const _glow = LinearGradient(
+    colors: [Color(0xFF02222C), Color(0xFF063D4D), Color(0xFF0A4759), Color(0xFF063D4D), Color(0xFF02222C)],
+    stops: [0, .3, .5, .7, 1],
+  );
+
+  /// Book pickup: their laundry's page, the cart when it has clothes, or the laundries nearby.
+  void _startOrder() => switch (cart.catalog) {
+    null => _search(sort: 'near'),
+    final c when cart.pieces == 0 => _openShop(c.shop),
+    _ => widget.openCart(),
+  };
 
   /// Gives everything but the full-width rows the page's side margins.
-  static List<Widget> _margins(List<Widget> children) => [for (final c in children) c is _FullBleed ? c : Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: c)];
+  static List<Widget> _margins(List<Widget> children) => [
+    for (final c in children) c is _FullBleed ? c : Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: c),
+  ];
 
-  static Widget _seeAll(VoidCallback onTap) => TextButton(
-    onPressed: onTap,
-    style: TextButton.styleFrom(foregroundColor: dealGreen, visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 6)),
-    child: const Text('See all'),
-  );
-
-  /// When clothes come back and where they are picked up, then coins and the account, like a quick-commerce header.
+  /// The logo with the bell and coins, where pickups go, and the search box.
   Widget _header(HomeFeed feed) {
     final address = _address;
-    final turnaround = cart.catalog?.turnaround;
     return Container(
-      color: _zoneTop,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-      child: Row(
+      decoration: const BoxDecoration(
+        gradient: _glow,
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => _open(const AddressesScreen()),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    turnaround == null ? 'eLaundry Sewa' : 'Clothes back in',
-                    style: const TextStyle(color: ivory, fontSize: 13, fontWeight: FontWeight.w700),
-                  ),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Row(
-                      children: [
-                        Text(
-                          turnaround == null ? 'Doorstep pickup' : '${turnaround.inHours} hours',
-                          style: const TextStyle(color: Colors.white, fontSize: 30, height: 1.15, fontWeight: FontWeight.w800, letterSpacing: -.8),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text: address == null ? 'HELLO, ${(session.account?.firstName ?? '').toUpperCase()}' : address.label.toUpperCase(),
-                                style: const TextStyle(fontWeight: FontWeight.w800),
-                              ),
-                              TextSpan(text: address == null ? ' - Add your address' : ' - ${address.street}, ${address.city}'),
-                            ],
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white, fontSize: 14),
-                        ),
-                      ),
-                      const Icon(Icons.arrow_drop_down_rounded, color: Colors.white, size: 24),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+          BrandBar(
+            actions: [
+              NotificationBell(light: true, plain: true, onTap: () => _open(const NotificationsScreen())),
+              if (feed.rewardsOn) CoinPill(balance: feed.balance, onTap: () => _open(const WalletScreen())),
+            ],
           ),
-          const SizedBox(width: 10),
-          NotificationBell(light: true, onTap: () => _open(const NotificationsScreen())),
-          const SizedBox(width: 8),
-          if (feed.rewardsOn) ...[_coinButton(feed), const SizedBox(width: 8)],
-          Semantics(
-            button: true,
-            label: 'Your account',
-            excludeSemantics: true,
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: widget.openAccount,
-              child: Container(
-                width: 46,
-                height: 46,
-                decoration: const BoxDecoration(color: ivory, shape: BoxShape.circle),
-                child: const Icon(Icons.person_rounded, color: midnight, size: 28),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// The coin wallet as a round button with the balance under it.
-  Widget _coinButton(HomeFeed feed) => Semantics(
-    button: true,
-    label: '${feed.balance} coins, open rewards',
-    excludeSemantics: true,
-    child: GestureDetector(
-      onTap: () => _open(const WalletScreen()),
-      child: SizedBox(
-        width: 50,
-        height: 56,
-        child: Stack(
-          alignment: Alignment.topCenter,
-          children: [
-            Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(color: Colors.black.withValues(alpha: .25), shape: BoxShape.circle),
-              alignment: Alignment.center,
-              child: const ArtImage(Art.coin, size: 28),
-            ),
-            Positioned(
-              bottom: 0,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-                decoration: BoxDecoration(
-                  color: midnight,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: champagne, width: 1),
-                ),
-                child: Text(
-                  '${feed.balance}',
-                  style: const TextStyle(color: ivory, fontSize: 11, fontWeight: FontWeight.w800),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-
-  /// The search box with its offer, and the service tabs under it.
-  Widget _searchBar(HomeFeed feed, List<ServicePrice> services) {
-    final words = _hintWords;
-    final deal = feed.banners.where((b) => b.style == 'deal').firstOrNull;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-          child: Material(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            child: SizedBox(
-              height: 52,
+          const SizedBox(height: 6),
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => _open(const AddressesScreen()),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
                 children: [
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: const BorderRadius.horizontal(left: Radius.circular(16)),
-                      onTap: _search,
-                      child: Row(
+                  const Icon(Icons.location_on_rounded, color: brandYellow, size: 19),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text.rich(
+                      TextSpan(
                         children: [
-                          const SizedBox(width: 16),
-                          const Icon(Icons.search_rounded, color: ink, size: 24),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 350),
-                              layoutBuilder: (current, previous) => Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
-                              child: Text(
-                                'Search "${words[_hint % words.length]}"',
-                                key: ValueKey(_hint % words.length),
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: muted, fontSize: 15.5),
-                              ),
-                            ),
+                          TextSpan(
+                            text: address == null ? 'Add your address' : address.label,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
+                          if (address != null) TextSpan(text: '  •  ${address.city}'),
                         ],
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
                     ),
                   ),
-                  if (deal != null) ...[
-                    Container(width: 1, height: 26, color: hairline),
-                    InkWell(
-                      borderRadius: const BorderRadius.horizontal(right: Radius.circular(16)),
-                      onTap: () => deal.link == null ? widget.openDeals() : openOffer(context, deal),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 124),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const ArtImage(Art.label, size: 28),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  deal.title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(color: Color(0xFFC0255B), fontWeight: FontWeight.w700, fontSize: 12.5, height: 1.15),
-                                ),
-                              ),
-                            ],
-                          ),
+                  const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white, size: 20),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _searchBar(),
+        ],
+      ),
+    );
+  }
+
+  /// The search box, with the filters at its end.
+  Widget _searchBar() {
+    final words = _hintWords;
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox(
+        height: 48,
+        child: Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                borderRadius: const BorderRadius.horizontal(left: Radius.circular(12)),
+                onTap: _search,
+                child: Row(
+                  children: [
+                    const SizedBox(width: 14),
+                    const Icon(Icons.search_rounded, color: ink, size: 23),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 350),
+                        layoutBuilder: (current, previous) => Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
+                        child: Text(
+                          'Search "${words[_hint % words.length]}", "${words[(_hint + 1) % words.length]}", "${words[(_hint + 2) % words.length]}"',
+                          key: ValueKey(_hint % words.length),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: muted, fontSize: 14),
                         ),
                       ),
-                    ),
-                  ] else
-                    const Padding(
-                      padding: EdgeInsets.only(right: 14),
-                      child: Icon(Icons.center_focus_strong_outlined, color: muted, size: 22),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        if (services.isNotEmpty) _serviceTabs(services),
-      ],
-    );
-  }
-
-  /// Services as icon tabs under the search box, with a line under the chosen one.
-  Widget _serviceTabs(List<ServicePrice> services) {
-    Widget tab(IconData icon, String label, VoidCallback onTap, {bool selected = false}) => InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            Icon(icon, color: Colors.white, size: 26),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: selected ? FontWeight.w800 : FontWeight.w500),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              height: 4,
-              width: 40,
-              decoration: BoxDecoration(
-                color: selected ? Colors.white : Colors.transparent,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    return SizedBox(
-      height: 66,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        children: [
-          tab(Icons.local_mall_rounded, 'All', _search, selected: true),
-          for (final s in services) tab(serviceIcon(s.name), s.name, () => _search(service: s.name)),
-          tab(Icons.local_offer_outlined, 'Deals', widget.openDeals),
-        ],
-      ),
-    );
-  }
-
-  /// The big picture under the header: the season's banner, or the promise of the service, with 3D clothes.
-  Widget _hero(HomeFeed feed) {
-    final festive = feed.banners.where((b) => b.style == 'festive').firstOrNull;
-    final title = festive?.title ?? 'Fresh clothes,\nright at your door';
-    final text = festive?.text ?? 'Scan, schedule and relax. We pick up and bring them back.';
-    return GestureDetector(
-      onTap: festive?.link == null ? null : () => openOffer(context, festive!),
-      child: SizedBox(
-        height: 178,
-        child: Stack(
-          children: [
-            // Soft light behind the picture.
-            Positioned(
-              right: -40,
-              top: -20,
-              child: Container(
-                width: 240,
-                height: 240,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(colors: [const Color(0xFF3A63A8).withValues(alpha: .55), const Color(0x003A63A8)]),
-                ),
-              ),
-            ),
-            if (festive?.picture != null)
-              Positioned(
-                right: 16,
-                top: 14,
-                bottom: 14,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: AspectRatio(aspectRatio: 1, child: OfferPicture(festive!)),
-                ),
-              )
-            else ...[
-              const Positioned(right: 70, top: 22, child: ArtImage(Art.bubbles, size: 56)),
-              const Positioned(right: 14, top: 40, child: ArtImage(Art.basket, size: 112)),
-              const Positioned(right: 108, bottom: 10, child: ArtImage(Art.tshirt, size: 62)),
-              const Positioned(right: 16, top: 12, child: ArtImage(Art.sparkles, size: 34)),
-            ],
-            Positioned(
-              left: 18,
-              top: 18,
-              right: 170,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (festive != null)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(color: champagne, borderRadius: BorderRadius.circular(6)),
-                      child: const Text(
-                        'THIS SEASON',
-                        style: TextStyle(color: midnight, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1),
-                      ),
-                    ),
-                  Text(
-                    title,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 22, height: 1.15, fontWeight: FontWeight.w800, letterSpacing: -.5),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    text,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 12.5, height: 1.35),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Short offers as a row of pills on the coloured zone: discounts, specials, free spin, coins to spend.
-  Widget _offers(HomeFeed feed, PriceList? prices) {
-    final pills = <Widget>[
-      for (final d in feed.banners)
-        if (d.style == 'deal' || d.style == 'special') _pill(d.style == 'deal' ? Art.label : Art.gift, d.title, () => d.link == null ? widget.openDeals() : openOffer(context, d)),
-      if (feed.rewardsOn && feed.canSpin) _pill(Art.die, 'Free spin: win coins', () => _open(const WalletScreen())),
-      if (feed.rewardsOn && feed.adsLeft > 0) _pill(Art.tv, 'Watch and earn ${feed.coinsPerAd} coins', () => _open(const AdScreen())),
-      if (feed.rewardsOn && feed.balance > 0) _pill(Art.coin, 'Use ${feed.balance} coins at checkout', widget.openCart),
-    ];
-    if (pills.isEmpty) return const SizedBox.shrink();
-    return _row(pills, gap: 10);
-  }
-
-  Widget _pill(Art art, String text, VoidCallback onTap) => Pressable(
-    onTap: onTap,
-    child: Container(
-      padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: .22),
-        borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: champagne.withValues(alpha: .55)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: const BoxDecoration(color: ivory, shape: BoxShape.circle),
-            alignment: Alignment.center,
-            child: ArtImage(art, size: 20),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            text,
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13.5),
-          ),
-          const SizedBox(width: 4),
-          const Icon(Icons.chevron_right_rounded, color: Colors.white70, size: 18),
-        ],
-      ),
-    ),
-  );
-
-  /// Service tiles, three to a row, the most used first and tall when there are enough to fill two rows beside it.
-  Widget _serviceTiles(List<ServicePrice> services) {
-    const gap = 10.0, rowGap = 18.0;
-    return LayoutBuilder(
-      builder: (context, box) {
-        final w = (box.maxWidth - 2 * gap) / 3;
-        final h = w * 1.12;
-        Widget tile(ServicePrice s, {bool tall = false}) => SizedBox(
-          width: w,
-          height: tall ? h * 2 + rowGap : h,
-          child: ServiceTile(
-            name: s.name,
-            from: s.from,
-            colour: midnight,
-            tall: tall,
-            onTap: () => _search(service: s.name),
-          ),
-        );
-        final rows = <Widget>[];
-        var rest = services;
-        if (services.length >= 5) {
-          rows.add(
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                tile(services[0], tall: true),
-                const SizedBox(width: gap),
-                Column(
-                  children: [
-                    Row(
-                      children: [
-                        tile(services[1]),
-                        const SizedBox(width: gap),
-                        tile(services[2]),
-                      ],
-                    ),
-                    const SizedBox(height: rowGap),
-                    Row(
-                      children: [
-                        tile(services[3]),
-                        const SizedBox(width: gap),
-                        tile(services[4]),
-                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-          );
-          rest = services.sublist(5);
-        }
-        for (var i = 0; i < rest.length; i += 3) {
-          rows.add(
-            Row(
-              children: [
-                for (var j = i; j < i + 3 && j < rest.length; j++) ...[if (j > i) const SizedBox(width: gap), tile(rest[j])],
-              ],
-            ),
-          );
-        }
-        return Column(
-          children: [
-            for (final (i, r) in rows.indexed)
-              Padding(
-                padding: EdgeInsets.only(top: i == 0 ? 0 : rowGap),
-                child: r,
               ),
-          ],
-        );
-      },
-    );
-  }
-
-  /// Round picture shortcuts to the things customers do most.
-  Widget _shortcuts(HomeFeed feed) {
-    Widget chip(Art art, String label, VoidCallback onTap, {bool first = false}) => Pressable(
-      onTap: onTap,
-      child: SizedBox(
-        width: 76,
-        child: Column(
-          children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: first ? const Color(0xFFFFF4DE) : const Color(0xFFF4F6FA),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: first ? champagne : hairline, width: first ? 1.5 : 1),
-              ),
-              alignment: Alignment.center,
-              child: ArtImage(art, size: 40),
             ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              style: const TextStyle(fontSize: 12, height: 1.2, fontWeight: FontWeight.w600, color: ink),
+            IconButton(
+              tooltip: 'Filters',
+              onPressed: () => _search(filters: true),
+              icon: const Icon(Icons.tune_rounded, color: ink, size: 22),
             ),
           ],
         ),
       ),
     );
-    return SizedBox(
-      height: 104,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        children: [
-          chip(Art.sparkles, 'Top picks', _search, first: true),
-          chip(Art.label, 'Best prices', widget.openDeals),
-          if (feed.rewardsOn) chip(Art.coin, '${feed.balance} coins', () => _open(const WalletScreen())),
-          if (feed.rewardsOn) chip(Art.die, 'Spin and win', () => _open(const WalletScreen())),
-          if (feed.rewardsOn && feed.adsLeft > 0) chip(Art.tv, 'Watch and earn', () => _open(const AdScreen())),
-          chip(Art.crown, 'Premium', () => _open(const PremiumScreen())),
-          chip(Art.pin, 'Near me', () => _place == null ? _findNear() : _search(sort: 'near')),
-        ],
+  }
+
+  /// The big teal card: the season's banner, or the promise of the service, with a basket of fresh towels.
+  Widget _hero(HomeFeed feed) {
+    final festive = feed.banners.where((b) => b.style == 'festive').firstOrNull;
+    final title = festive?.title ?? 'Fresh clothes,\nright at your\ndoor';
+    final text = festive?.text ?? 'Premium laundry & dry cleaning, now effortless.';
+    return TealCard(
+      padding: EdgeInsets.zero,
+      onTap: festive?.link == null ? null : () => openOffer(context, festive!),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final picture = min(box.maxWidth * .56, 210.0);
+          return SizedBox(
+            height: 196,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                // Soft light behind the picture.
+                Positioned(
+                  right: -60,
+                  top: -40,
+                  child: Container(
+                    width: 260,
+                    height: 260,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(colors: [Color(0x552E8A8F), Color(0x002E8A8F)]),
+                    ),
+                  ),
+                ),
+                if (festive?.picture != null)
+                  Positioned(
+                    right: 14,
+                    top: 14,
+                    bottom: 14,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: AspectRatio(aspectRatio: 1, child: OfferPicture(festive!)),
+                    ),
+                  )
+                else ...[
+                  Positioned(right: -10, bottom: -4, child: Photo(Photos.basket, size: picture * .94)),
+                  // A gold ribbon sweeping under the basket.
+                  const Positioned.fill(
+                    child: IgnorePointer(child: CustomPaint(painter: _GoldSwoosh())),
+                  ),
+                ],
+                Positioned(
+                  left: 18,
+                  top: 16,
+                  right: box.maxWidth * .4,
+                  bottom: 16,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontFamily: 'serif', color: Colors.white, fontSize: 23, height: 1.08, fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        text,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Color(0xD9FFFFFF), fontSize: 12, height: 1.3),
+                      ),
+                      const Spacer(),
+                      GoldPillButton(label: 'Book pickup', onTap: _startOrder),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
 
-  /// Clothes grouped by kind, each tile with two pictures and how many more items it holds.
-  Widget _clothesGrid(PriceList prices) {
-    final groups = <String, List<PriceRow>>{};
-    for (final r in prices.items) {
-      (groups[r.category] ??= []).add(r);
-    }
-    final entries = groups.entries.take(6).toList();
-    return LayoutBuilder(
-      builder: (context, box) {
-        final w = (box.maxWidth - 2 * 10) / 3;
-        return Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final e in entries)
-              SizedBox(
+  /// The services as white tiles, four across: a photo with the name under it.
+  Widget _servicesRow(List<ServicePrice> services) => LayoutBuilder(
+    builder: (context, box) {
+      const gap = 10.0;
+      final w = (box.maxWidth - 3 * gap) / 4;
+      return SizedBox(
+        height: w * 1.28,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          itemCount: services.length,
+          separatorBuilder: (_, _) => const SizedBox(width: gap),
+          itemBuilder: (_, i) {
+            final s = services[i];
+            return Pressable(
+              onTap: () => _search(service: s.name),
+              child: Container(
                 width: w,
-                child: Pressable(
-                  onTap: widget.openDeals,
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(6, 6, 6, 10),
-                    decoration: BoxDecoration(color: const Color(0xFFEAF2F6), borderRadius: BorderRadius.circular(16)),
-                    child: Column(
-                      children: [
-                        Stack(
-                          clipBehavior: Clip.none,
-                          alignment: Alignment.bottomCenter,
-                          children: [
-                            Row(
-                              children: [
-                                for (final (i, r) in e.value.take(2).indexed) ...[
-                                  if (i > 0) const SizedBox(width: 4),
-                                  Expanded(
-                                    child: AspectRatio(
-                                      aspectRatio: 1,
-                                      child: Container(
-                                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-                                        alignment: Alignment.center,
-                                        child: ArtImage(Art.forItem(r.name), size: w * .3),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                                if (e.value.length == 1) const Expanded(child: SizedBox()),
-                              ],
-                            ),
-                            if (e.value.length > 2)
-                              Positioned(
-                                bottom: -9,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: const Color(0xFFEAF2F6), width: 2),
-                                  ),
-                                  child: Text(
-                                    '+${e.value.length - 2} more',
-                                    style: const TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        Text(
-                          e.key,
-                          maxLines: 2,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: ink, height: 1.2),
-                        ),
-                      ],
+                padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
+                decoration: creamTile(radius: 14),
+                child: Column(
+                  children: [
+                    Expanded(child: Photo(Photos.forService(s.name), size: w * .78)),
+                    const SizedBox(height: 2),
+                    Text(
+                      s.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 12, height: 1.15, fontWeight: FontWeight.w600, color: ink),
                     ),
-                  ),
+                  ],
                 ),
               ),
+            );
+          },
+        ),
+      );
+    },
+  );
+
+  /// A best price as a row: the item, its service, the price beside the usual one, and Add.
+  Widget _dealRow(Deal d, PriceList prices) {
+    void open() {
+      final row = prices.items.where((r) => r.name == d.name && r.service == d.service).firstOrNull;
+      if (row != null) showPrices(context, row, openCart: widget.openCart, activity: widget.activity);
+    }
+
+    return InkWell(
+      onTap: open,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            Container(width: 56, height: 56, decoration: creamTile(radius: 12), alignment: Alignment.center, child: ItemPhoto(d.name, size: 50)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    d.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: ink),
+                  ),
+                  Text(
+                    d.service,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: muted, fontSize: 12.5),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              rupees(d.shop.price),
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: ink),
+            ),
+            if (d.average > d.shop.price) ...[
+              const SizedBox(width: 6),
+              Text(
+                rupees(d.average.round()),
+                style: const TextStyle(color: muted, fontSize: 12.5, decoration: TextDecoration.lineThrough),
+              ),
+            ],
+            const SizedBox(width: 12),
+            GoldOutlineButton(label: 'Add', onTap: open),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// Clothes as tiles in a row, four on screen: the photo on a white tile and the name under it.
+  Widget _clothesRow(PriceList prices) {
+    // One tile per photo (so "Coat" and "Coat / Blazer" don't both show a blazer), everyday clothes first,
+    // then the rest that have a photo, then those that don't.
+    final seen = <String>{};
+    final items = [
+      for (final r in prices.items)
+        if (seen.add(Photos.forItem(r.name) ?? r.name)) r,
+    ];
+    int rank(PriceRow r) => switch (Photos.forItem(r.name)) {
+      null => 1000,
+      final p => switch (Photos.everyday.indexOf(p)) {
+        -1 => 100,
+        final i => i,
+      },
+    };
+    items.sort((a, b) => rank(a) - rank(b));
+    return LayoutBuilder(
+      builder: (context, box) {
+        const gap = 10.0;
+        final w = (box.maxWidth - 3 * gap) / 4;
+        return SizedBox(
+          height: w + 28,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            itemCount: min(items.length, 12),
+            separatorBuilder: (_, _) => const SizedBox(width: gap),
+            itemBuilder: (_, i) {
+              final r = items[i];
+              return Pressable(
+                onTap: () => showPrices(context, r, openCart: widget.openCart, activity: widget.activity),
+                child: SizedBox(
+                  width: w,
+                  child: Column(
+                    children: [
+                      Container(
+                        width: w,
+                        height: w,
+                        decoration: creamTile(radius: 14),
+                        alignment: Alignment.center,
+                        child: ItemPhoto(r.name, size: w * .86),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        r.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: ink),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
         );
       },
     );
   }
+
+  /// Local deals and offers: a teal card with a gift and coins, opening the deals.
+  Widget _dealsCard() => TealCard(
+    onTap: widget.openDeals,
+    padding: EdgeInsets.zero,
+    child: SizedBox(
+      height: 132,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(right: -6, bottom: -14, child: Photo(Photos.giftCoins, size: 150)),
+          Positioned(
+            left: 18,
+            top: 16,
+            right: 130,
+            bottom: 14,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Local deals and offers',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -.3),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Save more on your laundry with nearby offers.',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Color(0xD9FFFFFF), fontSize: 12.5, height: 1.3),
+                ),
+                const Spacer(),
+                GoldPillButton(label: 'View deals', onTap: widget.openDeals),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 
   /// The first note, floating near the bottom like an offer bar, with a way to see the rest.
   Widget _noteBar(HomeFeed feed) {
@@ -1135,42 +966,85 @@ class _HomeTabState extends State<HomeTab> {
     ),
   );
 
-  /// The laundry in use, ready to scan; or an invitation to choose one.
-  Widget _scanCard() {
-    final catalog = cart.catalog;
-    if (catalog == null) {
-      return Container(
-        padding: const EdgeInsets.all(16),
-        decoration: softCard(),
-        child: Row(
-          children: [
-            const ArtImage(Art.basket, size: 52),
-            const SizedBox(width: 14),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Scan, schedule, relax',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: ink),
+  /// Scan, schedule, relax: a cream card with a phone scanning a shirt.
+  Widget _scanCard(HomeFeed feed) => Pressable(
+    onTap: () => _scanClothes(feed),
+    child: Container(
+      height: 150,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFCF6EA), Color(0xFFF1E3C6)]),
+        border: Border.all(color: const Color(0xFFEBDDBF)),
+      ),
+      child: Stack(
+        children: [
+          Positioned(right: -8, top: -4, bottom: -8, child: Image.asset(Photos.scanPhone, fit: BoxFit.contain, excludeFromSemantics: true)),
+          Positioned(
+            left: 18,
+            top: 16,
+            right: 130,
+            bottom: 14,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Scan, schedule,\nrelax',
+                  maxLines: 2,
+                  style: TextStyle(fontSize: 20, height: 1.12, fontWeight: FontWeight.w800, color: ink, letterSpacing: -.4),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Scan your clothes, get a smart estimate, and book.',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: muted, fontSize: 12, height: 1.3),
+                ),
+                const Spacer(),
+                Material(
+                  color: const Color(0xFFF8EBCB),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: champagne),
                   ),
-                  SizedBox(height: 2),
-                  Text('Choose a laundry, scan your clothes, and we pick them up.', style: TextStyle(color: muted, fontSize: 12.5, height: 1.35)),
-                ],
-              ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => _scanClothes(feed),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.qr_code_scanner_rounded, size: 18, color: ink),
+                          SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Scan clothes',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontWeight: FontWeight.w700, color: ink),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 10),
-            FilledButton(
-              style: FilledButton.styleFrom(minimumSize: const Size(64, 42), padding: const EdgeInsets.symmetric(horizontal: 16)),
-              onPressed: _search,
-              child: const Text('Choose'),
-            ),
-          ],
-        ),
-      );
-    }
+          ),
+        ],
+      ),
+    ),
+  );
+
+  /// The laundry in use, with its services to add clothes to; nothing until one is chosen.
+  Widget _yourLaundry() {
+    final catalog = cart.catalog;
+    if (catalog == null) return const SizedBox.shrink();
     return Container(
-      decoration: softCard(),
+      margin: const EdgeInsets.only(top: 12),
+      decoration: softCard(radius: 16),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1178,10 +1052,10 @@ class _HomeTabState extends State<HomeTab> {
           InkWell(
             onTap: () => _openShop(catalog.shop),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 6, 6),
+              padding: const EdgeInsets.fromLTRB(14, 12, 6, 6),
               child: Row(
                 children: [
-                  ShopLogo(catalog.shop.logo, size: 44),
+                  ShopLogo(catalog.shop.logo, size: 42),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -1195,34 +1069,22 @@ class _HomeTabState extends State<HomeTab> {
                           catalog.shop.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5, color: ink),
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: ink),
                         ),
                       ],
                     ),
                   ),
-                  TextButton(onPressed: _search, child: const Text('Change')),
+                  SeeAll(onTap: _search, label: 'Change'),
                 ],
               ),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
             child: Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: [
-                for (final s in catalog.services)
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(64, 42),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      side: const BorderSide(color: hairline, width: 1.2),
-                    ),
-                    onPressed: () => scanFor(context, s, widget.openCart),
-                    icon: const Icon(Icons.add_a_photo_outlined, size: 18, color: deepGold),
-                    label: Text('Add clothes · $s', style: const TextStyle(fontSize: 14)),
-                  ),
-              ],
+              children: [for (final s in catalog.services) GoldOutlineButton(label: '+ $s', onTap: () => scanFor(context, s, widget.openCart))],
             ),
           ),
         ],
@@ -1232,7 +1094,7 @@ class _HomeTabState extends State<HomeTab> {
 
   List<Widget> _rewards(HomeFeed feed) => [
     _playBanner(
-      picture: const ArtImage(Art.gift, size: 46),
+      picture: const Photo(Photos.wheel, size: 58),
       title: feed.canSpin ? 'Your free spin is ready' : 'Spin and win coins',
       text: feed.canSpin ? 'Spin the wheel and win coins for your next wash.' : 'Your next free spin comes tomorrow.',
       action: 'Spin',
@@ -1241,7 +1103,7 @@ class _HomeTabState extends State<HomeTab> {
     if (feed.adsLeft > 0) ...[
       const SizedBox(height: 12),
       _playBanner(
-        picture: const ArtImage(Art.tv, size: 46),
+        picture: const Photo(Photos.play, size: 58),
         title: 'Watch and earn ${feed.coinsPerAd} coins',
         text: '${feed.adsLeft} left today.',
         action: 'Watch',
@@ -1251,7 +1113,7 @@ class _HomeTabState extends State<HomeTab> {
     if (feed.referrerCoins > 0) ...[
       const SizedBox(height: 12),
       _playBanner(
-        picture: const ArtImage(Art.party, size: 46),
+        picture: const Photo(Photos.friends, size: 58),
         title: 'Invite friends, get ${feed.referrerCoins} coins',
         text: feed.friendCoins > 0 ? 'They get ${feed.friendCoins} coins too, after their first order.' : 'For each friend, after their first order.',
         action: 'Invite',
@@ -1266,7 +1128,7 @@ class _HomeTabState extends State<HomeTab> {
     decoration: BoxDecoration(color: const Color(0xFFFFF6E5), borderRadius: BorderRadius.circular(18)),
     child: Row(
       children: [
-        const ArtImage(Art.soap, size: 48),
+        const Photo(Photos.washer, size: 54),
         const SizedBox(width: 14),
         Expanded(
           child: Column(
@@ -1318,88 +1180,6 @@ class _FullBleed extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => child;
-}
-
-/// Keeps the search box and service tabs pinned under the status bar.
-class _PinnedBar extends SliverPersistentHeaderDelegate {
-  const _PinnedBar({required this.height, required this.child});
-  final double height;
-  final Widget child;
-
-  @override
-  double get minExtent => height;
-  @override
-  double get maxExtent => height;
-
-  @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) => Container(
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF1D3A6B), Color(0xFF16294C)]),
-      boxShadow: [if (overlapsContent || shrinkOffset > 0) BoxShadow(color: Colors.black.withValues(alpha: .2), blurRadius: 8, offset: const Offset(0, 2))],
-    ),
-    child: child,
-  );
-
-  @override
-  bool shouldRebuild(_PinnedBar old) => old.height != height || old.child != child;
-}
-
-/// Where the coloured zone meets the white page: a raised tab in the middle holding a title.
-class _TabEdge extends StatelessWidget {
-  const _TabEdge({required this.title});
-  final String title;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 58,
-    child: Stack(
-      children: [
-        Positioned.fill(child: CustomPaint(painter: _TabEdgePainter())),
-        Align(
-          alignment: const Alignment(0, .15),
-          child: Text(
-            title,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -.4, color: ink),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _TabEdgePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = midnight);
-    final w = size.width, h = size.height;
-    const low = 26.0, r = 22.0;
-    final left = w * .16, right = w * .84;
-    final path = Path()
-      ..moveTo(0, low)
-      ..lineTo(left - r, low)
-      ..cubicTo(left, low, left - 4, 0, left + r, 0)
-      ..lineTo(right - r, 0)
-      ..cubicTo(right + 4, 0, right, low, right + r, low)
-      ..lineTo(w, low)
-      ..lineTo(w, h)
-      ..lineTo(0, h)
-      ..close();
-    canvas.drawPath(path, Paint()..color = Colors.white);
-    canvas.drawPath(
-      Path()
-        ..moveTo(left - r, low)
-        ..cubicTo(left, low, left - 4, 0, left + r, 0)
-        ..lineTo(right - r, 0)
-        ..cubicTo(right + 4, 0, right, low, right + r, low),
-      Paint()
-        ..color = champagne.withValues(alpha: .7)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_TabEdgePainter old) => false;
 }
 
 /// A quiet sign-off at the bottom of the home page.
@@ -1493,4 +1273,35 @@ class HomeSkeleton extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The hero's gold ribbon: a tapered sweep along the bottom that rises to the right edge, under the basket.
+class _GoldSwoosh extends CustomPainter {
+  const _GoldSwoosh();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final ribbon = Path()
+      ..moveTo(w * .36, h + 1)
+      ..quadraticBezierTo(w * .80, h - 3, w + 1, h * .74)
+      ..lineTo(w + 1, h * .74 + 12)
+      ..quadraticBezierTo(w * .82, h + 6, w * .36, h + 1)
+      ..close();
+    final shader = const LinearGradient(
+      colors: [Color(0x00E3AE45), Color(0xFFD9A23C), Color(0xFFF7D78E)],
+      stops: [0, .45, 1],
+    ).createShader(Rect.fromLTWH(w * .36, h * .74, w * .64, h * .26));
+    canvas
+      ..drawPath(
+        ribbon,
+        Paint()
+          ..color = const Color(0x66E3AE45)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+      )
+      ..drawPath(ribbon, Paint()..shader = shader);
+  }
+
+  @override
+  bool shouldRepaint(_GoldSwoosh old) => false;
 }

@@ -9,7 +9,7 @@ import '../prices.dart';
 import '../ui.dart';
 import 'stores.dart';
 
-const navy = Color(0xFF0F1D36);
+const navy = Color(0xFF0B3C42);
 const dealGreen = Color(0xFF1A8F4C);
 
 /// A picture for each kind of service, by the words in its name.
@@ -207,7 +207,7 @@ class DealCard extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: const BoxDecoration(
-                      color: Color(0xFF2F6FDE),
+                      color: midnight,
                       borderRadius: BorderRadius.only(topLeft: Radius.circular(15), bottomRight: Radius.circular(12)),
                     ),
                     child: Text(
@@ -289,11 +289,16 @@ Future<void> showPrices(BuildContext context, PriceRow row, {required VoidCallba
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [
-          Text(
-            row.name,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: ink),
-          ),
-          Text('${row.service} · ${row.category} · ${row.shops.length} ${row.shops.length == 1 ? 'laundry' : 'laundries'}', style: const TextStyle(color: muted)),
+          Row(children: [
+            SizedBox(width: 64, child: PictureTile(name: row.name)),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(row.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: ink)),
+                Text('${row.service} · ${row.category} · ${row.shops.length} ${row.shops.length == 1 ? 'laundry' : 'laundries'}', style: const TextStyle(color: muted)),
+              ]),
+            ),
+          ]),
           const SizedBox(height: 8),
           for (final (i, p) in row.shops.indexed)
             ListTile(
@@ -378,6 +383,10 @@ class _DealsTabState extends State<DealsTab> {
       builder: (context, prices, _) {
         if (prices == null) return _error == null ? const Center(child: CircularProgressIndicator()) : ErrorNote(message: _error!, onRetry: _load);
         final rows = prices.find(_search, service: _service);
+        final groups = <String, List<PriceRow>>{};
+        for (final r in rows) {
+          groups.putIfAbsent(_service == null ? '${r.service} · ${r.category}' : r.category, () => []).add(r);
+        }
         final deals = [
           for (final d in prices.deals)
             if (_service == null || d.service == _service) d,
@@ -394,15 +403,18 @@ class _DealsTabState extends State<DealsTab> {
                 onSubmitted: (s) => widget.activity?.searched(s),
                 decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'Compare prices: shirt, saree, blanket...'),
               ),
-              const SizedBox(height: 10),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
+              const SizedBox(height: 12),
+              // Services as tiles, the chosen one in teal.
+              SizedBox(
+                height: 70,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
                   children: [
                     for (final s in [null, ...prices.services.map((s) => s.name)])
                       Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(avatar: s == null ? null : Icon(serviceIcon(s), size: 18), label: Text(s ?? 'All'), selected: _service == s, onSelected: (_) => setState(() => _service = s)),
+                        padding: const EdgeInsets.only(right: 10),
+                        child: _ServiceChoice(name: s ?? 'All', icon: s == null ? Icons.apps_rounded : serviceIcon(s), selected: _service == s, onTap: () => setState(() => _service = s)),
                       ),
                   ],
                 ),
@@ -438,39 +450,73 @@ class _DealsTabState extends State<DealsTab> {
               if (rows.isEmpty)
                 const EmptyNote(icon: Icons.price_check_rounded, title: 'No prices found', detail: 'Try another word or service.')
               else
-                for (final r in rows)
-                  Card(
-                    clipBehavior: Clip.antiAlias,
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: brandTeal.withValues(alpha: .12),
-                        child: Icon(serviceIcon(r.service), color: brandTeal),
-                      ),
-                      title: Text(r.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text('${r.service} · ${r.category}\n${r.shops.length} ${r.shops.length == 1 ? 'laundry' : 'laundries'}'),
-                      isThreeLine: true,
-                      trailing: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
+                // By category, as picture tiles: the same pictures as when adding clothes by hand.
+                for (final MapEntry(key: group, value: items) in groups.entries) ...[
+                  GroupTitle(group),
+                  TileGrid(minTileWidth: 150, children: [
+                    for (final r in items)
+                      PictureTile(
+                        name: r.name,
+                        onTap: () => showPrices(context, r, openCart: widget.openCart, activity: widget.activity),
+                        lines: [
                           Text(
-                            r.low == r.high ? rupees(r.low) : '${rupees(r.low)} – ${rupees(r.high)}',
-                            style: const TextStyle(fontWeight: FontWeight.w800, color: ink),
+                            r.shops.length == 1 ? r.service : '${r.service} · ${r.shops.length} laundries',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: muted, fontSize: 12),
                           ),
-                          if (r.shops.length > 1)
-                            const Text(
-                              'Compare',
-                              style: TextStyle(color: brandBlue, fontSize: 12, fontWeight: FontWeight.w600),
-                            ),
+                          const SizedBox(height: 2),
+                          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                            Text(rupees(r.low), style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 17)),
+                            // What laundries charge on average, when this is lower.
+                            if (r.average.round() > r.low) ...[
+                              const SizedBox(width: 6),
+                              Text(
+                                rupees(r.average.round()),
+                                style: const TextStyle(color: muted, fontSize: 12.5, decoration: TextDecoration.lineThrough),
+                              ),
+                            ],
+                          ]),
                         ],
+                        action: GoldOutlineButton(label: 'Add', wide: true, onTap: () => showPrices(context, r, openCart: widget.openCart, activity: widget.activity)),
                       ),
-                      onTap: () => showPrices(context, r, openCart: widget.openCart, activity: widget.activity),
-                    ),
-                  ),
+                  ]),
+                ],
             ],
           ),
         );
       },
     ),
   );
+}
+
+/// A service to show the prices of: a tile with its icon, teal when chosen.
+class _ServiceChoice extends StatelessWidget {
+  const _ServiceChoice({required this.name, required this.icon, required this.selected, required this.onTap});
+  final String name;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: selected,
+        child: Pressable(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            constraints: const BoxConstraints(minWidth: 92),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: selected
+                ? BoxDecoration(borderRadius: BorderRadius.circular(14), gradient: tealGradient, boxShadow: const [BoxShadow(color: Color(0x330B3C42), blurRadius: 10, offset: Offset(0, 4))])
+                : softCard(radius: 14),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(icon, size: 22, color: selected ? Colors.white : ink),
+              const SizedBox(height: 4),
+              Text(name, style: TextStyle(fontSize: 12.5, fontWeight: selected ? FontWeight.w700 : FontWeight.w600, color: selected ? Colors.white : ink)),
+            ]),
+          ),
+        ),
+      );
 }

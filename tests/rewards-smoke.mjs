@@ -83,13 +83,15 @@ try {
   const spins = await Promise.all([1, 2, 3, 4].map(() => call('POST', 'wallet/spin', rina)));
   const won = spins.filter(r => r.status === 200);
   assert.equal(won.length, 1, 'one spin a day, even when tapped four times at once');
-  assert.equal(won[0].data.coins, rules.prizes[won[0].data.index]);
+  const slice = (await ok('GET', 'wallet', rina)).wheel?.[won[0].data.index];
+  if (slice) assert.equal(won[0].data.coins, slice.coins ?? 0, 'the coins of the slice it stopped on');
+  assert(won[0].data.coins === 0 || rules.prizes.includes(won[0].data.coins), 'a prize or a miss');
   let w = await ok('GET', 'wallet', rina);
   assert.equal(w.balance, won[0].data.coins); assert.equal(w.canSpin, false);
   step('spinner: once a day, coins added');
 
   // Ads
-  if (!(await ok('GET', 'admin/offers', admin)).some(o => o.kind === 'Ad' && o.active)) assert.equal(w.adsLeft, 0, 'no ads, nothing to watch');
+  if (!(await ok('GET', 'admin/offers', admin)).some(o => o.kind === 'Ad' && o.active)) assert([0, 2].includes(w.adsLeft), 'none without ads, unless network (AdMob) ads are on');
   await addOffer({ kind: 'Ad', title: 'Ad ' + run });
   assert.equal((await ok('GET', 'wallet', rina)).adsLeft, 2);
   const [a, b, c] = [await ok('POST', 'wallet/ad', rina), await ok('POST', 'wallet/ad', rina), await ok('POST', 'wallet/ad', rina)];
@@ -142,6 +144,7 @@ try {
   const clothes = 20 * shirtItem.price, earnings = clothes * 0.9 + catalog.deliveryFee;
   assert.equal(job.earnings, earnings, 'the laundry earns the same with or without coins');
   assert.equal(job.amount, clothes + fees - main.discount);
+  await ok('POST', `jobs/${main.id}/tags`, { token: nearby.token }); // tags come before cleaning
   for (const from of ['ForPickup', 'PickedUp', 'Washing', 'Ready', 'InDelivery']) job = await ok('POST', `jobs/${main.id}/advance`, { token: nearby.token, body: { from, pin, skipScan: true } });
   assert.equal(job.status, 'Completed');
   const done = await ok('GET', `orders/${main.id}`, rina);

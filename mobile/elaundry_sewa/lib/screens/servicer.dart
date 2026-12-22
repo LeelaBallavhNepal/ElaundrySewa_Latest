@@ -32,9 +32,12 @@ class _ServicerHomeState extends State<ServicerHome> {
   int _tab = 0;
   bool _finished = false;
   int _loads = 0;
+
+  /// The Walk-in order button slides away while they scroll down the list.
+  final _fab = ScrollHider();
   bool _alerting = false;
   final _subs = <StreamSubscription<dynamic>>[];
-  static const _titles = ['Dashboard', 'New jobs', 'My jobs', 'My shop'];
+  static const _titles = ['Home', 'New jobs', 'My jobs', 'My shop'];
 
   /// New orders are noticed while the app is open, and pushed to the phone when it is closed.
   void _startAlerts() {
@@ -57,6 +60,7 @@ class _ServicerHomeState extends State<ServicerHome> {
       s.cancel();
     }
     jobAlerts.stop();
+    _fab.dispose();
     super.dispose();
   }
 
@@ -174,9 +178,9 @@ class _ServicerHomeState extends State<ServicerHome> {
                 ),
               ],
             ),
-      floatingActionButton: _tab != 1 && _tab != 2 ? null : FloatingActionButton.extended(onPressed: _walkIn, icon: const Icon(Icons.add_rounded), label: const Text('Walk-in order')),
+      floatingActionButton: _tab != 1 && _tab != 2 ? null : _fab.hide(FloatingActionButton.extended(onPressed: _walkIn, icon: const Icon(Icons.add_rounded), label: const Text('Walk-in order'))),
       body: SafeArea(
-        child: switch (_tab) {
+        child: _fab.listen(switch (_tab) {
           0 => LaundryDashboard(
               key: ValueKey(_loads),
               openNew: () => _show(1),
@@ -227,7 +231,7 @@ class _ServicerHomeState extends State<ServicerHome> {
               ),
             ),
           ]),
-        },
+        }),
       ),
       bottomNavigationBar: ListenableBuilder(
         listenable: jobAlerts,
@@ -237,7 +241,7 @@ class _ServicerHomeState extends State<ServicerHome> {
           dark: true,
           onSelected: _show,
           items: [
-            const PillNavItem(Icons.dashboard_outlined, Icons.dashboard_rounded, 'Dashboard'),
+            const PillNavItem(Icons.home_outlined, Icons.home_rounded, 'Home'),
             PillNavItem(Icons.notifications_none_rounded, Icons.notifications_rounded, 'New', badge: jobAlerts.fresh.length),
             const PillNavItem(Icons.local_shipping_outlined, Icons.local_shipping_rounded, 'My jobs'),
             const PillNavItem(Icons.storefront_outlined, Icons.storefront_rounded, 'My shop'),
@@ -306,6 +310,25 @@ class _JobScreenState extends State<JobScreen> {
     }
   }
 
+  /// Cleaning starts only once each piece has its QR tag: offers to make and print them now.
+  Future<void> _needTags() async {
+    final make = await confirm(
+      context,
+      title: 'Tag the clothes first',
+      text: 'Make ${_job.pieces} QR ${_job.pieces == 1 ? 'tag' : 'tags'}, print them and put one on each piece. Then start cleaning.',
+      action: 'Make tags',
+    );
+    if (!make || !mounted) return;
+    try {
+      final tagged = Order.fromJson(await api.post('jobs/${_job.id}/tags'));
+      if (!mounted) return;
+      setState(() => _job = tagged);
+      await printTags(context, tagged);
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    }
+  }
+
   Future<void> _advance() async {
     String? pin;
     int? donated;
@@ -326,6 +349,9 @@ class _JobScreenState extends State<JobScreen> {
         donated = await showDialog<int>(context: context, builder: (_) => _DonatedDialog(promised: _job.donatePieces));
         if (donated == null) return;
       }
+    } else if (_job.status == 'PickedUp' && _job.tags.isEmpty) {
+      // Every piece gets a QR tag before it goes in the wash; the server refuses otherwise.
+      return _needTags();
     } else if (_job.status == 'InDelivery') {
       pin = await showDialog<String>(context: context, builder: (_) => _PinDialog(amount: _job.amount));
       if (pin == null) return;
@@ -339,6 +365,7 @@ class _JobScreenState extends State<JobScreen> {
     try {
       job = await send();
     } on ApiException catch (e) {
+      if (e.code == 'tags-needed' && mounted) return _needTags();
       if (e.code != 'pieces-missing' || !mounted) rethrow;
       final anyway = await confirm(context, title: 'Some pieces are not scanned', text: e.message, action: 'Continue anyway');
       if (!anyway) return;
@@ -431,12 +458,7 @@ class _JobScreenState extends State<JobScreen> {
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Column(children: [
-                AmountRow('Order total', job.amount),
-                AmountRow('Platform fee', -job.platformFee!),
-                if (job.margin! > 0) AmountRow('eLaundrySewa margin', -job.margin!),
-                AmountRow('You earn', job.earnings!, bold: true),
-              ]),
+              child: JobMoney(job),
             ),
           ),
         if (job.status != 'Cancelled') OrderTimeline(job),
@@ -515,4 +537,42 @@ class _PinDialogState extends State<_PinDialog> {
           TextButton(onPressed: () => Navigator.pop(context, _pin.text.trim()), child: const Text('Delivered')),
         ],
       );
+}
+
+/// What the laundry earns from a job, and how the money reaches it. The figures add up line by line:
+/// clothes + delivery − margin = earnings. The platform fee is the customer's, so it isn't taken from the earnings
+/// here; on a cash order it comes from the wallet, and the coins the customer used are paid back into it.
+class JobMoney extends StatelessWidget {
+  const JobMoney(this.job, {super.key});
+  final Order job;
+
+  @override
+  Widget build(BuildContext context) {
+    // Website orders and app orders paid online came to eLaundrySewa; the rest are paid to the laundry in cash.
+    final cash = job.payment != 'Paid online' && job.payment != 'Website order';
+    final fee = job.platformFee ?? 0;
+    const note = TextStyle(color: muted, fontSize: 12.5, height: 1.35);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Your money', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+      const SizedBox(height: 8),
+      AmountRow('Clothes', job.clothes ?? job.earnings!),
+      if ((job.deliveryFee ?? 0) > 0) AmountRow('Pickup and delivery', job.deliveryFee!),
+      if ((job.margin ?? 0) > 0) AmountRow('eLaundrySewa margin', -job.margin!),
+      AmountRow('You earn', job.earnings!, bold: true),
+      const Divider(height: 24),
+      if (cash) ...[
+        AmountRow('Collect from the customer', job.amount),
+        if (fee > 0) AmountRow('Platform fee, from your wallet', -fee),
+        if (job.discount > 0) AmountRow('Coins the customer used, into your wallet', job.discount),
+        const SizedBox(height: 4),
+        Text(
+          job.discount > 0
+              ? 'The customer pays ${rupees(job.amount)} in cash. Their ${rupees(job.discount)} in coins is our discount: we add it to your wallet after delivery.'
+              : 'The customer pays ${rupees(job.amount)} in cash.',
+          style: note,
+        ),
+      ] else
+        Text('Paid online. After delivery we add ${rupees(job.earnings!)} to your wallet, and you can withdraw it to your bank or UPI.', style: note),
+    ]);
+  }
 }

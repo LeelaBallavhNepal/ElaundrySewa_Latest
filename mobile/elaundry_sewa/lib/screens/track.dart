@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../art.dart';
 import '../models.dart';
 import '../ui.dart';
 
@@ -50,17 +51,16 @@ class Track {
   bool get live => rider != null;
 }
 
-/// The six stages a customer follows, with the statuses that belong to each.
+/// The five stages a customer follows, with the statuses that belong to each.
 const _stages = [
-  ('Placed', Icons.receipt_long_rounded, ['Confirmed']),
-  ('Pickup', Icons.two_wheeler_rounded, ['ForPickup']),
-  ('Cleaning', Icons.local_laundry_service_rounded, ['PickedUp', 'Washing']),
-  ('Ready', Icons.inventory_2_rounded, ['Ready']),
-  ('On the way', Icons.delivery_dining_rounded, ['InDelivery']),
+  ('Order placed', Icons.receipt_long_rounded, ['Confirmed', 'ForPickup']),
+  ('Picked up', Icons.local_shipping_outlined, ['PickedUp']),
+  ('In process', Icons.local_laundry_service_outlined, ['Washing']),
+  ('Ready', Icons.inventory_2_outlined, ['Ready', 'InDelivery']),
   ('Delivered', Icons.check_rounded, ['Completed']),
 ];
 
-/// The big panel at the top of order tracking: arrival time, what is happening, and the stages.
+/// The top of order tracking: a teal card with what is happening, then the stages on a white card.
 class TrackHero extends StatelessWidget {
   const TrackHero({super.key, required this.order, this.track});
   final Order order;
@@ -71,7 +71,10 @@ class TrackHero extends StatelessWidget {
     final t = track;
     String by(DateTime? at) => at == null ? '' : 'by ${DateFormat('h:mm a').format(at)}';
     if (o.status == 'Cancelled') return ('Order cancelled', 'You pay nothing for this order.');
-    if (o.status == 'Completed') return (o.atCounter ? 'Collected' : 'Delivered', 'Fresh clothes, happy days.');
+    if (o.status == 'Completed') {
+      final at = o.history['Completed'];
+      return (o.atCounter ? 'Collected' : 'Delivered', at == null ? 'Fresh clothes, happy days.' : 'Your order was ${o.atCounter ? 'collected' : 'delivered'} on ${DateFormat('d MMM, h:mm a').format(at)}');
+    }
     if (t?.eta case final eta?) {
       return (eta <= 2 ? 'Arriving now' : 'Arriving in $eta min', t!.leg == 'pickup' ? 'Your rider is coming to pick up' : 'Your clothes are on the way');
     }
@@ -93,38 +96,66 @@ class TrackHero extends StatelessWidget {
     final (headline, detail) = _lines();
     final current = _stages.indexWhere((s) => s.$3.contains(order.status));
     final done = order.status == 'Completed';
-    return Container(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFF14284A), midnight], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          if (track?.live == true) ...[const _LiveDot(), const SizedBox(width: 6)],
-          Text(
-            track?.live == true ? 'LIVE · ${order.number}' : order.number,
-            style: const TextStyle(color: champagne, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.1),
+    final cancelled = order.status == 'Cancelled';
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      TealCard(
+        padding: const EdgeInsets.fromLTRB(18, 16, 10, 16),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                if (track?.live == true) ...[const _LiveDot(), const SizedBox(width: 6)],
+                Text(
+                  track?.live == true ? 'LIVE · ${order.number}' : order.number,
+                  style: const TextStyle(color: brandYellow, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.1),
+                ),
+              ]),
+              const SizedBox(height: 8),
+              Row(children: [
+                if (done || cancelled) ...[
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: const BoxDecoration(shape: BoxShape.circle, color: brandYellow),
+                    child: Icon(cancelled ? Icons.close_rounded : Icons.check_rounded, color: midnight, size: 20),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Flexible(
+                  child: Text(headline, style: const TextStyle(color: Colors.white, fontSize: 26, height: 1.15, fontWeight: FontWeight.w800, letterSpacing: -.6)),
+                ),
+              ]),
+              if (detail.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(detail, style: const TextStyle(color: Color(0xD9FFFFFF), fontSize: 13.5, height: 1.3)),
+              ],
+            ]),
           ),
+          const SizedBox(width: 6),
+          ArtImage(done ? Art.basket : cancelled ? Art.package : current >= 3 ? Art.sparkles : current >= 1 ? Art.bubbles : Art.truck, size: 92),
         ]),
-        const SizedBox(height: 6),
-        Text(headline, style: const TextStyle(color: Colors.white, fontSize: 28, height: 1.15, fontWeight: FontWeight.w800, letterSpacing: -.6)),
-        if (detail.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Text(detail, style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 14)),
-        ],
-        if (order.status != 'Cancelled' && current >= 0) ...[
-          const SizedBox(height: 18),
-          Row(children: [
+      ),
+      if (!cancelled && current >= 0) ...[
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.fromLTRB(4, 16, 4, 12),
+          decoration: softCard(radius: 16),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             for (final (i, s) in _stages.indexed) ...[
               if (i > 0)
-                Expanded(child: Container(height: 3, margin: const EdgeInsets.only(bottom: 18), decoration: BoxDecoration(color: i <= current ? champagne : const Color(0x33FFFFFF), borderRadius: BorderRadius.circular(2)))),
+                Expanded(
+                  child: Container(
+                    height: 2.5,
+                    margin: const EdgeInsets.fromLTRB(0, 17, 0, 0),
+                    decoration: BoxDecoration(color: i <= current ? const Color(0xFF14636A) : hairline, borderRadius: BorderRadius.circular(2)),
+                  ),
+                ),
               _StageDot(icon: s.$2, label: s.$1, state: i < current || done ? 2 : i == current ? 1 : 0),
             ],
           ]),
-        ],
-      ]),
-    );
+        ),
+      ],
+    ]);
   }
 }
 
@@ -137,24 +168,29 @@ class _StageDot extends StatelessWidget {
   final int state;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        width: 34,
-        child: Column(children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: state == 0 ? const Color(0x22FFFFFF) : state == 1 ? champagne : const Color(0xFF2E4670),
-              shape: BoxShape.circle,
-              border: state == 1 ? Border.all(color: const Color(0x66C6A15B), width: 4, strokeAlign: BorderSide.strokeAlignOutside) : null,
-            ),
-            child: Icon(state == 2 ? Icons.check_rounded : icon, size: 16, color: state == 1 ? midnight : state == 2 ? champagne : const Color(0x88FFFFFF)),
+  Widget build(BuildContext context) {
+    const teal = Color(0xFF14636A);
+    return SizedBox(
+      width: 58,
+      child: Column(children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: state == 0 ? const Color(0xFFF1EFEA) : teal,
+            shape: BoxShape.circle,
+            border: state == 1 ? Border.all(color: brandYellow, width: 3, strokeAlign: BorderSide.strokeAlignOutside) : null,
           ),
-          const SizedBox(height: 5),
-          Text(label, maxLines: 1, overflow: TextOverflow.visible, softWrap: false, textAlign: TextAlign.center,
-              style: TextStyle(color: state == 0 ? const Color(0x88FFFFFF) : Colors.white, fontSize: 9.5, fontWeight: state == 1 ? FontWeight.w800 : FontWeight.w600)),
-        ]),
-      );
+          child: Icon(state == 2 ? Icons.check_rounded : icon, size: 18, color: state == 0 ? muted : Colors.white),
+        ),
+        const SizedBox(height: 6),
+        Text(label,
+            maxLines: 2,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: state == 0 ? muted : ink, fontSize: 10, height: 1.15, fontWeight: state == 1 ? FontWeight.w800 : FontWeight.w600)),
+      ]),
+    );
+  }
 }
 
 class _LiveDot extends StatefulWidget {

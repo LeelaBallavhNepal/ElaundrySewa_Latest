@@ -365,8 +365,10 @@ assert.deepEqual((await ok('GET', 'orders', { token: walkIn })).map((o) => o.id)
 assert.equal(await createPassword(byEmail.link, password), 'done');
 assert.equal((await login(byEmail.res.email)).status, 200);
 assert.equal((await call('POST', `orders/${byPhone.body.id}/cancel`, { token: walkIn })).status, 409, 'the shop already has the clothes');
+assert.equal((await call('POST', `jobs/${byPhone.body.id}/advance`, { token: sam.token, body: { from: 'PickedUp', skipScan: true } })).data.code, 'tags-needed', 'no cleaning without tags');
+await ok('POST', `jobs/${byPhone.body.id}/tags`, { token: sam.token });
 for (const from of ['PickedUp', 'Washing', 'Ready']) {
-  const r = await call('POST', `jobs/${byPhone.body.id}/advance`, { token: sam.token, body: { from } });
+  const r = await call('POST', `jobs/${byPhone.body.id}/advance`, { token: sam.token, body: { from, skipScan: true } });
   assert.equal(r.data.status, { PickedUp: 'Washing', Washing: 'Ready', Ready: 'Completed' }[from], 'collected at the shop, without a delivery step');
 }
 assert.equal((await ok('GET', 'shop', { token: sam.token })).id, mineShop.id);

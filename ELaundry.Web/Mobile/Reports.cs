@@ -35,7 +35,7 @@ namespace ELaundry.Web.Mobile
                 o.Id, Day = o.LastUpdatedOn, o.Amount, o.Discount, o.PlatformFee, o.DeliveryFee, o.MarginPercent, o.ServicerId,
                 CustomerId = o.User.Id, Customer = o.User.FirstName + " " + o.User.LastName,
                 // App orders are paid to the laundry in cash; website orders are paid online to the platform.
-                Cash = o.PaymentMethod != null,
+                Cash = o.PaymentMethod != null && o.PaymentMethod != AppPayments.Online,
                 Items = o.Items.Select(i => new { Name = i.ItemName ?? i.ItemType, i.ItemCount, i.ItemPrice }).ToList(),
             }).ToListAsync()).Select(o =>
             {

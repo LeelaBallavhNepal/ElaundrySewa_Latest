@@ -239,7 +239,7 @@ class PremiumStrip extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
-          gradient: const LinearGradient(colors: [Color(0xFF213A66), navy, Color(0xFF070B16)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+          gradient: const LinearGradient(colors: [Color(0xFF0F4E55), navy, Color(0xFF070B16)], begin: Alignment.topLeft, end: Alignment.bottomRight),
           border: Border.all(color: _gold.withValues(alpha: .5)),
         ),
         child: Stack(

@@ -79,6 +79,11 @@ flutter:
     - assets/logo.png
     - assets/logo-on-dark.png
     - assets/art/
+    - assets/ui/branding/
+    - assets/ui/garments/
+    - assets/ui/heroes/
+    - assets/ui/rewards-and-operations/
+    - assets/ui/extras/
 
   fonts:
     - family: PlusJakartaSans

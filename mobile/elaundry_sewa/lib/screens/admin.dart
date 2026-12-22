@@ -11,12 +11,8 @@ import 'account.dart';
 import 'admin_wallet.dart';
 import 'counter.dart';
 import 'dashboard.dart';
-import 'donations_admin.dart';
 import 'notifications.dart';
-import 'offers_admin.dart';
-import 'picks_admin.dart';
 import 'problems.dart';
-import 'referrals_admin.dart';
 import 'report.dart';
 
 class AdminHome extends StatefulWidget {
@@ -41,6 +37,7 @@ class _AdminHomeState extends State<AdminHome> {
       if (!mounted) return;
       Navigator.popUntil(context, (route) => route.isFirst);
       if (n.action == 'approvals') _openClients(laundries: true);
+      if (n.action == 'withdrawals') Navigator.push(context, MaterialPageRoute(builder: (_) => const WalletAdminScreen(withdrawals: true)));
       if (n.action == 'problems') Navigator.push(context, MaterialPageRoute(builder: (_) => const ProblemsListScreen(base: 'admin/problems')));
     });
   }
@@ -66,33 +63,14 @@ class _AdminHomeState extends State<AdminHome> {
               backgroundColor: _tab == 0 ? dashTop : null,
               foregroundColor: _tab == 0 ? Colors.white : null,
               titleTextStyle: _tab == 0 ? const TextStyle(fontFamily: brandFont, color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700) : null,
-              title: Text(const ['Admin dashboard', 'Reports', 'Clients', 'Fees and margin'][_tab]),
+              title: Text(const ['Home', 'Reports', 'Clients', 'Fees and margin'][_tab]),
               actions: [
                 IconButton(
                   tooltip: 'Reported problems',
                   icon: const Icon(Icons.report_problem_outlined),
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProblemsListScreen(base: 'admin/problems'))),
                 ),
-                IconButton(
-                  tooltip: 'Shopping picks and ads',
-                  icon: const Icon(Icons.shopping_bag_outlined),
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PicksAdminScreen())),
-                ),
-                IconButton(
-                  tooltip: 'Donations',
-                  icon: const Icon(Icons.volunteer_activism_outlined),
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DonationsAdminScreen())),
-                ),
-                IconButton(
-                  tooltip: 'Referrals',
-                  icon: const Icon(Icons.group_add_outlined),
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReferralsAdminScreen())),
-                ),
-                IconButton(
-                  tooltip: 'Offers and ads',
-                  icon: const Icon(Icons.campaign_outlined),
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OffersAdminScreen())),
-                ),
+                // Offers, picks, donations, referrals and wallets are tools on Home.
                 Padding(
                   padding: const EdgeInsets.only(right: 10),
                   child: Transform.scale(
@@ -116,7 +94,7 @@ class _AdminHomeState extends State<AdminHome> {
         dark: true,
         onSelected: (i) => setState(() => _tab = i),
         items: const [
-          PillNavItem(Icons.dashboard_outlined, Icons.dashboard_rounded, 'Dashboard'),
+          PillNavItem(Icons.home_outlined, Icons.home_rounded, 'Home'),
           PillNavItem(Icons.insights_outlined, Icons.insights_rounded, 'Reports'),
           PillNavItem(Icons.groups_outlined, Icons.groups_rounded, 'Clients'),
           PillNavItem(Icons.percent_outlined, Icons.percent_rounded, 'Fees'),

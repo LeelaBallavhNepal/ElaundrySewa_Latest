@@ -1,7 +1,7 @@
 import 'package:elaundry_sewa/art.dart';
 import 'package:elaundry_sewa/models.dart';
 import 'package:elaundry_sewa/notifications.dart';
-import 'package:elaundry_sewa/screens/customer_home.dart';
+import 'package:elaundry_sewa/screens/cart_bar.dart';
 import 'package:elaundry_sewa/screens/notifications.dart';
 import 'package:elaundry_sewa/screens/offer_push.dart';
 import 'package:elaundry_sewa/screens/track.dart';
@@ -69,7 +69,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(theme: appTheme(), home: Scaffold(body: TrackHero(order: order('InDelivery'), track: track))));
     expect(find.text('Arriving in 8 min'), findsOneWidget);
     expect(find.text('LIVE · ELS-ABC123'), findsOneWidget);
-    expect(find.text('On the way'), findsOneWidget);
+    // Out for delivery is still the Ready stage on the stepper.
+    expect(find.text('Ready'), findsOneWidget);
   });
 
   testWidgets('without a live rider, tracking says what is happening', (tester) async {

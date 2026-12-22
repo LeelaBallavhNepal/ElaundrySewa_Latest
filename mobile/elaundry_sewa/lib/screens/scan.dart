@@ -9,7 +9,7 @@ import '../art.dart';
 import '../models.dart';
 import '../state.dart';
 import '../ui.dart';
-import 'customer_home.dart' show CartBar;
+import 'cart_bar.dart';
 import 'tags.dart';
 
 /// An editable row of the clothes being added. Nothing reaches the cart until the customer confirms it.
@@ -185,13 +185,19 @@ class _ScanScreenState extends State<ScanScreen> {
     return Scaffold(
       backgroundColor: pageGrey,
       appBar: AppBar(
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Add clothes'),
-          Text(
-            '${widget.service} · ${cart.catalog?.shop.name ?? ''}',
-            style: const TextStyle(fontSize: 12.5, color: muted, fontWeight: FontWeight.w500),
-          ),
-        ]),
+        // Two lines in the bar: a little taller, and shrunk to fit on phones with large text.
+        toolbarHeight: 64,
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Add clothes'),
+            Text(
+              '${widget.service} · ${cart.catalog?.shop.name ?? ''}',
+              style: const TextStyle(fontSize: 12.5, color: muted, fontWeight: FontWeight.w500),
+            ),
+          ]),
+        ),
         actions: [
           ListenableBuilder(
             listenable: cart,
@@ -251,7 +257,7 @@ class _ScanScreenState extends State<ScanScreen> {
                 if (_busy)
                   Container(
                     height: 200,
-                    color: const Color(0xB30F1D36),
+                    color: const Color(0xB30B3C42),
                     alignment: Alignment.center,
                     child: const Column(mainAxisSize: MainAxisSize.min, children: [
                       BrandSpinner(size: 44),
@@ -300,28 +306,11 @@ class _ScanScreenState extends State<ScanScreen> {
       ]),
       bottomNavigationBar: _found.isEmpty
           // Once something is in the cart, the live cart pill shows here; tapping it goes to the cart.
-          ? ListenableBuilder(
-              listenable: cart,
-              builder: (context, _) => AnimatedSwitcher(
-                duration: const Duration(milliseconds: 250),
-                transitionBuilder: (child, a) => SlideTransition(position: Tween(begin: const Offset(0, 1.2), end: Offset.zero).animate(a), child: child),
-                child: cart.pieces == 0
-                    ? const SizedBox.shrink()
-                    : SafeArea(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-                          // The pill centres itself; the column keeps it to its own height.
-                          child: Column(mainAxisSize: MainAxisSize.min, children: [
-                            CartBar(cart: cart, onTap: () => Navigator.pop(context, true)),
-                          ]),
-                        ),
-                      ),
-              ),
-            )
+          ? CartBarSlot(cart: cart, onTap: () => Navigator.pop(context, true))
           : DecoratedBox(
               decoration: const BoxDecoration(
                 color: Colors.white,
-                boxShadow: [BoxShadow(color: Color(0x140F1D36), blurRadius: 16, offset: Offset(0, -4))],
+                boxShadow: [BoxShadow(color: Color(0x140B3C42), blurRadius: 16, offset: Offset(0, -4))],
               ),
               child: SafeArea(
                 child: Padding(
@@ -366,8 +355,8 @@ class _Way extends StatelessWidget {
             decoration: primary
                 ? BoxDecoration(
                     borderRadius: BorderRadius.circular(20),
-                    gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF0F1D36), Color(0xFF1E2A5E)]),
-                    boxShadow: const [BoxShadow(color: Color(0x330F1D36), blurRadius: 18, offset: Offset(0, 8))],
+                    gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF0B3C42), Color(0xFF13565C)]),
+                    boxShadow: const [BoxShadow(color: Color(0x330B3C42), blurRadius: 18, offset: Offset(0, 8))],
                   )
                 : softCard(),
             child: Row(children: [
@@ -414,13 +403,13 @@ class _MiniWay extends StatelessWidget {
                   color: Colors.white,
                   shape: BoxShape.circle,
                   border: Border.all(color: hairline),
-                  boxShadow: const [BoxShadow(color: Color(0x140F1D36), blurRadius: 12, offset: Offset(0, 4))],
+                  boxShadow: const [BoxShadow(color: Color(0x140B3C42), blurRadius: 12, offset: Offset(0, 4))],
                 ),
                 alignment: Alignment.center,
                 child: Icon(icon, color: midnight, size: 23),
               ),
               const SizedBox(height: 6),
-              Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: ink)),
+              FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: ink))),
             ]),
           ),
         ),

@@ -1,6 +1,6 @@
 import 'package:elaundry_sewa/models.dart';
 import 'package:elaundry_sewa/prices.dart';
-import 'package:elaundry_sewa/screens/customer_home.dart';
+import 'package:elaundry_sewa/screens/cart_bar.dart';
 import 'package:elaundry_sewa/screens/deals.dart';
 import 'package:elaundry_sewa/screens/landing.dart';
 import 'package:elaundry_sewa/state.dart';

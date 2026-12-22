@@ -16,6 +16,8 @@ namespace ELaundry.Web.Data
         public int MaxCoinRupeesPerDay { get; set; } = 10;
         public int MinTopUp { get; set; } = 50;
         public int MaxTopUp { get; set; } = 5000;
+        /// <summary>The smallest amount a laundry can ask to withdraw.</summary>
+        public int MinWithdrawal { get; set; } = 100;
         public DateTime? UpdatedOn { get; set; }
         [MaxLength(450)] public string? UpdatedBy { get; set; }
     }
@@ -31,7 +33,39 @@ namespace ELaundry.Web.Data
         /// <summary>The fee back, for an order cancelled after the laundry took it.</summary>
         FeeReturned,
         /// <summary>Added or taken by the admin, for example cash paid at the office.</summary>
-        Adjustment
+        Adjustment,
+        /// <summary>The laundry's share of an order the customer paid online, after the platform fee and margin.</summary>
+        OnlineEarning,
+        /// <summary>Money the laundry asked to have paid out to its bank or UPI.</summary>
+        Withdrawal,
+        /// <summary>A withdrawal the admin turned down, back in the wallet.</summary>
+        WithdrawalReturned,
+        /// <summary>Coins a customer used on a cash order: eLaundrySewa's discount, paid to the laundry.</summary>
+        CoinsRepaid
+    }
+
+    public enum WithdrawalStatus { Requested, Paid, Rejected }
+
+    /// <summary>
+    /// A laundry asking for its wallet money. The amount leaves the wallet when asked, so it can't be spent twice;
+    /// the admin pays it to the bank or UPI written on the request and marks it paid, or turns it down and it comes back.
+    /// </summary>
+    public class Withdrawal
+    {
+        public Guid Id { get; set; }
+        [MaxLength(450)] public string LaundryId { get; set; } = "";
+        public decimal Amount { get; set; }
+        public WithdrawalStatus Status { get; set; }
+        /// <summary>Where to pay, copied from the shop when asked: a UPI id, or an account number and IFSC.</summary>
+        [MaxLength(100)] public string? Upi { get; set; }
+        [MaxLength(100)] public string? AccountName { get; set; }
+        [MaxLength(20)] public string? AccountNumber { get; set; }
+        [MaxLength(11)] public string? Ifsc { get; set; }
+        public DateTime RequestedAt { get; set; }
+        public DateTime? DecidedAt { get; set; }
+        [MaxLength(450)] public string? DecidedBy { get; set; }
+        /// <summary>The bank's or UPI reference (UTR) of the payment, or why it was turned down.</summary>
+        [MaxLength(200)] public string? Reference { get; set; }
     }
 
     /// <summary>One change to a laundry's wallet, in rupees. The balance is the sum, so it can always be traced.</summary>

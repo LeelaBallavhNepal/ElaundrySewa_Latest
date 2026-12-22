@@ -37,7 +37,7 @@ namespace ELaundry.Web.Mobile
             new((await Settings(db)).IsOn, await Balance(db, laundryId), (decimal)(await db.CurrentSettings(options)).PlatformFee);
 
         /// <summary>The fee this order costs the laundry: app orders only, which are paid to the laundry in cash.</summary>
-        public static decimal FeeFor(Orders order) => order.PaymentMethod != null ? (decimal)order.PlatformFee : 0;
+        public static decimal FeeFor(Orders order) => AppPayments.IsCash(order.PaymentMethod) ? (decimal)order.PlatformFee : 0;
 
         /// <summary>
         /// Takes the fee for an order if the wallet can pay it, under the same lock as coins so two orders at once can't
@@ -60,6 +60,18 @@ namespace ELaundry.Web.Mobile
             var fee = await db.WalletEntries.AsNoTracking().SingleOrDefaultAsync(e => e.Id == $"fee:{orderId}");
             if (fee != null && !await db.WalletEntries.AnyAsync(e => e.Id == $"feeback:{orderId}"))
                 Add(db, $"feeback:{orderId}", fee.LaundryId, -fee.Amount, WalletKind.FeeReturned, orderId);
+        }
+
+        /// <summary>
+        /// Coins are eLaundrySewa's discount, not the laundry's: on a cash order the customer hands over that much less,
+        /// so the same amount goes into the laundry's wallet once the order is delivered. Online orders already include it.
+        /// The caller saves.
+        /// </summary>
+        public static async Task RepayCoins(ApplicationDbContext db, Guid orderId)
+        {
+            var o = await db.Orders.AsNoTracking().Where(x => x.Id == orderId).Select(x => new { x.ServicerId, x.PaymentMethod, x.Discount }).SingleAsync();
+            if (o.ServicerId == null || o.Discount <= 0 || !AppPayments.IsCash(o.PaymentMethod) || await db.WalletEntries.AnyAsync(e => e.Id == $"coins-back:{orderId}")) return;
+            Add(db, $"coins-back:{orderId}", o.ServicerId, Math.Round((decimal)o.Discount, 2), WalletKind.CoinsRepaid, orderId);
         }
 
         public static void Add(ApplicationDbContext db, string id, string laundryId, decimal amount, WalletKind kind, Guid? orderId = null, string? note = null, string? by = null) =>
@@ -118,9 +130,25 @@ namespace ELaundry.Web.Mobile
             var today = await VendorWallet.CoinRupeesToday(Db, UserId);
             var rewards = await Rewards.Settings(Db);
             var entries = await Db.WalletEntries.AsNoTracking().Where(e => e.LaundryId == UserId).OrderByDescending(e => e.At).Take(50).ToListAsync();
+            var shop = await Shops.OwnShop(Db, UserId);
+            var month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+            var thisMonth = await Db.WalletEntries.Where(e => e.LaundryId == UserId && e.At >= month).GroupBy(e => e.Kind)
+                .Select(g => new { g.Key, Sum = g.Sum(e => e.Amount) }).ToDictionaryAsync(g => g.Key, g => g.Sum);
+            var withdrawals = await Db.Withdrawals.AsNoTracking().Where(w => w.LaundryId == UserId).OrderByDescending(w => w.RequestedAt).Take(10).ToListAsync();
             return Ok(new
             {
                 on = s.IsOn,
+                // Withdrawals: what can be taken out now, where it goes, and the last requests.
+                minWithdrawal = s.MinWithdrawal,
+                withdrawable = withdrawals.Any(w => w.Status == WithdrawalStatus.Requested) ? 0 : Math.Max(0, Math.Floor(state.Balance)),
+                payout = Withdrawals.PayoutView(shop),
+                withdrawals = withdrawals.Select(Withdrawals.View),
+                month = new
+                {
+                    earnedOnline = thisMonth.GetValueOrDefault(WalletKind.OnlineEarning),
+                    fees = -(thisMonth.GetValueOrDefault(WalletKind.OrderFee) + thisMonth.GetValueOrDefault(WalletKind.FeeReturned)),
+                    withdrawn = -(thisMonth.GetValueOrDefault(WalletKind.Withdrawal) + thisMonth.GetValueOrDefault(WalletKind.WithdrawalReturned)),
+                },
                 balance = state.Balance,
                 fee = state.Fee,
                 ordersLeft = state.OrdersLeft,
@@ -249,6 +277,103 @@ namespace ELaundry.Web.Mobile
             await tx.CommitAsync();
             return await Get();
         }
+
+        /// <summary>Where withdrawals are paid: a UPI id, or a bank account with its IFSC.</summary>
+        [HttpPost("payout")]
+        public async Task<IActionResult> SavePayout(PayoutRequest input)
+        {
+            var upi = input.Upi?.Trim();
+            var account = input.AccountNumber?.Replace(" ", "");
+            var ifsc = input.Ifsc?.Trim().ToUpperInvariant();
+            var name = input.AccountName?.Trim();
+            var shop = await Shops.OwnShop(Db, UserId);
+            // The app shows a saved account masked and sends the number only when it is typed again: left out, it stays.
+            if (string.IsNullOrEmpty(account) && !input.RemoveAccount) account = shop.PayoutAccount;
+            if (string.IsNullOrEmpty(upi) && string.IsNullOrEmpty(account))
+                return BadRequest(new { message = "Enter a UPI id or a bank account." });
+            if (!string.IsNullOrEmpty(account) && (string.IsNullOrEmpty(ifsc) || string.IsNullOrEmpty(name)))
+                return BadRequest(new { message = "A bank account needs the account holder's name and the IFSC." });
+            shop.PayoutUpi = string.IsNullOrEmpty(upi) ? null : upi;
+            shop.PayoutAccount = string.IsNullOrEmpty(account) ? null : account;
+            shop.PayoutIfsc = shop.PayoutAccount == null ? null : ifsc;
+            shop.PayoutName = string.IsNullOrEmpty(name) ? null : name;
+            await Db.SaveChangesAsync();
+            return await Get();
+        }
+
+        /// <summary>
+        /// Asks for wallet money to be paid out. It leaves the wallet at once, under the wallet's lock, so it can't be
+        /// spent on fees too; the admin pays it and marks it paid, or turns it down and it comes back.
+        /// </summary>
+        [HttpPost("withdraw")]
+        public async Task<IActionResult> Withdraw(WithdrawRequest input, [FromServices] Notifier notify)
+        {
+            var s = await VendorWallet.Settings(Db);
+            var amount = input.Amount!.Value;
+            var shop = await Shops.OwnShop(Db, UserId);
+            if (shop.PayoutUpi == null && shop.PayoutAccount == null)
+                return Conflict(new { message = "Add your UPI id or bank account first.", code = "no-payout" });
+            if (amount < s.MinWithdrawal) return BadRequest(new { message = $"You can withdraw ₹{s.MinWithdrawal} or more." });
+            await using var tx = await Db.Database.BeginTransactionAsync();
+            await Rewards.Lock(Db, UserId);
+            if (await Db.Withdrawals.AnyAsync(w => w.LaundryId == UserId && w.Status == WithdrawalStatus.Requested))
+                return Conflict(new { message = "You already asked for a withdrawal. Wait until it is paid.", code = "withdrawal-open" });
+            var balance = await VendorWallet.Balance(Db, UserId);
+            if (amount > balance) return Conflict(new { message = $"Your wallet has {WalletState.Rupees(balance)}.", code = "too-much" });
+            var w = new Withdrawal
+            {
+                Id = Guid.NewGuid(), LaundryId = UserId, Amount = amount, Status = WithdrawalStatus.Requested, RequestedAt = DateTime.Now,
+                Upi = shop.PayoutUpi, AccountName = shop.PayoutName, AccountNumber = shop.PayoutAccount, Ifsc = shop.PayoutIfsc,
+            };
+            Db.Withdrawals.Add(w);
+            VendorWallet.Add(Db, $"withdraw:{w.Id}", UserId, -amount, WalletKind.Withdrawal, note: Withdrawals.Destination(w));
+            await Db.SaveChangesAsync();
+            await tx.CommitAsync();
+            await notify.ToAdmins(Db, "Withdrawal to pay 🏦", $"{shop.Name} asked for {WalletState.Rupees(amount)}.", "withdrawals");
+            return await Get();
+        }
+    }
+
+    public class PayoutRequest
+    {
+        [RegularExpression(@"^\s*[\w.\-]{2,256}@[A-Za-z][A-Za-z0-9]{1,64}\s*$", ErrorMessage = "Enter a UPI id like name@bank.")]
+        public string? Upi { get; set; }
+        [StringLength(100)] public string? AccountName { get; set; }
+        [RegularExpression(@"^[0-9 ]{9,22}$", ErrorMessage = "Enter the account number: 9 to 18 digits.")]
+        public string? AccountNumber { get; set; }
+        [RegularExpression(@"^\s*[A-Za-z]{4}0[A-Za-z0-9]{6}\s*$", ErrorMessage = "Enter the 11-letter IFSC, like SBIN0001234.")]
+        public string? Ifsc { get; set; }
+        /// <summary>Removes the saved bank account; otherwise an empty account number keeps it.</summary>
+        public bool RemoveAccount { get; set; }
+    }
+
+    public class WithdrawRequest
+    {
+        [Required, Range(1, 1000000, ErrorMessage = "Enter an amount.")] public int? Amount { get; set; }
+    }
+
+    public class WithdrawalDecision
+    {
+        /// <summary>The UTR of the payment, or why it was turned down.</summary>
+        [Required, StringLength(200, MinimumLength = 3, ErrorMessage = "Enter the payment reference (UTR), or a reason.")] public string Reference { get; set; } = "";
+    }
+
+    public static class Withdrawals
+    {
+        /// <summary>The last 4 digits are enough for the laundry to recognise its account.</summary>
+        public static string? Masked(string? account) => account == null ? null : "•••• " + account[^Math.Min(4, account.Length)..];
+
+        public static string Destination(Withdrawal w) => w.Upi != null && w.AccountNumber == null ? $"UPI {w.Upi}" : $"A/c {Masked(w.AccountNumber)}";
+
+        public static object? PayoutView(Shop shop) => shop.PayoutUpi == null && shop.PayoutAccount == null ? null : new
+        {
+            upi = shop.PayoutUpi, name = shop.PayoutName, account = Masked(shop.PayoutAccount), ifsc = shop.PayoutIfsc,
+        };
+
+        public static object View(Withdrawal w) => new
+        {
+            w.Id, amount = w.Amount, status = w.Status.ToString(), w.RequestedAt, w.DecidedAt, w.Reference, to = Destination(w),
+        };
     }
 
     public class VendorWalletSettingsRequest
@@ -258,6 +383,7 @@ namespace ELaundry.Web.Mobile
         [Required, Range(0, 1000, ErrorMessage = "The daily limit must be from ₹0 to ₹1000.")] public int? MaxCoinRupeesPerDay { get; set; }
         [Required, Range(1, 100000, ErrorMessage = "The smallest top-up must be from ₹1 to ₹100000.")] public int? MinTopUp { get; set; }
         [Required, Range(1, 100000, ErrorMessage = "The largest top-up must be from ₹1 to ₹100000.")] public int? MaxTopUp { get; set; }
+        [Range(1, 100000, ErrorMessage = "The smallest withdrawal must be from ₹1 to ₹100000.")] public int? MinWithdrawal { get; set; }
     }
 
     public class WalletAdjustRequest
@@ -296,7 +422,8 @@ namespace ELaundry.Web.Mobile
             var month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
             return Ok(new
             {
-                on = s.IsOn, s.CoinsPerRupee, s.MaxCoinRupeesPerDay, s.MinTopUp, s.MaxTopUp, s.UpdatedOn,
+                on = s.IsOn, s.CoinsPerRupee, s.MaxCoinRupeesPerDay, s.MinTopUp, s.MaxTopUp, s.MinWithdrawal, s.UpdatedOn,
+                withdrawalsWaiting = await _db.Withdrawals.CountAsync(w => w.Status == WithdrawalStatus.Requested),
                 fee = (await _db.CurrentSettings(_options)).PlatformFee,
                 // Money laundries have paid in and not used yet.
                 held = await _db.WalletEntries.SumAsync(e => (decimal?)e.Amount) ?? 0,
@@ -317,6 +444,7 @@ namespace ELaundry.Web.Mobile
             s.MaxCoinRupeesPerDay = input.MaxCoinRupeesPerDay!.Value;
             s.MinTopUp = input.MinTopUp!.Value;
             s.MaxTopUp = input.MaxTopUp!.Value;
+            if (input.MinWithdrawal != null) s.MinWithdrawal = input.MinWithdrawal.Value;
             s.UpdatedOn = DateTime.Now;
             s.UpdatedBy = UserId;
             // Which shops customers see reads the fee from the database, so it must be saved there.
@@ -396,6 +524,42 @@ namespace ELaundry.Web.Mobile
             });
         }
 
+        /// <summary>Withdrawals, those still to pay first. Full account numbers are shown here only, for paying.</summary>
+        [HttpGet("withdrawals")]
+        public async Task<IActionResult> WithdrawalList()
+        {
+            var list = await _db.Withdrawals.AsNoTracking().OrderBy(w => w.Status != WithdrawalStatus.Requested).ThenByDescending(w => w.RequestedAt).Take(200).ToListAsync();
+            var names = await Names(list.Select(w => w.LaundryId));
+            return Ok(list.Select(w => new
+            {
+                w.Id, laundry = names.GetValueOrDefault(w.LaundryId, "Removed account"), laundryId = w.LaundryId, amount = w.Amount,
+                status = w.Status.ToString(), w.Upi, w.AccountName, w.AccountNumber, w.Ifsc, w.RequestedAt, w.DecidedAt, w.Reference,
+            }));
+        }
+
+        [HttpPost("withdrawals/{id:guid}/paid")]
+        public Task<IActionResult> MarkPaid(Guid id, WithdrawalDecision input, [FromServices] Notifier notify) => Decide(id, input, WithdrawalStatus.Paid, notify);
+
+        [HttpPost("withdrawals/{id:guid}/reject")]
+        public Task<IActionResult> Reject(Guid id, WithdrawalDecision input, [FromServices] Notifier notify) => Decide(id, input, WithdrawalStatus.Rejected, notify);
+
+        /// <summary>Paid, or turned down and the money put back. Only a request still open can be decided, once.</summary>
+        private async Task<IActionResult> Decide(Guid id, WithdrawalDecision input, WithdrawalStatus to, Notifier notify)
+        {
+            await using var tx = await _db.Database.BeginTransactionAsync();
+            var changed = await _db.Withdrawals.Where(w => w.Id == id && w.Status == WithdrawalStatus.Requested)
+                .ExecuteUpdateAsync(u => u.SetProperty(w => w.Status, to).SetProperty(w => w.DecidedAt, DateTime.Now)
+                    .SetProperty(w => w.DecidedBy, UserId).SetProperty(w => w.Reference, input.Reference.Trim()));
+            if (changed != 1) return Conflict(new { message = "This withdrawal was already decided." });
+            var w = await _db.Withdrawals.AsNoTracking().SingleAsync(x => x.Id == id);
+            if (to == WithdrawalStatus.Rejected)
+                VendorWallet.Add(_db, $"withdrawback:{id}", w.LaundryId, w.Amount, WalletKind.WithdrawalReturned, note: w.Reference, by: UserId);
+            await _db.SaveChangesAsync();
+            await tx.CommitAsync();
+            await notify.WithdrawalDecided(_db, w);
+            return await WithdrawalList();
+        }
+
         [HttpPost("transfers/{orderId}/retry")]
         public async Task<IActionResult> Retry(Guid orderId)
         {
@@ -428,13 +592,20 @@ namespace ELaundry.Web.Mobile
         public static async Task Queue(ApplicationDbContext db, Guid orderId)
         {
             var order = await db.Orders.AsNoTracking().SingleAsync(o => o.Id == orderId);
-            if (order.PaymentMethod != null || order.ServicerId == null) return;
+            if (AppPayments.IsCash(order.PaymentMethod) || order.ServicerId == null) return;
             var id = orderId.ToString();
             var paymentId = await db.OrderDetail.Where(d => d.OrderDetailId == id && d.IsSuccess && d.PaymentId != null)
                 .OrderByDescending(d => d.CreatedDate).Select(d => d.PaymentId).FirstOrDefaultAsync();
             if (paymentId == null || await db.RouteTransfers.AnyAsync(t => t.OrderId == orderId)) return;
             var share = OrderMoney.Of(order.Amount + order.Discount, order.PlatformFee, order.DeliveryFee, order.MarginPercent).Earnings;
             if (share <= 0) return;
+            // Without a Route account the share goes into the laundry's wallet, to withdraw to its bank or UPI.
+            if (await db.Shops.Where(s => s.LaundryId == order.ServicerId).Select(s => s.RouteAccountId).SingleOrDefaultAsync() == null)
+            {
+                if (!await db.WalletEntries.AnyAsync(e => e.Id == $"earn:{orderId}"))
+                    VendorWallet.Add(db, $"earn:{orderId}", order.ServicerId, Math.Round((decimal)share, 2), WalletKind.OnlineEarning, orderId);
+                return;
+            }
             db.RouteTransfers.Add(new RouteTransfer
             {
                 OrderId = orderId, LaundryId = order.ServicerId, PaymentId = paymentId, Amount = Math.Round((decimal)share, 2),

@@ -45,6 +45,9 @@ namespace ELaundry.Web.Mobile
             Rewards.NetworkAds = config.GetValue<bool>("Ads:Network");
             services.AddAuthentication()
                 .AddScheme<AuthenticationSchemeOptions, MobileTokenHandler>(MobileTokenHandler.SchemeName, null);
+            // The Anthropic client reads ANTHROPIC_API_KEY; a key kept in user secrets (Anthropic:ApiKey) is passed on to it.
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY")) && !string.IsNullOrWhiteSpace(config["Anthropic:ApiKey"]))
+                Environment.SetEnvironmentVariable("ANTHROPIC_API_KEY", config["Anthropic:ApiKey"]!.Trim());
             if (string.Equals(config["ClothesDetection:Provider"], "Demo", StringComparison.OrdinalIgnoreCase))
             {
                 services.AddSingleton<IClothesDetector, DemoClothesDetector>();

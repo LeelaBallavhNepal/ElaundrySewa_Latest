@@ -26,7 +26,7 @@ void main() {
   test('wallet lines say what each change was', () {
     final w = FeeWallet.fromJson(wallet());
     expect(w.entries.map((e) => e.label), [
-      'Fee for ELS-ABC123',
+      'Platform fee for ELS-ABC123',
       'Fee back for ELS-ABC123',
       'From coins (200 coins)',
       'Added online',
@@ -83,4 +83,30 @@ void main() {
     final entry = CoinEntry.fromJson({'coins': -200, 'kind': 'Converted', 'order': null, 'at': '2026-12-20T12:00:00'});
     expect(entry.label, 'Moved to your fee wallet');
   });
+
+  test('online earnings, coins paid back and withdrawals read plainly', () {
+    final w = FeeWallet.fromJson({
+      ...wallet(),
+      'withdrawable': 0,
+      'payout': {'upi': 'shop@okaxis', 'name': null, 'account': null, 'ifsc': null},
+      'withdrawals': [
+        {'amount': 500, 'status': 'Requested', 'to': 'UPI shop@okaxis', 'reference': null, 'requestedAt': '2026-12-21T10:00:00'},
+      ],
+      'entries': [
+        {'amount': 1230, 'kind': 'OnlineEarning', 'order': 'ELS-34CE6B', 'at': '2026-12-21T09:00:00'},
+        {'amount': 3, 'kind': 'CoinsRepaid', 'order': 'ELS-34CE6B', 'at': '2026-12-21T09:00:00'},
+        {'amount': -500, 'kind': 'Withdrawal', 'note': 'UPI shop@okaxis', 'at': '2026-12-21T10:00:00'},
+        {'amount': 500, 'kind': 'WithdrawalReturned', 'at': '2026-12-21T11:00:00'},
+      ],
+    });
+    expect(w.entries.map((e) => e.label), [
+      'Earned on ELS-34CE6B (paid online)',
+      'Coins the customer used on ELS-34CE6B',
+      'Withdrawn to UPI shop@okaxis',
+      'Withdrawal not paid, back in wallet',
+    ]);
+    expect(w.payout!.label, 'UPI shop@okaxis');
+    expect(w.waiting!.amount, 500);
+  });
 }
+

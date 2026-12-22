@@ -38,6 +38,13 @@ class _OfferList extends StatefulWidget {
 
 class _OfferListState extends State<_OfferList> {
   Key _list = UniqueKey();
+  final _fab = ScrollHider();
+
+  @override
+  void dispose() {
+    _fab.dispose();
+    super.dispose();
+  }
 
   Future<void> _push() async {
     var offers = <Offer>[];
@@ -60,8 +67,8 @@ class _OfferListState extends State<_OfferList> {
           title: const Text('Offers and ads'),
           actions: [TextButton.icon(onPressed: _push, icon: const Icon(Icons.notifications_active_outlined), label: const Text('Send push'))],
         ),
-        floatingActionButton: FloatingActionButton.extended(onPressed: () => _edit(null), icon: const Icon(Icons.add_rounded), label: const Text('New')),
-        body: LoadedList<Offer>(
+        floatingActionButton: _fab.hide(FloatingActionButton.extended(onPressed: () => _edit(null), icon: const Icon(Icons.add_rounded), label: const Text('New'))),
+        body: _fab.listen(LoadedList<Offer>(
           key: _list,
           load: () async => [for (final o in await api.get('admin/offers')) Offer.fromJson(o)],
           empty: const EmptyNote(icon: Icons.campaign_outlined, title: 'No offers yet', detail: 'Add banners, discounts, affiliate links, games and ads for the customer app.'),
@@ -80,7 +87,7 @@ class _OfferListState extends State<_OfferList> {
               onTap: () => _edit(o),
             ),
           ),
-        ),
+        )),
       );
 }
 

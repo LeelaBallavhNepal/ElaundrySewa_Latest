@@ -46,19 +46,22 @@ Future<Uint8List> tagSheet(Order order) async {
   return doc.save();
 }
 
+/// Opens the phone's print dialog for a job's tag sheet.
+Future<void> printTags(BuildContext context, Order job) async {
+  try {
+    await Printing.layoutPdf(name: 'Tags ${job.number}', onLayout: (_) => tagSheet(job));
+  } on PlatformException {
+    if (context.mounted) showMessage(context, "Printing isn't available on this phone.");
+  }
+}
+
 /// The tags of one job: make them, print them, and see which pieces are scanned in this step.
 class TagsCard extends StatelessWidget {
   const TagsCard({super.key, required this.job, required this.onChanged});
   final Order job;
   final ValueChanged<Order> onChanged;
 
-  Future<void> _print(BuildContext context, Order job) async {
-    try {
-      await Printing.layoutPdf(name: 'Tags ${job.number}', onLayout: (_) => tagSheet(job));
-    } on PlatformException {
-      if (context.mounted) showMessage(context, "Printing isn't available on this phone.");
-    }
-  }
+  Future<void> _print(BuildContext context, Order job) => printTags(context, job);
 
   @override
   Widget build(BuildContext context) {
@@ -70,7 +73,12 @@ class TagsCard extends StatelessWidget {
           const Text('QR tags', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
           const SizedBox(height: 4),
           if (job.tags.isEmpty) ...[
-            const Text('Put a tag on each piece, then scan them at every step so nothing gets lost.', style: TextStyle(color: muted)),
+            Text(
+              job.status == 'PickedUp' || job.status == 'ForPickup'
+                  ? 'Needed before cleaning: put a tag on each piece, then scan them at every step so nothing gets lost.'
+                  : 'Put a tag on each piece, then scan them at every step so nothing gets lost.',
+              style: TextStyle(color: job.status == 'PickedUp' ? deepGold : muted, fontWeight: job.status == 'PickedUp' ? FontWeight.w600 : null),
+            ),
             const SizedBox(height: 12),
             BusyButton(
               label: 'Make ${job.pieces} ${job.pieces == 1 ? 'tag' : 'tags'}',

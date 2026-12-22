@@ -394,3 +394,29 @@ class _DealTile extends StatelessWidget {
         ),
       );
 }
+
+/// The shopping deals in a row that scrolls sideways, for pages other than the customer's home (the laundry's Home).
+class DealsRow extends StatelessWidget {
+  const DealsRow({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (picks.value == null) picks.load();
+    return ValueListenableBuilder(
+      valueListenable: picks,
+      builder: (context, feed, _) {
+        final deals = feed?.deals ?? const <PickItem>[];
+        if (deals.isEmpty) return const SizedBox.shrink();
+        return SizedBox(
+          height: 84,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: deals.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (_, i) => _DealTile(deals[i]),
+          ),
+        );
+      },
+    );
+  }
+}

@@ -85,6 +85,7 @@ try {
   };
   const deliver = async (o) => {
     await ok('POST', `jobs/${o.id}/accept`, { token: sam.token });
+    await ok('POST', `jobs/${o.id}/tags`, { token: sam.token }); // tags come before cleaning
     for (const from of ['ForPickup', 'PickedUp', 'Washing', 'Ready'])
       await ok('POST', `jobs/${o.id}/advance`, { token: sam.token, body: { from, skipScan: true } });
     const done = await ok('POST', `jobs/${o.id}/advance`, { token: sam.token, body: { from: 'InDelivery', pin: o.deliveryPin, skipScan: true } });

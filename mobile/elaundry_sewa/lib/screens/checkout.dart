@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../models.dart';
+import '../place.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'cart.dart';
@@ -51,6 +55,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   /// Old clothes to give away with this pickup.
   int _donate = 0;
+
+  /// Pay online through Razorpay now, instead of cash on delivery.
+  bool _online = false;
 
   Slot? get _pickupSlot => _now ? _times?.now : _pickup;
 
@@ -125,8 +132,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       'useCoins': _discount > 0,
       'expectedTotal': cart.total - _discount,
       'donatePieces': _donate,
+      'payOnline': _online,
     }));
     cart.clear();
+    // The order waits as "payment pending" until Razorpay says it's paid; its page checks when the customer comes back.
+    if (_online && mounted) await payOnline(context, order.id);
     if (mounted) Navigator.pop(context, order);
   }
 
@@ -212,18 +222,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       ),
                     ),
                   CartSummary(cart, discount: _discount),
-                  const Row(children: [
-                    Icon(Icons.payments_outlined, color: brandTeal),
-                    SizedBox(width: 10),
-                    Expanded(child: Text('Pay in cash on delivery. We count your clothes with you at pickup.')),
-                  ]),
+                  const SectionTitle('Payment'),
+                  PaymentChoice(online: _online, onChanged: (v) => setState(() => _online = v)),
                 ]),
       bottomNavigationBar: addresses == null || _error != null
           ? null
           : SafeArea(
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: BusyButton(label: missing ?? 'Place order · ${rupees(cart.total - _discount)}', onPressed: missing == null ? _place : null),
+                child: BusyButton(label: missing ?? '${_online ? 'Pay' : 'Place order'} · ${rupees(cart.total - _discount)}', onPressed: missing == null ? _place : null),
               ),
             ),
     );
@@ -396,27 +403,61 @@ class AddressForm extends StatefulWidget {
 
 class _AddressFormState extends State<AddressForm> {
   final _form = GlobalKey<FormState>();
-  final _values = <String, String>{};
+  late final _fields = {
+    for (final key in ['street', 'landmark', 'city', 'state', 'pincode', 'contactPhone'])
+      key: TextEditingController(text: key == 'contactPhone' ? session.account?.phone : null),
+  };
   String _label = 'Home';
+  bool _locating = false;
+
+  @override
+  void dispose() {
+    for (final c in _fields.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  /// Fills the form from where the phone is. The customer checks it and adds the house number.
+  Future<void> _useLocation() async {
+    setState(() => _locating = true);
+    try {
+      final place = await Place.ask();
+      final found = await addressAt(place.lat, place.lng);
+      if (!mounted) return;
+      if (found == null) return showMessage(context, "Couldn't find the address here. Please type it.");
+      setState(() {
+        for (final MapEntry(:key, :value) in found.entries) {
+          if (value.isNotEmpty) _fields[key]!.text = value;
+        }
+      });
+      showMessage(context, 'Filled from your location. Check it and add your house or flat number.');
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
-    _form.currentState!.save();
-    final address = Address.fromJson(await api.post('addresses', {..._values, 'label': _label}));
+    final address = Address.fromJson(await api.post('addresses', {
+      for (final MapEntry(:key, :value) in _fields.entries) key: value.text.trim(),
+      'label': _label,
+    }));
     if (mounted) Navigator.pop(context, address);
   }
 
-  Widget _field(String key, String label, {bool optional = false, TextInputType? type, String? initial, Iterable<String>? hints}) => Padding(
+  Widget _field(String key, String label, {bool optional = false, TextInputType? type, Iterable<String>? hints}) => Padding(
         padding: const EdgeInsets.only(bottom: 14),
         child: TextFormField(
-          initialValue: initial,
+          controller: _fields[key],
           decoration: InputDecoration(labelText: optional ? '$label (optional)' : label),
           keyboardType: type,
           autofillHints: hints,
           textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.next,
           validator: (v) => !optional && (v ?? '').trim().isEmpty ? 'Required' : null,
-          onSaved: (v) => _values[key] = v!.trim(),
         ),
       );
 
@@ -438,17 +479,116 @@ class _AddressFormState extends State<AddressForm> {
               selected: {_label},
               onSelectionChanged: (s) => setState(() => _label = s.first),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _locating ? null : _useLocation,
+                icon: _locating
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.my_location_rounded),
+                label: Text(_locating ? 'Finding you…' : 'Use my current location'),
+              ),
+            ),
+            const SizedBox(height: 16),
             _field('street', 'House no. and street', hints: const [AutofillHints.streetAddressLine1]),
             _field('landmark', 'Landmark', optional: true),
             _field('city', 'City', hints: const [AutofillHints.addressCity]),
             _field('state', 'State', hints: const [AutofillHints.addressState]),
             _field('pincode', 'PIN code', type: TextInputType.number, hints: const [AutofillHints.postalCode]),
-            _field('contactPhone', 'Phone for pickup', type: TextInputType.phone, initial: session.account?.phone),
+            _field('contactPhone', 'Phone for pickup', type: TextInputType.phone),
             BusyButton(label: 'Save address', onPressed: _save),
           ]),
         ),
       ),
     );
+  }
+}
+
+/// Opens Razorpay's payment page for an order paid online. The order's page asks the server whether it's paid when the customer comes back.
+Future<void> payOnline(BuildContext context, String orderId) async {
+  try {
+    final link = await api.post('orders/$orderId/pay');
+    if (!await launchUrl(Uri.parse(link['url']), mode: LaunchMode.externalApplication) && context.mounted) {
+      showMessage(context, "Couldn't open the payment page. Tap Pay now on the order to try again.");
+    }
+  } on ApiException catch (e) {
+    if (context.mounted) showMessage(context, e.message);
+  }
+}
+
+/// Cash on delivery or online, as two cards; the chosen one is navy with a gold tick.
+class PaymentChoice extends StatelessWidget {
+  const PaymentChoice({super.key, required this.online, required this.onChanged});
+  final bool online;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget option(bool value, IconData icon, String title, String text) {
+      final on = online == value;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Semantics(
+          selected: on,
+          button: true,
+          child: Pressable(
+            onTap: () => onChanged(value),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                gradient: on
+                    ? const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1A6B72), midnight])
+                    : const LinearGradient(colors: [Colors.white, Color(0xFFF1F4F9)]),
+                border: Border.all(color: on ? const Color(0x40FFFFFF) : hairline),
+                boxShadow: on ? const [BoxShadow(color: Color(0x330B3C42), blurRadius: 14, offset: Offset(0, 6))] : null,
+              ),
+              child: Row(children: [
+                Icon(icon, color: on ? brandYellow : midnight, size: 26),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(title, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: on ? Colors.white : ink)),
+                    const SizedBox(height: 2),
+                    Text(text, style: TextStyle(fontSize: 12.5, color: on ? const Color(0xCCFFFFFF) : muted)),
+                  ]),
+                ),
+                Icon(on ? Icons.check_circle_rounded : Icons.radio_button_off_rounded, color: on ? brandYellow : muted),
+              ]),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(children: [
+      option(false, Icons.payments_outlined, 'Cash on delivery', 'Pay when your clothes come back. We count them with you at pickup.'),
+      option(true, Icons.credit_card_rounded, 'Pay online', 'UPI, card or net banking on Razorpay. Test mode: no real money is taken.'),
+    ]);
+  }
+}
+
+/// The address at a point, from OpenStreetMap, to fill the form. Null when it can't be found.
+Future<Map<String, String>?> addressAt(double lat, double lng) async {
+  try {
+    final response = await http.get(
+      Uri.parse('https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&lat=$lat&lon=$lng'),
+      headers: {'User-Agent': 'eLaundrySewa app', 'Accept-Language': 'en'},
+    ).timeout(const Duration(seconds: 12));
+    if (response.statusCode != 200) return null;
+    final a = (jsonDecode(response.body) as Map<String, dynamic>)['address'] as Map<String, dynamic>?;
+    if (a == null) return null;
+    String join(List<String> keys) => [for (final k in keys) if (a[k] is String) a[k] as String].join(', ');
+    return {
+      'street': join(['house_number', 'building', 'road', 'neighbourhood', 'suburb']),
+      'landmark': join(['amenity', 'shop']),
+      'city': join(['city']).isNotEmpty ? join(['city']) : join(['town']).isNotEmpty ? join(['town']) : join(['village', 'county']),
+      'state': join(['state']),
+      'pincode': join(['postcode']).replaceAll(' ', ''),
+    };
+  } on Exception {
+    return null;
   }
 }

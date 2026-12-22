@@ -31,6 +31,17 @@ namespace ELaundry.Web.Mobile
                 waitingLaundries = await laundries.CountAsync(u => !u.IsActive),
                 openShops = await Shops.Open(_db).CountAsync(),
                 steps = await Dashboards.Steps(orders),
+                // Things waiting on the admin: withdrawals to pay, problems to answer, payments Razorpay refused.
+                withdrawals = new
+                {
+                    count = await _db.Withdrawals.CountAsync(w => w.Status == WithdrawalStatus.Requested),
+                    amount = await _db.Withdrawals.Where(w => w.Status == WithdrawalStatus.Requested).SumAsync(w => (decimal?)w.Amount) ?? 0,
+                },
+                openProblems = await _db.ProblemReports.CountAsync(p => p.Status == ProblemStatus.Open || p.Status == ProblemStatus.InReview),
+                failedTransfers = await _db.RouteTransfers.CountAsync(t => t.Status == TransferStatus.Failed),
+                // Money laundries hold in their wallets: online earnings not withdrawn yet, and prepaid fees.
+                walletsHeld = await _db.WalletEntries.SumAsync(e => (decimal?)e.Amount) ?? 0,
+                feesMonth = month.GetValueOrDefault("platformFees"),
                 recent = recent.Select(o =>
                 {
                     var view = OrderView.From(o, Viewer.Browsing);
@@ -58,11 +69,26 @@ namespace ELaundry.Web.Mobile
             var month = await Dashboards.Month(Db, ReportFor.Laundry, UserId);
             var todayReport = (Dictionary<string, object?>)await Reports.Build(Db, now, now, ReportFor.Laundry, UserId);
             var wallet = await VendorWallet.State(Db, Options, UserId);
+            var rewards = await Rewards.Settings(Db);
             return Ok(new
             {
                 name = shop.Name, logo = Shops.LogoUrl(shop.LaundryId, shop.LogoVersion), open = shop.IsOpen,
                 newOrders = wallet.CanTakeOrders ? await Dashboards.Available(Db, UserId).CountAsync() : 0,
-                wallet = new { on = wallet.On, balance = wallet.Balance, fee = wallet.Fee, ordersLeft = wallet.OrdersLeft, canTakeOrders = wallet.CanTakeOrders },
+                wallet = new
+                {
+                    on = wallet.On, balance = wallet.Balance, fee = wallet.Fee, ordersLeft = wallet.OrdersLeft, canTakeOrders = wallet.CanTakeOrders,
+                    hasPayout = shop.PayoutUpi != null || shop.PayoutAccount != null,
+                    withdrawing = await Db.Withdrawals.Where(w => w.LaundryId == UserId && w.Status == WithdrawalStatus.Requested).Select(w => (decimal?)w.Amount).FirstOrDefaultAsync(),
+                },
+                // Coins, the daily spin and ads, as customers have them.
+                rewards = rewards.IsOn ? new
+                {
+                    balance = await Rewards.Balance(Db, UserId), canSpin = await Rewards.CanSpin(Db, UserId),
+                    rewards.CoinsPerAd, adsLeft = await Rewards.AdsLeft(Db, rewards, UserId),
+                } : null,
+                // Tools for the laundry's business that are on the way; the laundry can ask to hear when one opens.
+                comingSoon = ComingSoon.ForLaundries.Select(f => new { id = f, name = ComingSoon.Features[f] }),
+                asked = await Db.FeatureInterests.Where(f => f.UserId == UserId).Select(f => f.Feature).ToListAsync(),
                 late = await open.CountAsync(o => o.DeliveryTo < now),
                 dueToday = await open.CountAsync(o => o.DeliveryTo >= now && o.DeliveryFrom < tomorrow),
                 pickupsToday = await open.CountAsync(o => o.OrderStatus == OrderStatus.ForPickup && o.PickupFrom < tomorrow),

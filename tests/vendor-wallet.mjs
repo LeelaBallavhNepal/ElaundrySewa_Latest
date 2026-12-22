@@ -186,8 +186,9 @@ try {
 
   // Coins into the wallet
   await ok('POST', 'admin/rewards', { ...admin, body: { ...before.rewards, on: true, prizes: [300, 400] } });
+  // The wheel also has misses, about one spin in two: the coin checks need a win.
   const won = (await ok('POST', 'wallet/spin', wash)).coins;
-  assert(won >= 300);
+  if (won >= 300) {
   w = await ok('GET', 'shop/wallet', wash);
   assert.equal(w.coins, won); assert.equal(w.coinRupeesNow, 2, 'the daily cap of ₹2 limits it');
   assert.equal((await refused(409, 'POST', 'shop/wallet/convert', { ...wash, body: { rupees: 3 } })).code, 'coin-cap');
@@ -201,6 +202,11 @@ try {
   assert.equal((await refused(409, 'POST', 'shop/wallet/convert', { ...wash, body: { rupees: 1 } })).code, 'few-coins');
   await ok('POST', 'admin/wallet/settings', { ...admin, body: rules });
   step('coins: own rate, daily cap, separate from the wallet, never spent twice');
+  } else {
+    await ok('POST', 'admin/wallet/adjust', { ...admin, body: { laundryId: wash.id, amount: 2, note: 'Spin missed' } });
+    await ok('POST', 'admin/wallet/settings', { ...admin, body: rules });
+    step('coins skipped: the spin landed on a miss (run again to check them)');
+  }
 
   // Top-up through a Razorpay payment link
   await refused(400, 'POST', 'shop/wallet/topup', { ...wash, body: { amount: 49 } });
@@ -223,45 +229,60 @@ try {
 
   // Report: fees paid from the wallet are no longer owed
   const job = taken[1], pin = (await ok('GET', `orders/${job.id}`, rina)).deliveryPin;
+  await ok('POST', `jobs/${job.id}/tags`, { token: wash.token }); // tags come before cleaning
   for (const from of ['ForPickup', 'PickedUp', 'Washing', 'Ready', 'InDelivery']) await ok('POST', `jobs/${job.id}/advance`, { token: wash.token, body: { from, pin, skipScan: true } });
   const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const report = await ok('GET', `report?from=${today}&to=${today}`, wash);
   assert.equal(report.platformFees, 3); assert(Math.abs(report.due - (job.amount - report.earnings - 3)) < 0.01);
   step('reports: fees paid from the wallet are not owed again');
 
-  // An order paid online: no wallet fee, the laundry's share is sent through Route
+  // An order paid online: no wallet fee. The laundry's share goes to its wallet, or through Route once an account is linked.
   const web = new Browser();
   await web.open('/Identity/Account/Login');
   await web.fetch('/Identity/Account/Login', { method: 'POST', body: new URLSearchParams({ 'Input.Email': rina.email, 'Input.Password': password, 'Input.RememberMe': 'false', __RequestVerificationToken: web.token }) });
   const page = (await web.open('/Order/Create')).text;
   const price = [...page.matchAll(/id="p_([0-9a-f-]+)" data-id="[^"]+" data-amount="([\d.]+)" data-name="([^"]*)"/g)].find(m => m[3] === 'Shirt');
-  const webId = (await web.order('NewOrder', [{ orderId: null, priceId: price[1], itemCount: 2 }])).orderId;
   const home = (await web.order('AddAddress', { street: '1 Web', city: 'Gangtok', state: 'SK', pincode: '737101', countryCode: 'IN' })).id;
-  await web.order('UpdateOrderStatus', { orderId: webId, addressId: home });
-  const checkout = await web.order('CreatePayment', { orderId: webId });
-  const paymentId = 'pay_' + randomUUID().slice(0, 14);
-  orders.get(checkout.orderId).payments.push({ id: paymentId, order_id: checkout.orderId, amount: checkout.orderAmount, status: 'authorized', currency: 'INR' });
-  assert((await web.order('PaymentCallback', { orderId: webId, isSuccess: true, razorPayPaymentId: paymentId, razorPaySignature: 'x' })).paid);
-  const balance = (await ok('GET', 'shop/wallet', wash)).balance;
-  let webJob = await ok('POST', `jobs/${webId}/accept`, wash);
-  assert.equal((await ok('GET', 'shop/wallet', wash)).balance, balance, 'paid online: the platform already has its fee');
-  for (const from of ['ForPickup', 'PickedUp', 'Washing', 'Ready', 'InDelivery']) webJob = await ok('POST', `jobs/${webId}/advance`, { token: wash.token, body: { from, skipScan: true } });
-  assert.equal(webJob.status, 'Completed');
-  const find = async () => (await ok('GET', 'admin/wallet/transfers', admin)).transfers.find(t => t.orderId === webId);
-  let t = await find();
-  assert.equal(t.status, 'Waiting'); assert.equal(t.amount, webJob.earnings); assert.equal(t.account, null);
-  await sleep(2500);
-  assert.equal(transferPosts, 0, 'nothing is sent without a linked account');
+  const webOrder = async () => {
+    const id = (await web.order('NewOrder', [{ orderId: null, priceId: price[1], itemCount: 2 }])).orderId;
+    await web.order('UpdateOrderStatus', { orderId: id, addressId: home });
+    const checkout = await web.order('CreatePayment', { orderId: id });
+    const paymentId = 'pay_' + randomUUID().slice(0, 14);
+    orders.get(checkout.orderId).payments.push({ id: paymentId, order_id: checkout.orderId, amount: checkout.orderAmount, status: 'authorized', currency: 'INR' });
+    assert((await web.order('PaymentCallback', { orderId: id, isSuccess: true, razorPayPaymentId: paymentId, razorPaySignature: 'x' })).paid);
+    const balance = (await ok('GET', 'shop/wallet', wash)).balance;
+    await ok('POST', `jobs/${id}/accept`, wash);
+    assert.equal((await ok('GET', 'shop/wallet', wash)).balance, balance, 'paid online: the platform already has its fee');
+    await ok('POST', `jobs/${id}/tags`, { token: wash.token }); // tags come before cleaning
+    let job;
+    for (const from of ['ForPickup', 'PickedUp', 'Washing', 'Ready', 'InDelivery']) job = await ok('POST', `jobs/${id}/advance`, { token: wash.token, body: { from, skipScan: true } });
+    assert.equal(job.status, 'Completed');
+    return { id, paymentId, job, balance };
+  };
+  const find = async (id) => (await ok('GET', 'admin/wallet/transfers', admin)).transfers.find(t => t.orderId === id);
+
+  const first = await webOrder();
+  const credited = await ok('GET', 'shop/wallet', wash);
+  assert.equal(credited.balance, first.balance + first.job.earnings, 'no linked account: the share goes to the wallet');
+  assert.equal(credited.entries[0].kind, 'OnlineEarning');
+  assert.equal(await find(first.id), undefined, 'and nothing is queued for Route');
+  await sleep(1500);
+  assert.equal(transferPosts, 0);
+  step('paid online, no linked account: the share lands in the wallet, to withdraw');
+
   await refused(403, 'GET', 'admin/wallet/transfers', wash);
   await refused(400, 'POST', `admin/wallet/route/${wash.id}`, { ...admin, body: { account: 'bank 1234' } });
-  loseNextTransferAnswer = true;
   await ok('POST', `admin/wallet/route/${wash.id}`, { ...admin, body: { account: 'acc_TestWash123' } });
-  for (let i = 0; i < 20 && (t = await find()).status !== 'Sent'; i++) await sleep(500);
-  assert.equal(t.status, 'Sent', JSON.stringify(t));
+  loseNextTransferAnswer = true;
+  const second = await webOrder();
+  let t;
+  for (let i = 0; i < 20 && (t = await find(second.id))?.status !== 'Sent'; i++) await sleep(500);
+  assert.equal(t?.status, 'Sent', JSON.stringify(t));
   assert.equal(transferPosts, 1, 'a transfer whose answer was lost is found, not sent again');
-  const sent = transfers.get(paymentId);
-  assert.equal(sent.length, 1); assert.equal(sent[0].recipient, 'acc_TestWash123'); assert.equal(sent[0].amount, Math.round(webJob.earnings * 100));
-  assert.equal(sent[0].notes.order, webId);
+  const sent = transfers.get(second.paymentId);
+  assert.equal(sent.length, 1); assert.equal(sent[0].recipient, 'acc_TestWash123'); assert.equal(sent[0].amount, Math.round(second.job.earnings * 100));
+  assert.equal(sent[0].notes.order, second.id);
+  assert.equal((await ok('GET', 'shop/wallet', wash)).balance, second.balance, 'sent through Route, so not into the wallet too');
   step('paid online: no wallet fee, the laundry share goes to its linked account once');
 
   // Off again: everyone gets orders

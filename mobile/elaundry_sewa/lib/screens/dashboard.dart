@@ -4,143 +4,577 @@ import '../api.dart';
 import '../models.dart';
 import '../state.dart';
 import '../ui.dart';
+import 'admin_wallet.dart';
+import 'donations_admin.dart';
+import 'friend_games.dart';
+import 'offers_admin.dart';
+import 'picks_admin.dart';
+import 'problems.dart';
+import 'referrals_admin.dart';
+import 'rewards.dart';
+import 'shop_picks.dart';
 import 'vendor_wallet.dart';
 
-/// The dark header of the vendor and admin dashboards: midnight into indigo.
-const dashTop = Color(0xFF0F1D36), _dashBottom = Color(0xFF1E2A5E);
+/// The dark header of the vendor and admin Home: midnight into indigo.
+const dashTop = Color(0xFF0B3C42), _dashBottom = Color(0xFF13565C);
 
-/// The admin's overview of the whole platform.
+/// "Good morning, Asha": the first line of both Home pages.
+String greeting() {
+  final h = DateTime.now().hour;
+  final part = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  final name = session.account?.firstName ?? '';
+  return name.isEmpty ? part : '$part, $name';
+}
+
+/// The admin's Home: what needs them, the money, the tools, and the whole platform's orders.
 class AdminDashboard extends StatelessWidget {
   const AdminDashboard({super.key, required this.openReports, required this.openClients});
   final VoidCallback openReports;
   final void Function({required bool laundries}) openClients;
 
   @override
-  Widget build(BuildContext context) => _Dashboard(
-    path: 'admin/dashboard',
-    header: (d) => [
-      const _Eyebrow('INCOME THIS MONTH', color: champagne),
-      const SizedBox(height: 6),
-      _Hero(rupees(d['incomeMonth'])),
-      const SizedBox(height: 6),
-      _GoldLink('From ${rupees(d['salesMonth'])} in sales  ·  View reports', onTap: openReports),
-      const SizedBox(height: 26),
-      _Figures([
-        ('Orders today', '${d['ordersToday']}', null),
-        ('Shops open', '${d['openShops']}', () => openClients(laundries: true)),
-        ('Laundries', '${d['laundries']}', () => openClients(laundries: true)),
-        ('Customers', '${d['customers']}', () => openClients(laundries: false)),
-      ]),
-    ],
-    body: (d) => [
-      if (d['waitingLaundries'] > 0) _Notice('${_count(d['waitingLaundries'], 'laundry is', 'laundries are')} waiting for your approval', onTap: () => openClients(laundries: true)),
-      const _Eyebrow('OPEN ORDERS'),
-      const SizedBox(height: 12),
-      _Stepper(d['steps'], unassigned: true),
-      const SizedBox(height: 30),
-      const _Eyebrow('LATEST ORDERS'),
-      const SizedBox(height: 12),
-      if ((d['recent'] as List).isEmpty) const Text('No orders yet.', style: TextStyle(color: muted)),
-      for (final o in d['recent'])
-        if (Order.fromJson(o) case final order) OrderCard(order: order, subtitle: [?order.customer, ?order.shop].join(' · '), onTap: null),
-    ],
-  );
+  Widget build(BuildContext context) {
+    Future<void> open(Widget screen, VoidCallback reload) async {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+      reload();
+    }
+
+    return _Dashboard(
+      path: 'admin/dashboard',
+      header: (d, _) => [
+        Text(greeting(), style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 14, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 20),
+        const _Eyebrow('INCOME THIS MONTH', color: champagne),
+        const SizedBox(height: 6),
+        _Hero(rupees(d['incomeMonth'])),
+        const SizedBox(height: 6),
+        _GoldLink('From ${rupees(d['salesMonth'])} in sales  ·  View reports', onTap: openReports),
+        const SizedBox(height: 26),
+        _Figures([
+          ('Orders today', '${d['ordersToday']}', null),
+          ('Shops open', '${d['openShops']}', () => openClients(laundries: true)),
+          ('Laundries', '${d['laundries']}', () => openClients(laundries: true)),
+          ('Customers', '${d['customers']}', () => openClients(laundries: false)),
+        ]),
+      ],
+      body: (d, reload) {
+        final w = d['withdrawals'] ?? const {'count': 0, 'amount': 0};
+        final todo = [
+          if (d['waitingLaundries'] > 0)
+            _Todo(Icons.storefront_outlined, '${_count(d['waitingLaundries'], 'laundry is', 'laundries are')} waiting for approval', () => openClients(laundries: true)),
+          if (w['count'] > 0)
+            _Todo(Icons.account_balance_outlined, '${_count(w['count'], 'withdrawal', 'withdrawals')} to pay · ${rupees(w['amount'])}',
+                () => open(const WalletAdminScreen(withdrawals: true), reload)),
+          if ((d['openProblems'] ?? 0) > 0)
+            _Todo(Icons.report_problem_outlined, '${_count(d['openProblems'], 'problem report', 'problem reports')} to answer',
+                () => open(const ProblemsListScreen(base: 'admin/problems'), reload)),
+          if ((d['failedTransfers'] ?? 0) > 0)
+            _Todo(Icons.sync_problem_rounded, '${_count(d['failedTransfers'], 'Route payout', 'Route payouts')} failed', () => open(const WalletAdminScreen(), reload)),
+        ];
+        return [
+          const _Eyebrow('NEEDS YOU'),
+          const SizedBox(height: 10),
+          if (todo.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Row(children: [
+                Icon(Icons.check_circle_rounded, color: Color(0xFF1B7F4B)),
+                SizedBox(width: 10),
+                Text('All caught up', style: TextStyle(color: ink, fontWeight: FontWeight.w600)),
+              ]),
+            )
+          else
+            Container(
+              decoration: softCard(),
+              child: Column(children: [
+                for (final (i, t) in todo.indexed) ...[if (i > 0) const Divider(height: 1, indent: 56, color: hairline), t],
+              ]),
+            ),
+          const SizedBox(height: 18),
+          GlassPanel(
+            child: Row(children: [
+              _Money('Platform fees', rupees(d['feesMonth'] ?? 0), 'this month'),
+              Container(width: 1, height: 40, color: const Color(0x26FFFFFF)),
+              _Money('Laundry wallets', rupees(d['walletsHeld'] ?? 0), 'held for laundries'),
+            ]),
+          ),
+          const SizedBox(height: 26),
+          const _Eyebrow('TOOLS'),
+          const SizedBox(height: 12),
+          _ToolGrid([
+            (Icons.account_balance_wallet_outlined, 'Wallets', () => open(WalletAdminScreen(withdrawals: w['count'] > 0), reload)),
+            (Icons.campaign_outlined, 'Offers and ads', () => open(const OffersAdminScreen(), reload)),
+            (Icons.shopping_bag_outlined, 'Shopping picks', () => open(const PicksAdminScreen(), reload)),
+            (Icons.volunteer_activism_outlined, 'Donations', () => open(const DonationsAdminScreen(), reload)),
+            (Icons.group_add_outlined, 'Referrals', () => open(const ReferralsAdminScreen(), reload)),
+            (Icons.report_problem_outlined, 'Problems', () => open(const ProblemsListScreen(base: 'admin/problems'), reload)),
+          ]),
+          const SizedBox(height: 28),
+          const _Eyebrow('OPEN ORDERS'),
+          const SizedBox(height: 12),
+          _Stepper(d['steps'], unassigned: true),
+          const SizedBox(height: 30),
+          const _Eyebrow('LATEST ORDERS'),
+          const SizedBox(height: 12),
+          if ((d['recent'] as List).isEmpty) const Text('No orders yet.', style: TextStyle(color: muted)),
+          for (final o in d['recent'])
+            if (Order.fromJson(o) case final order) OrderCard(order: order, subtitle: [?order.customer, ?order.shop].join(' · '), onTap: null),
+        ];
+      },
+    );
+  }
 }
 
-/// What a laundry needs to do today. Only its own orders.
+/// The laundry's Home: today's work and money, the wallet, ways to earn coins, and more than laundry.
 class LaundryDashboard extends StatelessWidget {
   const LaundryDashboard({super.key, required this.openNew, required this.openJobs, required this.openShop, required this.walkIn, required this.scanTag});
   final VoidCallback openNew, openJobs, openShop, walkIn, scanTag;
 
   @override
-  Widget build(BuildContext context) => _Dashboard(
-    path: 'shop/dashboard',
-    header: (d) => [
-      InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: openShop,
-        child: Row(
-          children: [
+  Widget build(BuildContext context) {
+    Future<void> open(Widget screen, VoidCallback reload) async {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+      reload();
+    }
+
+    Future<void> spin(VoidCallback reload) async {
+      try {
+        final w = await api.wallet();
+        if (context.mounted) await open(SpinScreen(w.wheel), reload);
+      } on ApiException catch (e) {
+        if (context.mounted) showMessage(context, e.message);
+      }
+    }
+
+    return _Dashboard(
+      path: 'shop/dashboard',
+      header: (d, _) => [
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: openShop,
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(1.5),
+                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: champagne.withValues(alpha: .7))),
+                child: ClipOval(child: ShopLogo(d['logo'], size: 38)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(greeting(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12.5)),
+                    Text(
+                      d['name'],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .1),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.white.withValues(alpha: .2)),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(color: d['open'] ? const Color(0xFF4ADE80) : const Color(0xFFFBBF24), shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(d['open'] ? 'Open' : 'Closed', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+                ]),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 26),
+        const _Eyebrow('EARNED TODAY', color: champagne),
+        const SizedBox(height: 6),
+        _Hero(rupees(d['earnedToday'])),
+        const SizedBox(height: 6),
+        _GoldLink('${rupees(d['earnedMonth'])} this month'),
+        const SizedBox(height: 26),
+        _Figures([
+          ('New orders', '${d['newOrders']}', openNew),
+          ('Due today', '${d['dueToday']}', openJobs),
+          ('Pickups today', '${d['pickupsToday']}', openJobs),
+        ]),
+      ],
+      body: (d, reload) {
+        final wallet = d['wallet'] as Map;
+        final rewards = d['rewards'] as Map?;
+        final asked = {...(d['asked'] as List? ?? const []).cast<String>()};
+        return [
+          if (wallet['on'] == true && wallet['canTakeOrders'] != true)
+            _Notice('Your wallet is low. Add money or use coins to get new orders.', onTap: () => open(const FeeWalletScreen(), reload)),
+          if (!(d['open'] as bool)) _Notice("Your shop is closed, so customers can't find it.", onTap: openShop),
+          if (d['late'] > 0) _Notice('${_count(d['late'], 'order is', 'orders are')} past the promised time', onTap: openJobs),
+          _HomeWallet(wallet, onTap: () => open(const FeeWalletScreen(), reload)),
+          const SizedBox(height: 22),
+          _Shortcuts([
+            (Icons.add_rounded, 'Walk-in', walkIn),
+            (Icons.qr_code_scanner_rounded, 'Find by tag', scanTag),
+            (Icons.storefront_outlined, 'My shop', openShop),
+            (Icons.account_balance_outlined, 'Withdraw', () => open(const FeeWalletScreen(), reload)),
+          ]),
+          const SizedBox(height: 30),
+          Row(
+            children: [
+              const Expanded(child: _Eyebrow('MY OPEN JOBS')),
+              _GoldLink('See all', onTap: openJobs, dark: true),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _Stepper(d['steps'], onTap: openJobs),
+          if (rewards != null) ...[
+            const SizedBox(height: 30),
+            Row(children: [
+              const Expanded(child: _Eyebrow('PLAY AND EARN')),
+              _GoldLink('${rewards['balance']} coins', onTap: () => open(const FeeWalletScreen(), reload), dark: true),
+            ]),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                child: _EarnTile(
+                  icon: Icons.casino_rounded,
+                  title: 'Spin the wheel',
+                  text: rewards['canSpin'] == true ? 'Free spin ready' : 'Back tomorrow',
+                  onTap: rewards['canSpin'] == true ? () => spin(reload) : null,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _EarnTile(
+                  icon: Icons.smart_display_rounded,
+                  title: 'Watch an ad',
+                  text: (rewards['adsLeft'] ?? 0) > 0 ? '+${rewards['coinsPerAd']} coins · ${rewards['adsLeft']} left' : 'No more today',
+                  onTap: (rewards['adsLeft'] ?? 0) > 0 ? () => open(const AdScreen(), reload) : null,
+                ),
+              ),
+            ]),
+          ],
+          const SizedBox(height: 18),
+          const _GamesBanner(),
+          const _DealsSection(),
+          const SizedBox(height: 26),
+          const _Eyebrow('GROW YOUR BUSINESS'),
+          const SizedBox(height: 4),
+          const Text('More than laundry orders: tools we are building for laundry owners.', style: TextStyle(color: muted, fontSize: 13)),
+          const SizedBox(height: 12),
+          for (final f in d['comingSoon'] ?? const [])
+            _ComingSoonRow(id: f['id'], name: f['name'], asked: asked.contains(f['id']), onAsked: reload),
+          const SizedBox(height: 8),
+        ];
+      },
+    );
+  }
+}
+
+/// One thing waiting on the admin, as a row with an icon.
+class _Todo extends StatelessWidget {
+  const _Todo(this.icon, this.text, this.onTap);
+  final IconData icon;
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        onTap: onTap,
+        leading: CircleAvatar(backgroundColor: const Color(0xFFFFF3D6), child: Icon(icon, color: deepGold, size: 20)),
+        title: Text(text, style: const TextStyle(color: ink, fontWeight: FontWeight.w600, fontSize: 14)),
+        trailing: const Icon(Icons.chevron_right_rounded, color: muted),
+      );
+}
+
+/// Navy glass: a gradient card with a light rim, for money on the white page.
+class GlassPanel extends StatelessWidget {
+  const GlassPanel({super.key, required this.child, this.onTap});
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final panel = Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1A6B72), Color(0xFF0F4E55), midnight]),
+        border: Border.all(color: const Color(0x40FFFFFF)),
+        boxShadow: const [BoxShadow(color: Color(0x330B3C42), blurRadius: 18, offset: Offset(0, 8))],
+      ),
+      child: child,
+    );
+    return onTap == null ? panel : Pressable(onTap: onTap, child: panel);
+  }
+}
+
+/// A figure on a glass panel.
+class _Money extends StatelessWidget {
+  const _Money(this.label, this.value, this.note);
+  final String label, value, note;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label.toUpperCase(), style: const TextStyle(color: brandYellow, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+            const SizedBox(height: 4),
+            FittedBox(fit: BoxFit.scaleDown, child: Text(value, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800))),
+            Text(note, style: const TextStyle(color: Color(0x99FFFFFF), fontSize: 11.5)),
+          ]),
+        ),
+      );
+}
+
+/// The laundry's wallet on Home: balance, what the fee leaves, and any withdrawal on its way.
+class _HomeWallet extends StatelessWidget {
+  const _HomeWallet(this.wallet, {required this.onTap});
+  final Map wallet;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = wallet['on'] == true;
+    final withdrawing = wallet['withdrawing'];
+    final line = withdrawing != null && withdrawing > 0
+        ? '${rupees(withdrawing)} withdrawal on its way'
+        : wallet['hasPayout'] != true
+            ? 'Add your UPI or bank to withdraw'
+            : !on
+                ? 'Platform fee is not charged yet'
+                : wallet['ordersLeft'] == null
+                    ? 'Fees covered'
+                    : 'Fees covered for ${_count(wallet['ordersLeft'], 'order', 'orders')}';
+    return GlassPanel(
+      onTap: onTap,
+      child: Row(children: [
+        Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: .1), border: Border.all(color: brandYellow.withValues(alpha: .6))),
+          alignment: Alignment.center,
+          child: const Icon(Icons.account_balance_wallet_rounded, color: brandYellow, size: 22),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('WALLET', style: TextStyle(color: brandYellow, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 1.4)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(rupees(wallet['balance']), style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -.4)),
+            ),
+            Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12.5)),
+          ]),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xFFF1DCA8), champagne]),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: const Text('Open', style: TextStyle(color: midnight, fontWeight: FontWeight.w800, fontSize: 13)),
+        ),
+      ]),
+    );
+  }
+}
+
+/// A way to earn coins, as a glassy tile. Greyed when there is nothing to do today.
+class _EarnTile extends StatelessWidget {
+  const _EarnTile({required this.icon, required this.title, required this.text, this.onTap});
+  final IconData icon;
+  final String title, text;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+        opacity: onTap == null ? .55 : 1,
+        child: Pressable(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Colors.white, Color(0xFFEEF4F3)]),
+              border: Border.all(color: hairline),
+              boxShadow: const [BoxShadow(color: Color(0x140B3C42), blurRadius: 12, offset: Offset(0, 4))],
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: const BoxDecoration(shape: BoxShape.circle, color: midnight),
+                alignment: Alignment.center,
+                child: Icon(icon, color: brandYellow, size: 20),
+              ),
+              const SizedBox(height: 10),
+              Text(title, style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 14)),
+              Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: muted, fontSize: 12)),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Friends' games, one a day, as on the customer's home.
+class _GamesBanner extends StatelessWidget {
+  const _GamesBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    if (picks.value == null) picks.load();
+    return ValueListenableBuilder(
+      valueListenable: picks,
+      builder: (context, feed, _) {
+        final games = [for (final g in feed?.games ?? const <FriendGame>[]) if (g.link != null) g];
+        if (games.isEmpty) return const SizedBox.shrink();
+        return Padding(padding: const EdgeInsets.only(top: 12), child: HomeGameBanner(games: games));
+      },
+    );
+  }
+}
+
+/// Shopping deals from our partners, when there are some.
+class _DealsSection extends StatelessWidget {
+  const _DealsSection();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: picks,
+        builder: (context, feed, _) {
+          if (feed == null || feed.deals.isEmpty) return const SizedBox.shrink();
+          return const Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SizedBox(height: 26),
+            _Eyebrow('DEALS FOR YOU'),
+            SizedBox(height: 12),
+            DealsRow(),
+          ]);
+        },
+      );
+}
+
+/// A tool on the way. The laundry taps to hear when it opens.
+class _ComingSoonRow extends StatelessWidget {
+  const _ComingSoonRow({required this.id, required this.name, required this.asked, required this.onAsked});
+  final String id, name;
+  final bool asked;
+  final VoidCallback onAsked;
+
+  static const _icons = {
+    'supplies': Icons.inventory_2_outlined,
+    'loans': Icons.savings_outlined,
+    'staff': Icons.badge_outlined,
+    'website': Icons.language_rounded,
+  };
+
+  static const _texts = {
+    'supplies': 'Detergent, hangers and bags at wholesale prices',
+    'loans': 'Quick loans for machines and a bigger shop',
+    'staff': 'Attendance, salaries and riders in one place',
+    'website': 'A web page for your shop, with online booking',
+  };
+
+  Future<void> _ask(BuildContext context) async {
+    try {
+      final result = await api.post('interest/$id');
+      if (context.mounted) showMessage(context, result['message']);
+      onAsked();
+    } on ApiException catch (e) {
+      if (context.mounted) showMessage(context, e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+          decoration: softCard(radius: 18),
+          child: Row(children: [
             Container(
-              padding: const EdgeInsets.all(1.5),
-              decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: champagne.withValues(alpha: .7))),
-              child: ClipOval(child: ShopLogo(d['logo'], size: 38)),
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), color: const Color(0xFFEEF4F3)),
+              alignment: Alignment.center,
+              child: Icon(_icons[id] ?? Icons.auto_awesome_rounded, color: midnight),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    d['name'],
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Flexible(child: Text(name, style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 14))),
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(color: brandYellow, borderRadius: BorderRadius.circular(6)),
+                    child: const Text('SOON', style: TextStyle(color: midnight, fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: .6)),
                   ),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(color: d['open'] ? const Color(0xFF4ADE80) : const Color(0xFFFBBF24), shape: BoxShape.circle),
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          d['open'] ? 'Open for orders' : "Closed. Customers can't find your shop.",
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12.5),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                ]),
+                if (_texts[id] case final text?) Text(text, style: const TextStyle(color: muted, fontSize: 12)),
+              ]),
             ),
-            const Icon(Icons.chevron_right_rounded, color: Color(0x80FFFFFF)),
-          ],
+            asked
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Icon(Icons.notifications_active_rounded, color: deepGold, semanticLabel: "We'll let you know"),
+                  )
+                : TextButton(onPressed: () => _ask(context), child: const Text('Notify me')),
+          ]),
         ),
-      ),
-      const SizedBox(height: 26),
-      const _Eyebrow('EARNED TODAY', color: champagne),
-      const SizedBox(height: 6),
-      _Hero(rupees(d['earnedToday'])),
-      const SizedBox(height: 6),
-      _GoldLink('${rupees(d['earnedMonth'])} this month'),
-      const SizedBox(height: 26),
-      _Figures([
-        ('New orders', '${d['newOrders']}', openNew),
-        ('Due today', '${d['dueToday']}', openJobs),
-        ('Pickups today', '${d['pickupsToday']}', openJobs),
-      ]),
-    ],
-    body: (d) => [
-      if (d['wallet'] case {'on': true} && final wallet) ...[
-        if (wallet['canTakeOrders'] != true) _Notice('Your fee wallet is low. Add money or use coins to get new orders.', onTap: () => openFeeWallet(context)),
-        _WalletCard(wallet, onTap: () => openFeeWallet(context)),
-        const SizedBox(height: 14),
-      ],
-      if (d['late'] > 0) _Notice('${_count(d['late'], 'order is', 'orders are')} past the promised time', onTap: openJobs),
-      const SizedBox(height: 10),
-      _Shortcuts([
-        (Icons.add_rounded, 'Walk-in', walkIn),
-        (Icons.qr_code_scanner_rounded, 'Find by tag', scanTag),
-        (Icons.storefront_outlined, 'My shop', openShop),
-        if (d['wallet'] case {'on': true}) (Icons.account_balance_wallet_outlined, 'Fee wallet', () => openFeeWallet(context)),
-      ]),
-      const SizedBox(height: 30),
-      Row(
-        children: [
-          const Expanded(child: _Eyebrow('MY OPEN JOBS')),
-          _GoldLink('See all', onTap: openJobs, dark: true),
-        ],
-      ),
-      const SizedBox(height: 12),
-      _Stepper(d['steps'], onTap: openJobs),
-    ],
-  );
+      );
+}
+
+/// Tools as glassy tiles, three to a row.
+class _ToolGrid extends StatelessWidget {
+  const _ToolGrid(this.tools);
+  final List<(IconData, String, VoidCallback)> tools;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) {
+          final width = (box.maxWidth - 20) / 3;
+          return Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final (icon, label, onTap) in tools)
+              SizedBox(
+                width: width,
+                child: Pressable(
+                  onTap: onTap,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(18),
+                      gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white, Color(0xFFEEF4F3)]),
+                      border: Border.all(color: hairline),
+                    ),
+                    child: Column(children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: const BoxDecoration(shape: BoxShape.circle, color: midnight),
+                        alignment: Alignment.center,
+                        child: Icon(icon, color: brandYellow, size: 20),
+                      ),
+                      const SizedBox(height: 8),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(label, maxLines: 1, style: const TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 12.5)),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+          ]);
+        },
+      );
 }
 
 String _count(int n, String one, String many) => '$n ${n == 1 ? one : many}';
@@ -149,7 +583,7 @@ String _count(int n, String one, String many) => '$n ${n == 1 ? one : many}';
 class _Dashboard extends StatefulWidget {
   const _Dashboard({required this.path, required this.header, required this.body});
   final String path;
-  final List<Widget> Function(Json) header, body;
+  final List<Widget> Function(Json data, VoidCallback reload) header, body;
 
   @override
   State<_Dashboard> createState() => _DashboardState();
@@ -213,7 +647,7 @@ class _DashboardState extends State<_Dashboard> {
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(22, 8, 22, 48),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.header(_data!)),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.header(_data!, _load)),
                   ),
                 ],
               ),
@@ -227,7 +661,7 @@ class _DashboardState extends State<_Dashboard> {
                   borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
                 ),
                 padding: const EdgeInsets.fromLTRB(20, 26, 20, 24),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.body(_data!)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.body(_data!, _load)),
               ),
             ),
           ],
@@ -379,54 +813,6 @@ class _Notice extends StatelessWidget {
   );
 }
 
-/// The laundry's fee wallet as a soft card.
-class _WalletCard extends StatelessWidget {
-  const _WalletCard(this.wallet, {required this.onTap});
-  final Map wallet;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Pressable(
-    onTap: onTap,
-    child: Container(
-      padding: const EdgeInsets.all(18),
-      decoration: softCard(),
-      child: Row(
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: const BoxDecoration(color: dashTop, shape: BoxShape.circle),
-            alignment: Alignment.center,
-            child: const Icon(Icons.account_balance_wallet_outlined, color: champagne, size: 22),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const _Eyebrow('FEE WALLET'),
-                const SizedBox(height: 2),
-                Text(
-                  rupees(wallet['balance']),
-                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: ink, letterSpacing: -.3),
-                ),
-              ],
-            ),
-          ),
-          Text(
-            wallet['ordersLeft'] == null ? 'Open' : 'Enough for\n${_count(wallet['ordersLeft'], 'order', 'orders')}',
-            textAlign: TextAlign.right,
-            style: const TextStyle(color: muted, fontSize: 12.5, height: 1.3),
-          ),
-          const SizedBox(width: 4),
-          const Icon(Icons.chevron_right_rounded, color: muted),
-        ],
-      ),
-    ),
-  );
-}
-
 /// Line-icon buttons for the things a laundry does most.
 class _Shortcuts extends StatelessWidget {
   const _Shortcuts(this.items);
@@ -449,7 +835,7 @@ class _Shortcuts extends StatelessWidget {
                     color: Colors.white,
                     shape: BoxShape.circle,
                     border: Border.all(color: hairline),
-                    boxShadow: const [BoxShadow(color: Color(0x140F1D36), blurRadius: 12, offset: Offset(0, 4))],
+                    boxShadow: const [BoxShadow(color: Color(0x140B3C42), blurRadius: 12, offset: Offset(0, 4))],
                   ),
                   alignment: Alignment.center,
                   child: Icon(icon, color: midnight, size: 24),

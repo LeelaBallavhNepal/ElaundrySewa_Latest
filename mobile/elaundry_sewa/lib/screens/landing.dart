@@ -1,21 +1,18 @@
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
-import '../art.dart';
+import '../photos.dart';
 import '../ui.dart';
+import 'auth_look.dart';
 import 'sign_in.dart';
 
 /// The first page for someone who isn't signed in: what eLaundry Sewa does, and the way in.
 class LandingScreen extends StatelessWidget {
   const LandingScreen({super.key});
 
-  static const _services = [
-    (Icons.local_laundry_service_outlined, 'Wash & fold'),
-    (Icons.dry_cleaning_outlined, 'Dry clean'),
-    (Icons.iron_outlined, 'Ironing'),
-    (Icons.snowshoeing_outlined, 'Shoe care'),
-  ];
-
-  static const _steps = [(Art.tshirt, 'Scan your\nclothes'), (Art.calendar, 'Book now or\nschedule'), (Art.truck, 'Track it to\nyour door')];
+  static const _services = ['Wash & fold', 'Dry clean', 'Ironing', 'Shoe care'];
 
   void _open(BuildContext context, {bool register = false, bool servicer = false}) => Navigator.push(
     context,
@@ -26,150 +23,147 @@ class LandingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
-    return Scaffold(
-      backgroundColor: midnight,
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF1A2E52), midnight]),
-              ),
-              padding: EdgeInsets.fromLTRB(24, top + 16, 24, 28),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Image.asset('assets/logo-on-dark.png', height: 24, semanticLabel: 'eLaundry Sewa'),
-                  const SizedBox(height: 20),
-                  const Center(child: _Hero()),
-                  const SizedBox(height: 26),
-                  const Text(
-                    'Your laundry,\npicked up from your door',
-                    style: TextStyle(color: ivory, fontSize: 30, height: 1.15, fontWeight: FontWeight.w800, letterSpacing: -.8),
-                  ),
-                  const SizedBox(height: 10),
-                  const Text('Choose a laundry near you, scan your clothes and we bring them back fresh.', style: TextStyle(color: Color(0xBFF8F4EC), fontSize: 15, height: 1.45)),
-                  const SizedBox(height: 16),
-                  Text(
-                    [for (final (_, label) in _services) label].join('  ·  '),
-                    style: const TextStyle(color: champagne, fontWeight: FontWeight.w600, fontSize: 13),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Container(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-              ),
-              padding: EdgeInsets.fromLTRB(24, 22, 24, MediaQuery.paddingOf(context).bottom + 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'HOW IT WORKS',
-                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1.4, color: deepGold),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final (icon, title) in _steps)
-                        Expanded(
-                          child: Column(
-                            children: [
-                              Container(
-                                width: 48,
-                                height: 48,
-                                decoration: BoxDecoration(color: ivory, borderRadius: BorderRadius.circular(14)),
-                                alignment: Alignment.center,
-                                child: ArtImage(icon, size: 32),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                title,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, height: 1.3, color: ink),
-                              ),
-                            ],
+    final pad = MediaQuery.paddingOf(context);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: authTeal,
+        body: Stack(
+          children: [
+            const Positioned.fill(child: SilkBackdrop()),
+            // One screen, never scrolled: the top part shrinks to fit what the card leaves, on any phone and text size.
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final picture = math.min(box.maxWidth * .86, box.maxHeight * .66);
+                      return Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Positioned(
+                            right: -picture * .14,
+                            top: pad.top + 44,
+                            child: Photo(Photos.basket, size: picture),
                           ),
+                          // Darkens the bottom of the picture so the words stay readable over it.
+                          const Positioned.fill(
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [Color(0x000A454A), Color(0xD90A454A)],
+                                    stops: [.42, .78],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: 24,
+                            top: pad.top + 22,
+                            child: Image.asset('assets/logo-on-dark.png', height: 30, semanticLabel: 'eLaundry Sewa'),
+                          ),
+                          Positioned(
+                            left: 24,
+                            right: 20,
+                            bottom: 30,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(maxHeight: math.max(0, box.maxHeight - pad.top - 80)),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.bottomLeft,
+                                child: SizedBox(
+                                  width: box.maxWidth - 44,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      // Two lines however wide the font: the headline shrinks rather than wrap.
+                                      const FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          'Your laundry,\npicked up from your door',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 32,
+                                            height: 1.12,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: -.8,
+                                            shadows: [Shadow(color: Color(0x66000000), blurRadius: 12)],
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      const GoldStroke(width: 160),
+                                      const SizedBox(height: 14),
+                                      const Text(
+                                        'Choose a laundry near you, scan your clothes and we bring them back fresh.',
+                                        style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 16, height: 1.4),
+                                      ),
+                                      const SizedBox(height: 16),
+                                      Text(
+                                        _services.join('  ·  '),
+                                        style: const TextStyle(color: brandYellow, fontWeight: FontWeight.w700, fontSize: 14.5),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 6),
+                  decoration: authCard(),
+                  padding: EdgeInsets.fromLTRB(22, 26, 22, pad.bottom + 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'HOW IT WORKS',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, letterSpacing: 2.2, color: deepGold),
+                      ),
+                      const SizedBox(height: 16),
+                      const HowItWorks(),
+                      const SizedBox(height: 22),
+                      GoldButton(label: 'Get started', onPressed: () => _open(context, register: true)),
+                      const SizedBox(height: 14),
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(56),
+                          side: const BorderSide(color: authInk, width: 1.6),
+                          foregroundColor: authInk,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                          textStyle: const TextStyle(fontFamily: brandFont, fontSize: 17, fontWeight: FontWeight.w800),
                         ),
+                        onPressed: () => _open(context),
+                        child: const Text('I have an account'),
+                      ),
+                      const SizedBox(height: 6),
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: const Color(0xFFA8741F),
+                          textStyle: const TextStyle(fontFamily: brandFont, fontSize: 15.5, fontWeight: FontWeight.w700),
+                        ),
+                        onPressed: () => _open(context, register: true, servicer: true),
+                        child: const Text('Run a laundry? Join as a partner'),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 20),
-                  const Spacer(),
-                  FilledButton(onPressed: () => _open(context, register: true), child: const Text('Get started')),
-                  const SizedBox(height: 10),
-                  OutlinedButton(onPressed: () => _open(context), child: const Text('I have an account')),
-                  const SizedBox(height: 6),
-                  TextButton(onPressed: () => _open(context, register: true, servicer: true), child: const Text('Run a laundry? Join as a partner')),
-                ],
-              ),
+                ),
+              ],
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
-}
-
-/// The mark inside thin gold rings that fade outwards, easing in when the page opens.
-class _Hero extends StatelessWidget {
-  const _Hero();
-
-  @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0, end: 1),
-    duration: const Duration(milliseconds: 900),
-    curve: Curves.easeOutCubic,
-    builder: (context, t, _) => SizedBox(
-      width: 220,
-      height: 176,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          for (final (size, alpha) in [(216.0, .12), (168.0, .22), (122.0, .4)])
-            Transform.scale(
-              scale: .85 + .15 * t,
-              child: Container(
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: champagne.withValues(alpha: alpha * t), width: 1),
-                ),
-              ),
-            ),
-          Container(
-            width: 122,
-            height: 122,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [
-                  champagne.withValues(alpha: .18 * t),
-                  champagne.withValues(alpha: 0),
-                ],
-              ),
-            ),
-          ),
-          Opacity(opacity: t, child: const BrandMark(size: 84, onDark: true)),
-          // 3D clothes drift in around the mark.
-          for (final (art, x, y, size) in const [(Art.tshirt, 0.0, 6.0, 50.0), (Art.bubbles, 174.0, 0.0, 44.0), (Art.basket, 2.0, 112.0, 58.0), (Art.sparkles, 180.0, 122.0, 36.0)])
-            Positioned(
-              left: x,
-              top: y + 12 * (1 - t),
-              child: Opacity(
-                opacity: t,
-                child: ArtImage(art, size: size),
-              ),
-            ),
-        ],
-      ),
-    ),
-  );
 }

@@ -45,6 +45,8 @@ namespace ELaundry.Web.Mobile
         public double? ExpectedTotal { get; set; }
         /// <summary>Pay part of it with coins, as much as the rules allow.</summary>
         public bool UseCoins { get; set; }
+        /// <summary>Pay online through Razorpay instead of cash on delivery.</summary>
+        public bool PayOnline { get; set; }
         /// <summary>Old clothes to give away, collected with this pickup.</summary>
         [Range(0, Donations.MostPieces, ErrorMessage = "You can donate up to 30 pieces with one pickup.")] public int DonatePieces { get; set; }
     }
@@ -176,7 +178,8 @@ namespace ELaundry.Web.Mobile
         public async Task<IActionResult> PlaceOrder(PlaceOrderRequest input, [FromServices] NewOrderAlerts alerts)
         {
             var placed = await OrderPlacement.Place(_db, _options, input, UserId, UserId);
-            if (placed.Error == null && placed.Created) alerts.Queue(input.Id);
+            // An order paid online alerts the laundries once it is paid.
+            if (placed.Error == null && placed.Created && !input.PayOnline) alerts.Queue(input.Id);
             return placed.Error == null ? await Order(input.Id) : StatusCode(placed.Status, new { message = placed.Error, code = placed.Code });
         }
 
@@ -200,10 +203,12 @@ namespace ELaundry.Web.Mobile
         [HttpPost("orders/{id}/cancel")]
         public async Task<IActionResult> Cancel(Guid id, [FromServices] Notifier notify)
         {
-            // Orders paid on the website need a refund, so they can't be cancelled here.
-            if (!await _db.Orders.AnyAsync(o => o.Id == id && o.User.Id == UserId && o.PaymentMethod != null))
+            // Orders already paid online need a refund, so they can't be cancelled here.
+            var method = await _db.Orders.Where(o => o.Id == id && o.User.Id == UserId).Select(o => new { o.PaymentMethod }).SingleOrDefaultAsync();
+            if (method?.PaymentMethod == null)
                 return NotFound(new { message = "This order can't be cancelled in the app." });
-            foreach (var from in new[] { OrderStatus.Confirmed, OrderStatus.ForPickup })
+            var froms = method.PaymentMethod == AppPayments.Online ? AppPayments.Unpaid : new[] { OrderStatus.Confirmed, OrderStatus.ForPickup };
+            foreach (var from in froms)
                 if (await OrderFlow.Move(_db, id, from, OrderStatus.Cancelled, UserId))
                 {
                     await notify.OrderMoved(_db, id, OrderStatus.Cancelled, UserId);

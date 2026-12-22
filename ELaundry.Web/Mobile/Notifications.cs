@@ -138,6 +138,8 @@ namespace ELaundry.Web.Mobile
             var pieces = o.Pieces == 1 ? "1 piece" : $"{o.Pieces} pieces";
             return to switch
             {
+                // Only an order paid online reaches this step by a move: cash orders start here.
+                OrderStatus.Confirmed => ("Payment received 💳", $"{n} is paid. We've sent it to {shop}.", "track"),
                 OrderStatus.ForPickup => ("Your laundry is in good hands 🧺",
                     o.PickupNow ? $"{shop} accepted {n}. A rider will come by {Time(o.PickupTo ?? DateTime.Now)}." : $"{shop} accepted {n}. Pickup {Slot(o.PickupFrom, o.PickupTo)}.", "track"),
                 OrderStatus.PickedUp => o.AtCounter
@@ -167,12 +169,20 @@ namespace ELaundry.Web.Mobile
         public Task WalletLow(ApplicationDbContext db, string laundryId, string message) =>
             Add(db, laundryId, "alert", "Fee wallet running low 🪫", message, PushChannel.Alerts, action: "wallet");
 
-        public async Task LaundrySignedUp(ApplicationDbContext db, string name)
+        public Task LaundrySignedUp(ApplicationDbContext db, string name) =>
+            ToAdmins(db, "New laundry wants in 🏪", $"{name} signed up and is waiting for your approval.", "approvals");
+
+        /// <summary>An alert for every admin, for example a laundry waiting for approval or a withdrawal to pay.</summary>
+        public async Task ToAdmins(ApplicationDbContext db, string title, string body, string action)
         {
             var admins = await (from ur in db.UserRoles join r in db.Roles on ur.RoleId equals r.Id where r.Name == "Admin" select ur.UserId).ToListAsync();
             foreach (var admin in admins)
-                await Add(db, admin, "alert", "New laundry wants in 🏪", $"{name} signed up and is waiting for your approval.", PushChannel.Alerts, action: "approvals");
+                await Add(db, admin, "alert", title, body, PushChannel.Alerts, action: action);
         }
+
+        public Task WithdrawalDecided(ApplicationDbContext db, Withdrawal w) => w.Status == WithdrawalStatus.Paid
+            ? Add(db, w.LaundryId, "alert", $"{Rupees((double)w.Amount)} is on its way 🏦", $"We paid your withdrawal to {Withdrawals.Destination(w)}. Reference {w.Reference}.", PushChannel.Alerts, action: "wallet")
+            : Add(db, w.LaundryId, "alert", "Withdrawal not paid", $"{Rupees((double)w.Amount)} is back in your wallet. {w.Reference}", PushChannel.Alerts, action: "wallet");
 
         /// <summary>Zepto-style price: "₹151 ₹2̶1̶0̶". Pushes can't style text, so the old price is struck with a combining stroke.</summary>
         public static string Struck(string text) => string.Concat(text.Select(c => c == ' ' ? " " : $"{c}\u0336"));

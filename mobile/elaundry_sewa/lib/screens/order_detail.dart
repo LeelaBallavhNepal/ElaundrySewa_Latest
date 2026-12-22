@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:intl/intl.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -9,6 +10,7 @@ import '../models.dart';
 import '../place.dart';
 import '../state.dart';
 import '../ui.dart';
+import 'checkout.dart' show payOnline;
 import 'friend_games.dart';
 import 'problems.dart';
 import 'track.dart';
@@ -22,7 +24,7 @@ class OrderDetailScreen extends StatefulWidget {
   State<OrderDetailScreen> createState() => _OrderDetailScreenState();
 }
 
-class _OrderDetailScreenState extends State<OrderDetailScreen> {
+class _OrderDetailScreenState extends State<OrderDetailScreen> with WidgetsBindingObserver {
   late Order _order = widget.order;
   Track? _track;
   Timer? _timer;
@@ -31,13 +33,35 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _refresh(quiet: true);
+    WidgetsBinding.instance.addObserver(this);
+    _order.canPay ? _checkPayment(quiet: true) : _refresh(quiet: true);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
+  }
+
+  /// Back from the payment page: ask the server, which asks Razorpay.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _order.canPay) _checkPayment(quiet: true);
+  }
+
+  Future<void> _checkPayment({bool quiet = false}) async {
+    try {
+      final order = Order.fromJson(await api.post('orders/${_order.id}/pay/check'));
+      if (!mounted) return;
+      final paid = _order.canPay && !order.canPay && order.status != 'Cancelled';
+      setState(() => _order = order);
+      if (paid) showMessage(context, 'Payment received. Your order is on its way to the laundry.');
+      if (!quiet && order.canPay) showMessage(context, 'Not paid yet. Tap Pay now to finish paying.');
+    } on ApiException catch (e) {
+      if (mounted && !quiet) showMessage(context, e.message);
+    }
+    if (!_order.canPay) _refresh(quiet: true);
   }
 
   /// Asks again sooner while the rider is moving (every 5 seconds), and stops once the order is finished.
@@ -127,6 +151,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(16), children: [
+          if (o.canPay) ...[
+            _PayCard(amount: o.amount, onPay: () => payOnline(context, o.id), onCheck: _checkPayment),
+            const SizedBox(height: 12),
+          ],
           TrackHero(order: o, track: t),
           const SizedBox(height: 12),
           if (t?.leg != null && (t!.live || t.home != null || t.shop != null)) ...[
@@ -204,7 +232,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 PinBoxes(o.pin!),
               ]),
             ),
-          if (o.status != 'Cancelled' && o.steps.containsKey(o.status)) OrderTimeline(o),
+          OrderDetails(o),
           // One friend's game that fits the wait, which the customer can close for this order.
           OrderGameCard(key: ValueKey(o.status), order: o),
           if (o.coinsEarned > 0)
@@ -235,17 +263,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 title: Text(o.servicerName!),
                 subtitle: SelectableText('Your laundry · ${o.servicerPhone ?? ''}'),
               ),
-            ),
-          if (o.delivery != null)
-            Card(
-              child: Column(children: [
-                if (o.pickup != null) ListTile(leading: const Icon(Icons.upload_outlined, color: brandTeal), title: const Text('Pickup'), subtitle: Text(o.pickupText!)),
-                ListTile(leading: const Icon(Icons.download_outlined, color: brandTeal), title: Text(o.atCounter ? 'Ready to collect' : 'Delivery'), subtitle: Text(o.delivery!.label)),
-              ]),
-            ),
-          if (o.address != null)
-            Card(
-              child: ListTile(leading: const Icon(Icons.place_outlined, color: brandTeal), title: Text(o.address!.label), subtitle: Text(o.address!.full)),
             ),
           OrderContents(o),
           ProblemsSection(order: o),
@@ -340,6 +357,108 @@ class OrderTimeline extends StatelessWidget {
             ),
         ]),
       ),
+    );
+  }
+}
+
+/// An order paid online that isn't paid yet: no laundry sees it until it is.
+class _PayCard extends StatelessWidget {
+  const _PayCard({required this.amount, required this.onPay, required this.onCheck});
+  final double amount;
+  final VoidCallback onPay;
+  final VoidCallback onCheck;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1A6B72), midnight]),
+          border: Border.all(color: const Color(0x40FFFFFF)),
+          boxShadow: const [BoxShadow(color: Color(0x330B3C42), blurRadius: 18, offset: Offset(0, 8))],
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Row(children: [
+            Icon(Icons.lock_clock_outlined, color: brandYellow),
+            SizedBox(width: 10),
+            Expanded(child: Text('Payment pending', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17))),
+          ]),
+          const SizedBox(height: 6),
+          const Text('We send your order to the laundry once it is paid.', style: TextStyle(color: Color(0xCCFFFFFF))),
+          const SizedBox(height: 14),
+          Row(children: [
+            Expanded(
+              child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: brandYellow, foregroundColor: midnight),
+                onPressed: onPay,
+                child: Text('Pay now · ${rupees(amount)}', style: const TextStyle(fontWeight: FontWeight.w800)),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(onPressed: onCheck, style: TextButton.styleFrom(foregroundColor: Colors.white), child: const Text('I paid')),
+          ]),
+        ]),
+      );
+}
+
+/// What happened when, the pickup and delivery times, the address and the order number, as icon rows.
+class OrderDetails extends StatelessWidget {
+  const OrderDetails(this.order, {super.key});
+  final Order order;
+
+  static const _icons = {
+    'Confirmed': Icons.receipt_long_outlined,
+    'ForPickup': Icons.two_wheeler_outlined,
+    'PickedUp': Icons.local_shipping_outlined,
+    'Washing': Icons.local_laundry_service_outlined,
+    'Ready': Icons.inventory_2_outlined,
+    'InDelivery': Icons.delivery_dining_outlined,
+    'Completed': Icons.check_circle_outline_rounded,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final o = order;
+    final when = DateFormat('d MMM, h:mm a');
+    Widget row(IconData icon, String title, String? value, {bool strong = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(icon, size: 21, color: const Color(0xFF14636A)),
+            const SizedBox(width: 12),
+            Expanded(child: Text(title, style: const TextStyle(color: ink, fontSize: 14))),
+            if (value != null)
+              Flexible(
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: Text(value, textAlign: TextAlign.end, style: TextStyle(color: strong ? ink : muted, fontSize: 13.5, fontWeight: strong ? FontWeight.w700 : FontWeight.w500)),
+                ),
+              ),
+          ]),
+        );
+    final happened = [
+      for (final MapEntry(key: status, value: label) in o.steps.entries)
+        if (o.history[status] case final at?) (status, label, at),
+    ];
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+      decoration: softCard(radius: 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Order details', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5, color: ink)),
+        const SizedBox(height: 4),
+        for (final (status, label, at) in happened) row(_icons[status] ?? Icons.circle_outlined, label, when.format(at)),
+        if (o.pickup != null && !o.history.containsKey('PickedUp')) row(Icons.schedule_rounded, 'Pickup', o.pickupText),
+        if (o.delivery != null && !o.history.containsKey('Completed')) row(Icons.event_available_outlined, o.atCounter ? 'Ready to collect' : 'Delivery', o.delivery!.label),
+        if (o.address != null) row(Icons.place_outlined, o.address!.label, o.address!.full),
+        const Divider(height: 14, color: hairline),
+        InkWell(
+          onTap: () {
+            Clipboard.setData(ClipboardData(text: o.number));
+            showMessage(context, 'Order number copied');
+          },
+          child: row(Icons.tag_rounded, 'Order ID', o.number, strong: true),
+        ),
+      ]),
     );
   }
 }

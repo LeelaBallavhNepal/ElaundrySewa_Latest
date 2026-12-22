@@ -9,18 +9,98 @@ import 'vendor_wallet.dart';
 
 /// The admin's view of laundry fee wallets, coin rules and online payouts through Razorpay Route.
 class WalletAdminScreen extends StatelessWidget {
-  const WalletAdminScreen({super.key});
+  const WalletAdminScreen({super.key, this.withdrawals = false});
+
+  /// Opens on the withdrawals waiting to be paid.
+  final bool withdrawals;
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: 4,
+        length: 5,
+        initialIndex: withdrawals ? 0 : 1,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('Laundry wallets'),
-            bottom: const TabBar(isScrollable: true, tabs: [Tab(text: 'Rules'), Tab(text: 'Laundries'), Tab(text: 'History'), Tab(text: 'Online payouts')]),
+            bottom: const TabBar(
+              isScrollable: true,
+              tabs: [Tab(text: 'Withdrawals'), Tab(text: 'Rules'), Tab(text: 'Laundries'), Tab(text: 'History'), Tab(text: 'Route payouts')],
+            ),
           ),
-          body: const TabBarView(children: [_Rules(), _Laundries(), _History(), _Payouts()]),
+          body: const TabBarView(children: [WithdrawalsAdmin(), _Rules(), _Laundries(), _History(), _Payouts()]),
         ),
+      );
+}
+
+/// Laundries asking to be paid. The admin pays from the bank or UPI app, then marks it paid with the reference (UTR).
+class WithdrawalsAdmin extends StatefulWidget {
+  const WithdrawalsAdmin({super.key});
+
+  @override
+  State<WithdrawalsAdmin> createState() => _WithdrawalsAdminState();
+}
+
+class _WithdrawalsAdminState extends State<WithdrawalsAdmin> {
+  late Future<dynamic> _data = api.get('admin/wallet/withdrawals');
+
+  Future<void> _decide(Json w, {required bool paid}) async {
+    final reference = await askText(
+      context,
+      title: paid ? 'Paid ${rupees(w['amount'])} to ${w['laundry']}?' : 'Turn down ${rupees(w['amount'])}?',
+      label: paid ? 'Payment reference (UTR)' : 'Reason, shown to the laundry',
+      action: paid ? 'Mark paid' : 'Turn down',
+    );
+    if (reference == null) return;
+    try {
+      final list = await api.post('admin/wallet/withdrawals/${w['id']}/${paid ? 'paid' : 'reject'}', {'reference': reference});
+      if (mounted) setState(() => _data = Future.value(list));
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+        future: _data,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return ErrorNote(message: '${snapshot.error}', onRetry: () => setState(() => _data = api.get('admin/wallet/withdrawals')));
+          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+          final list = snapshot.data as List;
+          if (list.isEmpty) return const EmptyNote(icon: Icons.account_balance_outlined, title: 'No withdrawals yet', detail: 'Laundries ask here to be paid their wallet money.');
+          return RefreshIndicator(
+            onRefresh: () async => setState(() => _data = api.get('admin/wallet/withdrawals')),
+            child: ListView(padding: const EdgeInsets.all(16), children: [
+              for (final w in list)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        Expanded(child: Text(w['laundry'], style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: ink))),
+                        Text(rupees(w['amount']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: ink)),
+                      ]),
+                      Text('Asked ${DateFormat('d MMM, h:mm a').format(DateTime.parse(w['requestedAt']))}', style: const TextStyle(color: muted, fontSize: 12.5)),
+                      const SizedBox(height: 10),
+                      if (w['upi'] != null) SelectableText('UPI: ${w['upi']}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                      if (w['accountNumber'] != null)
+                        SelectableText('${w['accountName']}\nA/c ${w['accountNumber']} · IFSC ${w['ifsc']}', style: const TextStyle(fontWeight: FontWeight.w600, height: 1.4)),
+                      const SizedBox(height: 10),
+                      if (w['status'] == 'Requested')
+                        Row(children: [
+                          Expanded(child: FilledButton(onPressed: () => _decide(w, paid: true), child: const Text('Mark paid'))),
+                          const SizedBox(width: 8),
+                          TextButton(onPressed: () => _decide(w, paid: false), child: const Text('Turn down')),
+                        ])
+                      else
+                        Text(
+                          w['status'] == 'Paid' ? 'Paid · ref ${w['reference']}' : 'Turned down · ${w['reference']}',
+                          style: TextStyle(color: w['status'] == 'Paid' ? const Color(0xFF1B7F4B) : muted, fontWeight: FontWeight.w600),
+                        ),
+                    ]),
+                  ),
+                ),
+            ]),
+          );
+        },
       );
 }
 

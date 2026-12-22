@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../ads.dart';
 import '../api.dart';
+import '../art.dart';
 import '../models.dart';
 import '../state.dart';
 import '../ui.dart';
@@ -75,19 +76,35 @@ class _WalletScreenState extends State<WalletScreen> {
               : RefreshIndicator(
                   onRefresh: _load,
                   child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(16), children: [
-                    Container(
-                      padding: const EdgeInsets.all(22),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(colors: [brandTeal, brandBlue], begin: Alignment.topLeft, end: Alignment.bottomRight),
-                        borderRadius: BorderRadius.circular(24),
-                      ),
+                    TealCard(
+                      padding: const EdgeInsets.fromLTRB(20, 18, 12, 18),
                       child: Row(children: [
-                        const Icon(Icons.monetization_on_rounded, color: brandYellow, size: 52),
-                        const SizedBox(width: 16),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text('${w.balance} coins', style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700)),
-                            Text('Worth ${rupees(w.balance ~/ w.coinsPerRupee)}. ${w.coinsPerRupee} ${w.coinsPerRupee == 1 ? 'coin' : 'coins'} = ₹1', style: const TextStyle(color: Colors.white)),
+                            const Text('Your coins balance', style: TextStyle(color: Color(0xD9FFFFFF), fontSize: 14)),
+                            const SizedBox(height: 4),
+                            Text.rich(
+                              TextSpan(children: [
+                                TextSpan(text: '${w.balance}', style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w800, letterSpacing: -1)),
+                                const TextSpan(text: '  coins', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                              ]),
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Worth up to ${rupees(w.balance ~/ w.coinsPerRupee)} on orders',
+                              style: const TextStyle(color: brandYellow, fontWeight: FontWeight.w600, fontSize: 13.5),
+                            ),
+                          ]),
+                        ),
+                        // A pile of coins.
+                        const SizedBox(
+                          width: 104,
+                          height: 92,
+                          child: Stack(children: [
+                            Positioned(left: 0, bottom: 0, child: ArtImage(Art.coin, size: 58)),
+                            Positioned(right: 0, bottom: 4, child: ArtImage(Art.coin, size: 54)),
+                            Positioned(left: 26, top: 0, child: ArtImage(Art.coin, size: 62)),
                           ]),
                         ),
                       ]),
@@ -96,19 +113,30 @@ class _WalletScreenState extends State<WalletScreen> {
                     if (!w.on)
                       const Padding(padding: EdgeInsets.all(12), child: Text('Rewards are paused right now. Your coins are safe.', style: TextStyle(color: muted)))
                     else ...[
-                      const SectionTitle('Earn coins'),
-                      _earn(Icons.casino_outlined, 'Spin the wheel', w.canSpin ? 'One free spin every day' : 'Come back tomorrow for the next spin', w.canSpin ? () => _open(SpinScreen(w.prizes)) : null),
-                      _earn(Icons.smart_display_outlined, 'Watch an ad', w.adsLeft > 0 ? '+${w.coinsPerAd} coins each, ${w.adsLeft} left today' : 'No more ads today', w.adsLeft > 0 ? () => _open(const AdScreen()) : null),
-                      if (w.coinsPer100Rupees > 0) _earn(Icons.local_laundry_service_outlined, 'Order laundry', '${w.coinsPer100Rupees} coins for every ₹100, when delivered', null),
-                      if (w.coinsPerDonatedPiece > 0)
-                        _earn(
-                          Icons.volunteer_activism_outlined,
-                          'Donate old clothes',
-                          '${w.coinsPerDonatedPiece} coins a piece, with any pickup${w.donated > 0 ? ' · ${w.donated} donated so far' : ''}',
-                          null,
+                      const SectionTitle('Earn more coins'),
+                      MenuCard(children: [
+                        MenuRow(
+                          art: Art.die,
+                          title: 'Spin the wheel',
+                          subtitle: w.canSpin ? 'Win up to ${w.wheel.fold(0, (m, s) => s.coins > m ? s.coins : m)} coins daily' : 'Come back tomorrow for the next spin',
+                          onTap: w.canSpin ? () => _open(SpinScreen(w.wheel)) : null,
                         ),
-                      if (w.referrerCoins > 0)
-                        _earn(Icons.group_add_outlined, 'Invite friends', '${w.referrerCoins} coins for each friend, after their first order', () => _open(const ReferScreen())),
+                        MenuRow(
+                          art: Art.tv,
+                          title: 'Watch an ad',
+                          subtitle: w.adsLeft > 0 ? 'Earn ${w.coinsPerAd} coins per ad, ${w.adsLeft} left today' : 'No more ads today',
+                          onTap: w.adsLeft > 0 ? () => _open(const AdScreen()) : null,
+                        ),
+                        if (w.coinsPer100Rupees > 0) MenuRow(art: Art.basket, title: 'Place an order', subtitle: 'Earn ${w.coinsPer100Rupees} coins on every ₹100, when delivered'),
+                        if (w.coinsPerDonatedPiece > 0)
+                          MenuRow(
+                            art: Art.sari,
+                            title: 'Donate old clothes',
+                            subtitle: '${w.coinsPerDonatedPiece} coins a piece, with any pickup${w.donated > 0 ? ' · ${w.donated} donated so far' : ''}',
+                          ),
+                        if (w.referrerCoins > 0)
+                          MenuRow(art: Art.gift, title: 'Invite friends', subtitle: 'Earn ${w.referrerCoins} coins for each friend, after their first order', onTap: () => _open(const ReferScreen())),
+                      ]),
                       const SectionTitle('Use coins'),
                       Text('Turn on "Use coins" when you schedule an order. Coins can pay for up to ${w.maxDiscountPercent}% of the cleaning price.', style: const TextStyle(color: muted)),
                     ],
@@ -126,23 +154,12 @@ class _WalletScreenState extends State<WalletScreen> {
                 ),
     );
   }
-
-  Widget _earn(IconData icon, String title, String text, VoidCallback? onTap) => Card(
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          leading: CircleAvatar(backgroundColor: brandTeal.withValues(alpha: .12), child: Icon(icon, color: brandTeal)),
-          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text(text),
-          trailing: onTap == null ? null : const Icon(Icons.chevron_right_rounded),
-          onTap: onTap,
-        ),
-      );
 }
 
-/// The wheel only shows the result: the server decides it.
+/// The wheel only shows the result: the server decides it. Coins, a deal to shop, or better luck next time.
 class SpinScreen extends StatefulWidget {
-  const SpinScreen(this.prizes, {super.key});
-  final List<int> prizes;
+  const SpinScreen(this.wheel, {super.key});
+  final List<WheelSlice> wheel;
 
   @override
   State<SpinScreen> createState() => _SpinScreenState();
@@ -151,8 +168,11 @@ class SpinScreen extends StatefulWidget {
 class _SpinScreenState extends State<SpinScreen> with SingleTickerProviderStateMixin {
   late final _spin = AnimationController(vsync: this, duration: const Duration(seconds: 4));
   double _turns = 0;
-  int? _won;
   bool _spinning = false;
+
+  /// What came up: null before the spin.
+  WheelSlice? _won;
+  Offer? _deal;
 
   @override
   void dispose() {
@@ -165,13 +185,18 @@ class _SpinScreenState extends State<SpinScreen> with SingleTickerProviderStateM
     try {
       final result = await api.post('wallet/spin');
       if (!mounted) return;
-      setState(() => _turns = SpinWheel.turnsTo(result['index'], widget.prizes.length));
+      setState(() => _turns = SpinWheel.turnsTo(result['index'], widget.wheel.length));
       if (MediaQuery.disableAnimationsOf(context)) {
         _spin.value = 1;
       } else {
         await _spin.forward();
       }
-      if (mounted) setState(() => _won = result['coins']);
+      if (mounted) {
+        setState(() {
+          _won = WheelSlice(result['kind'] ?? 'coins', result['coins'] ?? 0);
+          _deal = result['deal'] == null ? null : Offer.fromJson(result['deal']);
+        });
+      }
     } on ApiException catch (e) {
       if (mounted) showMessage(context, e.message);
     } finally {
@@ -179,96 +204,179 @@ class _SpinScreenState extends State<SpinScreen> with SingleTickerProviderStateM
     }
   }
 
+  String get _headline => switch (_won) {
+        null => 'One free spin every day',
+        WheelSlice(kind: 'coins', :final coins) => 'You won $coins coins!',
+        WheelSlice(kind: 'deal') when _deal != null => 'You found a deal!',
+        _ => 'Sorry, better luck next time!',
+      };
+
+  String get _detail => switch (_won) {
+        null => 'Win coins or a shopping deal. Coins take money off your laundry.',
+        WheelSlice(kind: 'coins') => 'They are in your wallet now.',
+        WheelSlice(kind: 'deal') when _deal != null => 'A pick for you. Come back tomorrow for another spin.',
+        _ => 'Come back tomorrow for another spin.',
+      };
+
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Spin the wheel')),
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(children: [
-                Semantics(
-                  label: 'Prize wheel: ${widget.prizes.join(', ')} coins',
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 340),
-                    child: AspectRatio(
-                      aspectRatio: 1,
-                      child: Stack(alignment: Alignment.topCenter, children: [
-                        Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: AnimatedBuilder(
-                            animation: _spin,
-                            builder: (_, child) => Transform.rotate(angle: Curves.easeOutQuart.transform(_spin.value) * _turns * 2 * pi, child: child),
-                            child: CustomPaint(size: Size.infinite, painter: SpinWheel(widget.prizes)),
+        extendBodyBehindAppBar: true,
+        backgroundColor: midnight,
+        appBar: AppBar(
+          title: const Text('Spin the wheel'),
+          backgroundColor: Colors.transparent,
+          foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+        ),
+        body: DecoratedBox(
+          // Navy, lit from the top in gold, as in the logo.
+          decoration: const BoxDecoration(
+            gradient: RadialGradient(center: Alignment(0, -1.1), radius: 1.3, colors: [Color(0xFF34507F), Color(0xFF0F4E55), midnight], stops: [0, .45, 1]),
+          ),
+          child: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                child: Column(children: [
+                  Semantics(
+                    label: 'Prize wheel: ${widget.wheel.map((s) => s.kind == 'coins' ? '${s.coins} coins' : s.kind == 'deal' ? 'a deal' : 'no prize').join(', ')}',
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 340),
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: Stack(alignment: Alignment.topCenter, children: [
+                          // A soft gold glow behind the wheel.
+                          Positioned.fill(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: champagne.withValues(alpha: .35), blurRadius: 40, spreadRadius: 2)]),
+                            ),
                           ),
-                        ),
-                        const Icon(Icons.arrow_drop_down_rounded, size: 64, color: ink),
-                      ]),
+                          Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: AnimatedBuilder(
+                              animation: _spin,
+                              builder: (_, child) => Transform.rotate(angle: Curves.easeOutQuart.transform(_spin.value) * _turns * 2 * pi, child: child),
+                              child: CustomPaint(size: Size.infinite, painter: SpinWheel(widget.wheel)),
+                            ),
+                          ),
+                          const Icon(Icons.arrow_drop_down_rounded, size: 68, color: brandYellow, shadows: [Shadow(color: Color(0x80000000), blurRadius: 6)]),
+                        ]),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 28),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _won == null ? 'One free spin every day' : 'You won $_won coins!',
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: ink),
+                  const SizedBox(height: 26),
+                  _GlassCard(
+                    child: Column(children: [
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(_headline, textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colors.white)),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(_detail, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xCCFFFFFF))),
+                      if (_deal case final deal?) ...[
+                        const SizedBox(height: 14),
+                        Material(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          child: ListTile(
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                            leading: SizedBox(width: 48, child: PictureTile(name: deal.goesWith ?? deal.title)),
+                            title: Text(deal.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, color: ink)),
+                            subtitle: Text([?deal.text, if (deal.store != null) 'on ${deal.store}'].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
+                            trailing: const Icon(Icons.open_in_new_rounded, color: midnight),
+                            onTap: () => openOffer(context, deal),
+                          ),
+                        ),
+                      ],
+                    ]),
                   ),
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: _spinning ? null : _won == null ? _start : () => Navigator.pop(context),
-                    child: Text(_won == null ? 'Spin' : 'Done'),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: brandYellow,
+                        foregroundColor: midnight,
+                        disabledBackgroundColor: brandYellow.withValues(alpha: .5),
+                        minimumSize: const Size.fromHeight(54),
+                        textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                      ),
+                      onPressed: _spinning ? null : _won == null ? _start : () => Navigator.pop(context),
+                      child: Text(_won == null ? 'Spin' : 'Done'),
+                    ),
                   ),
-                ),
-              ]),
+                ]),
+              ),
             ),
           ),
         ),
       );
 }
 
-class SpinWheel extends CustomPainter {
-  SpinWheel(this.prizes);
-  final List<int> prizes;
+/// Frosted glass on navy: a faint white fill, a bright rim and a lighter top edge.
+class _GlassCard extends StatelessWidget {
+  const _GlassCard({required this.child});
+  final Widget child;
 
-  static const _colours = [brandBlue, brandYellow, brandTeal, Colors.white];
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white.withValues(alpha: .16), Colors.white.withValues(alpha: .05)]),
+          border: Border.all(color: Colors.white.withValues(alpha: .22)),
+        ),
+        child: child,
+      );
+}
+
+class SpinWheel extends CustomPainter {
+  SpinWheel(this.wheel);
+  final List<WheelSlice> wheel;
 
   /// Whole turns plus what brings the middle of a slice under the pointer at the top.
   static double turnsTo(int index, int count) => 6 - (index + .5) / count;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final centre = size.center(Offset.zero), radius = size.shortestSide / 2, slice = 2 * pi / prizes.length;
+    final centre = size.center(Offset.zero), radius = size.shortestSide / 2, slice = 2 * pi / wheel.length;
     final box = Rect.fromCircle(center: centre, radius: radius);
-    for (final (i, prize) in prizes.indexed) {
-      // With an odd number of slices the last would touch a first one of the same colour.
-      final colour = i == prizes.length - 1 && i % 4 == 0 ? brandTeal : _colours[i % 4];
-      canvas.drawArc(box, -pi / 2 + i * slice, slice, true, Paint()..color = colour);
+    for (final (i, s) in wheel.indexed) {
+      // Coins in navy and white by turn, deals in gold, misses in pale ivory: the logo's colours.
+      final (fill, ink_) = switch (s.kind) {
+        'deal' => (champagne, midnight),
+        'none' => (const Color(0xFFE8ECF4), muted),
+        _ => i % 4 == 0 ? (midnight, brandYellow) : (const Color(0xFF1A6B72), Colors.white),
+      };
+      final paint = Paint()
+        ..shader = RadialGradient(colors: [Color.lerp(fill, Colors.white, .18)!, fill]).createShader(box);
+      canvas.drawArc(box, -pi / 2 + i * slice, slice, true, paint);
+      canvas.drawLine(centre, centre + Offset(cos(-pi / 2 + i * slice), sin(-pi / 2 + i * slice)) * radius, Paint()..color = const Color(0x55FFFFFF)..strokeWidth = 1.5);
       final text = TextPainter(
-        text: TextSpan(text: '$prize', style: TextStyle(fontSize: radius * .17, fontWeight: FontWeight.w700, color: colour == brandBlue || colour == brandTeal ? Colors.white : ink)),
+        text: TextSpan(text: s.label, style: TextStyle(fontSize: radius * (s.kind == 'coins' ? .15 : .1), fontWeight: FontWeight.w800, color: ink_, letterSpacing: .5)),
         textDirection: TextDirection.ltr,
       )..layout();
       canvas
         ..save()
         ..translate(centre.dx, centre.dy)
         ..rotate((i + .5) * slice)
-        ..translate(0, -radius * .72);
+        ..translate(0, -radius * .7)
+        ..rotate(pi / 2 * 0);
       text.paint(canvas, Offset(-text.width / 2, -text.height / 2));
       canvas.restore();
       text.dispose();
     }
     canvas
-      ..drawCircle(centre, radius, Paint()..color = ink..style = PaintingStyle.stroke..strokeWidth = 6)
-      ..drawCircle(centre, radius * .16, Paint()..color = ink);
+      ..drawCircle(centre, radius, Paint()..color = brandYellow..style = PaintingStyle.stroke..strokeWidth = 7)
+      ..drawCircle(centre, radius - 4, Paint()..color = const Color(0x66FFFFFF)..style = PaintingStyle.stroke..strokeWidth = 1)
+      ..drawCircle(centre, radius * .17, Paint()..shader = const LinearGradient(colors: [Color(0xFFF1DCA8), champagne]).createShader(Rect.fromCircle(center: centre, radius: radius * .17)))
+      ..drawCircle(centre, radius * .17, Paint()..color = midnight..style = PaintingStyle.stroke..strokeWidth = 3);
   }
 
   @override
-  bool shouldRepaint(SpinWheel old) => old.prizes != prizes;
+  bool shouldRepaint(SpinWheel old) => old.wheel != wheel;
 }
-
 /// Shows one ad from the server. The coins come only after the full time.
 class AdScreen extends StatefulWidget {
   const AdScreen({super.key});

@@ -1,6 +1,12 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../activity.dart';
+import '../art.dart';
+import '../api.dart';
+import '../notifications.dart';
+import '../push.dart';
 import '../models.dart';
 import '../prices.dart';
 import '../state.dart';
@@ -27,10 +33,15 @@ class _CustomerHomeState extends State<CustomerHome> {
   final _prices = ValueNotifier<PriceList?>(null);
   Activity? _activity;
   CartWatcher? _watcher;
+  StreamSubscription<AppNote>? _opens;
 
   @override
   void initState() {
     super.initState();
+    // Order updates and offers: in the notification centre, and on the phone once Firebase is set up.
+    notes.start();
+    push.start();
+    _opens = notes.opens.listen(_openNote);
     Activity.load().then((a) {
       if (!mounted) return;
       setState(() => _activity = a);
@@ -38,8 +49,25 @@ class _CustomerHomeState extends State<CustomerHome> {
     });
   }
 
+  /// A tapped notification: an order opens its tracking, an offer opens the deals.
+  Future<void> _openNote(AppNote n) async {
+    if (!mounted) return;
+    Navigator.popUntil(context, (route) => route.isFirst);
+    if (n.orderId != null && (n.action == 'track' || n.action == 'order')) {
+      try {
+        final order = await api.order(n.orderId!);
+        if (mounted) await _openOrder(order);
+      } on ApiException catch (e) {
+        if (mounted) showMessage(context, e.message);
+      }
+    } else if (n.action == 'deals') {
+      setState(() => _tab = _deals);
+    }
+  }
+
   @override
   void dispose() {
+    _opens?.cancel();
     _watcher?.dispose();
     _feed.dispose();
     _prices.dispose();
@@ -89,7 +117,11 @@ class _CustomerHomeState extends State<CustomerHome> {
               bottom: 10,
               child: ListenableBuilder(
                 listenable: cart,
-                builder: (context, _) => cart.pieces == 0 ? const SizedBox.shrink() : CartBar(onTap: _openCart),
+                builder: (context, _) => AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 250),
+                  transitionBuilder: (child, a) => SlideTransition(position: Tween(begin: const Offset(0, 1.2), end: Offset.zero).animate(a), child: child),
+                  child: cart.pieces == 0 ? const SizedBox.shrink() : CartBar(onTap: _openCart),
+                ),
               ),
             ),
         ],
@@ -138,57 +170,118 @@ class _Orders extends StatelessWidget {
 }
 
 /// What is in the cart and the way to it, in one tap.
-class CartBar extends StatelessWidget {
+/// The live cart pill, as in quick-commerce apps: the clothes' pictures, "View cart" and the count,
+/// floating above the menu. It bumps each time something is added or taken out.
+class CartBar extends StatefulWidget {
   const CartBar({super.key, required this.onTap});
   final VoidCallback onTap;
 
   @override
+  State<CartBar> createState() => _CartBarState();
+}
+
+class _CartBarState extends State<CartBar> with SingleTickerProviderStateMixin {
+  late final _bump = AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
+  late int _pieces = cart.pieces;
+
+  @override
+  void initState() {
+    super.initState();
+    cart.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    cart.removeListener(_changed);
+    _bump.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    setState(() {}); // the count and pictures follow the cart, wherever the bar is shown
+    if (cart.pieces == _pieces) return;
+    _pieces = cart.pieces;
+    _bump.forward(from: 0);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final pieces = cart.pieces;
-    final shop = cart.catalog?.shop.name;
-    return Material(
-      color: midnight,
-      elevation: 4,
-      shadowColor: Colors.black38,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(color: ivory, borderRadius: BorderRadius.circular(10)),
-                child: const Icon(Icons.shopping_basket_rounded, color: midnight, size: 22),
+    // Newest first, as the eye reads the left-most picture first.
+    final lines = cart.lines.values.toList().reversed.take(3).toList();
+    const thumb = 40.0, overlap = 14.0;
+    return Center(
+      child: ScaleTransition(
+        scale: TweenSequence([
+          TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.06), weight: 1),
+          TweenSequenceItem(tween: Tween(begin: 1.06, end: 1.0), weight: 1),
+        ]).animate(CurvedAnimation(parent: _bump, curve: Curves.easeOut)),
+        child: Semantics(
+          button: true,
+          label: 'View cart, $pieces ${pieces == 1 ? 'item' : 'items'}, ${rupees(cart.subtotal)}',
+          excludeSemantics: true,
+          child: Material(
+            color: Colors.transparent,
+            child: Ink(
+              decoration: const ShapeDecoration(
+                shape: StadiumBorder(),
+                gradient: LinearGradient(colors: [Color(0xFF1C3560), midnight]),
+                shadows: [BoxShadow(color: Color(0x40000000), blurRadius: 14, offset: Offset(0, 5))],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '$pieces ${pieces == 1 ? 'item' : 'items'} · ${rupees(cart.subtotal)}',
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
+              child: InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: widget.onTap,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(7, 7, 7, 7),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    SizedBox(
+                      width: thumb + (lines.length - 1) * (thumb - overlap),
+                      height: thumb,
+                      child: Stack(children: [
+                        for (final (i, l) in lines.indexed.toList().reversed)
+                          Positioned(
+                            left: i * (thumb - overlap),
+                            child: Container(
+                              width: thumb,
+                              height: thumb,
+                              decoration: BoxDecoration(color: ivory, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+                              child: ClipOval(
+                                child: l.photo != null
+                                    ? ItemPicture(item: l.item, photo: l.photo, size: thumb)
+                                    : Padding(padding: const EdgeInsets.all(6), child: ArtImage(Art.forItem(l.item.name), size: thumb - 12)),
+                              ),
+                            ),
+                          ),
+                      ]),
                     ),
-                    if (shop != null)
-                      Text(
-                        shop,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12.5),
+                    const SizedBox(width: 12),
+                    Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('View cart', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16.5, height: 1.1)),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        transitionBuilder: (child, a) => FadeTransition(
+                          opacity: a,
+                          child: SlideTransition(position: Tween(begin: const Offset(0, .5), end: Offset.zero).animate(a), child: child),
+                        ),
+                        child: Text(
+                          '$pieces ${pieces == 1 ? 'item' : 'items'} · ${rupees(cart.subtotal)}',
+                          key: ValueKey(pieces),
+                          style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
                       ),
-                  ],
+                    ]),
+                    const SizedBox(width: 16),
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: const BoxDecoration(color: champagne, shape: BoxShape.circle),
+                      child: const Icon(Icons.chevron_right_rounded, color: midnight, size: 28),
+                    ),
+                  ]),
                 ),
               ),
-              const Text(
-                'View cart',
-                style: TextStyle(color: champagne, fontWeight: FontWeight.w800, fontSize: 15),
-              ),
-              const Icon(Icons.chevron_right_rounded, color: champagne),
-            ],
+            ),
           ),
         ),
       ),

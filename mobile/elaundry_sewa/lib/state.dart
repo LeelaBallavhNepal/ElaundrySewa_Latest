@@ -5,7 +5,9 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api.dart';
 import 'job_alerts.dart';
+import 'live_share.dart';
 import 'models.dart';
+import 'notifications.dart';
 import 'push.dart';
 import 'reminders.dart';
 
@@ -71,6 +73,8 @@ class Session extends ChangeNotifier {
     _storage.delete(key: 'token');
     reminders.cancel();
     jobAlerts.stop();
+    notes.stop();
+    liveShare.stop();
     push.stop(tellServer: false);
     cart.reset();
     notifyListeners();

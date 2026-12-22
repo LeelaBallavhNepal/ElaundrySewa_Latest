@@ -102,6 +102,56 @@ namespace ELaundry.Web.Migrations
                     b.ToTable("ApiTokens");
                 });
 
+            modelBuilder.Entity("ELaundry.Web.Data.AppNotification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("nvarchar(240)");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Image")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ReadUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "CreatedUtc");
+
+                    b.ToTable("Notifications");
+                });
+
             modelBuilder.Entity("ELaundry.Web.Data.ApplicationUser", b =>
                 {
                     b.Property<string>("Id")
@@ -334,6 +384,29 @@ namespace ELaundry.Web.Migrations
                     b.ToTable("Items");
                 });
 
+            modelBuilder.Entity("ELaundry.Web.Data.NotificationPrefs", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<bool>("Alerts")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LastOfferUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Offers")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("OrderUpdates")
+                        .HasColumnType("bit");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("NotificationPrefs");
+                });
+
             modelBuilder.Entity("ELaundry.Web.Data.Offer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -468,6 +541,42 @@ namespace ELaundry.Web.Migrations
                     b.HasIndex("OrderId");
 
                     b.ToTable("OrderEvents");
+                });
+
+            modelBuilder.Entity("ELaundry.Web.Data.OrderTrack", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("AtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<double?>("DropLatitude")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("DropLongitude")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("Heading")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("float");
+
+                    b.Property<string>("Leg")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("float");
+
+                    b.Property<DateTime?>("StartedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("OrderId");
+
+                    b.ToTable("OrderTracks");
                 });
 
             modelBuilder.Entity("ELaundry.Web.Data.Orders", b =>
@@ -1097,6 +1206,15 @@ namespace ELaundry.Web.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ELaundry.Web.Data.AppNotification", b =>
+                {
+                    b.HasOne("ELaundry.Web.Data.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ELaundry.Web.Data.CoinEntry", b =>
                 {
                     b.HasOne("ELaundry.Web.Data.ApplicationUser", null)
@@ -1135,6 +1253,15 @@ namespace ELaundry.Web.Migrations
                     b.Navigation("Orders");
                 });
 
+            modelBuilder.Entity("ELaundry.Web.Data.NotificationPrefs", b =>
+                {
+                    b.HasOne("ELaundry.Web.Data.ApplicationUser", null)
+                        .WithOne()
+                        .HasForeignKey("ELaundry.Web.Data.NotificationPrefs", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ELaundry.Web.Data.OrderDetail", b =>
                 {
                     b.HasOne("ELaundry.Web.Data.Orders", null)
@@ -1147,6 +1274,15 @@ namespace ELaundry.Web.Migrations
                     b.HasOne("ELaundry.Web.Data.Orders", null)
                         .WithMany()
                         .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ELaundry.Web.Data.OrderTrack", b =>
+                {
+                    b.HasOne("ELaundry.Web.Data.Orders", null)
+                        .WithOne()
+                        .HasForeignKey("ELaundry.Web.Data.OrderTrack", "OrderId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

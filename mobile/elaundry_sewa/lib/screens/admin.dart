@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
+import '../notifications.dart';
+import '../push.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'account.dart';
 import 'admin_wallet.dart';
 import 'counter.dart';
 import 'dashboard.dart';
+import 'notifications.dart';
 import 'offers_admin.dart';
 import 'report.dart';
 
@@ -20,6 +25,26 @@ class AdminHome extends StatefulWidget {
 class _AdminHomeState extends State<AdminHome> {
   int _tab = 0;
   bool _laundries = false;
+  StreamSubscription<AppNote>? _opens;
+
+  @override
+  void initState() {
+    super.initState();
+    notes.start();
+    push.start();
+    // A new laundry waiting for approval opens the laundry list.
+    _opens = notes.opens.listen((n) {
+      if (!mounted) return;
+      Navigator.popUntil(context, (route) => route.isFirst);
+      if (n.action == 'approvals') _openClients(laundries: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _opens?.cancel();
+    super.dispose();
+  }
 
   void _openClients({required bool laundries}) => setState(() {
         _laundries = laundries;
@@ -42,6 +67,13 @@ class _AdminHomeState extends State<AdminHome> {
                   tooltip: 'Offers and ads',
                   icon: const Icon(Icons.campaign_outlined),
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OffersAdminScreen())),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: Transform.scale(
+                    scale: .85,
+                    child: NotificationBell(light: _tab == 0, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen(laundry: true)))),
+                  ),
                 ),
               ],
             ),

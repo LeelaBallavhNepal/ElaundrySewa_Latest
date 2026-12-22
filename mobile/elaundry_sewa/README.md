@@ -3,6 +3,9 @@
 One Flutter app for customers, servicers (laundry partners and riders) and admins. The role of the signed-in account decides what it shows.
 
 - **Customer:** choose a laundry, scan clothes with its prices, check the list, cart by category with a picture on each line (the scan photo or one taken for the line), address, pickup now (within about an hour) or a pickup time, delivery time, care preferences, instructions, tracking, cancel.
+  - **Live cart:** a "View cart" pill floats above the menu as soon as something is in the cart, with pictures of the clothes, the count and the total. It updates as items are added or taken out.
+  - **Live tracking:** the order page shows the arrival time, the six stages, the rider on a map during pickup and delivery trips, a call button and the delivery PIN. It asks the server every 5 seconds while the rider is moving. The customer can share their location once for a pickup, so the rider finds them and the arrival time is closer.
+  - **Notifications:** a bell on the home page opens the notification centre (orders and offers, unread count, mark all read) and the switches for order updates and offers.
 - **Servicer (laundry):** accept or decline jobs, pickup, clean, ready, deliver with the customer's PIN. An admin has to approve the account first.
   - **New orders:** the New tab gets a badge and a message while the app is open (it asks the server every 20 seconds), and the phone gets a push notification when the app is closed, once Firebase is set up (below).
   - **My shop:** name, logo, area, open or closed, and its own services, categories and prices. A new shop starts closed, with a copy of the standard price list. Prices can also be read from a photo of a price board or of clothes: the laundry checks every line before anything is saved.
@@ -36,9 +39,15 @@ Photos are sent for recognition and are not saved by this server. `ScansPerHour`
 
 Photos of price lists use the same provider and limit. Cart pictures stay on the customer's phone and are not uploaded.
 
-## New-order push notifications (Firebase)
+## Push notifications (Firebase)
 
-Without these settings everything works, and laundries see new orders only while the app is open.
+Every order update, offer and alert is saved in the app's notification centre, with or without Firebase. Firebase adds the phone pushes:
+
+- **Customers:** a short, playful push at each step (accepted, rider on the way, picked up, cleaning, ready, out for delivery, delivered) and at most one offer a day, if they keep offers on. The delivery PIN is never put in a push, because the lock screen shows it to anyone.
+- **Laundries:** new orders, a customer cancelling, a new rating, and the fee wallet running low.
+- **Admins:** a new laundry waiting for approval. Admins send offer pushes from Offers and ads > Send push, with a preview, a test to their own phone, and the old price struck out.
+
+Without these settings everything works, and people see their notifications when they open the app.
 
 1. In the [Firebase console](https://console.firebase.google.com), create a project and add two apps: Android with package `com.elaundrysewa.elaundry_sewa`, and iOS with bundle ID `com.elaundrysewa.elaundrySewa`. You don't need to add the downloaded config files to the code.
 2. Server: in Project settings > Service accounts, generate a private key (a JSON file). Keep it secret. Then set `Push:ProjectId` to the project id, and `Push:ServiceAccountFile` to the file's path (or `Push:ServiceAccountJson` to its contents) as user secrets or environment variables (`Push__ProjectId`, ...).
@@ -51,7 +60,19 @@ Without these settings everything works, and laundries see new orders only while
    For Codemagic, add these variables to the `elaundrysewa` group and to the build command in `codemagic.yaml`.
 4. iPhone only: in the Apple developer account, create an APNs key (Keys > Apple Push Notifications service) and upload it in Firebase under Project settings > Cloud Messaging. Turn on Push Notifications for the bundle ID, then in Xcode add the Push Notifications capability to Runner, and fetch a new App Store profile in Codemagic.
 
-The push says which order it is, how many pieces, the pickup time and the city. It never includes the customer's name, phone or address.
+5. Pictures in offer pushes: set `Push:PublicBaseUrl` on the server to the site's public https address (like `https://elaundrysewa.com`). Android shows the picture by itself. iPhone needs a Notification Service Extension in Xcode to show it; without one, the push shows without the picture.
+
+A new-order push says which order it is, how many pieces, the pickup time and the city. It never includes the customer's name, phone or address.
+
+## Maps for live tracking
+
+The map uses OpenStreetMap pictures by default, which is fine for testing. OpenStreetMap's own servers aren't meant for apps with many users, so before release use a map tile service with your own key (for example MapTiler, Stadia Maps or Thunderforest) and build with:
+
+```
+--dart-define=MAP_TILE_URL=https://.../{z}/{x}/{y}.png?key=YOUR_KEY --dart-define=MAP_ATTRIBUTION="© MapTiler © OpenStreetMap contributors"
+```
+
+Keep the key out of the code: add it as a Codemagic variable. The rider's place is sent only while the rider has tapped "I'm on my way" or "Share" on a pickup or delivery, and only while the app is open; the server refuses it at any other time and wipes it when the trip ends.
 
 ## Emails
 

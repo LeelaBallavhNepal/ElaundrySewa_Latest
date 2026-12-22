@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../job_alerts.dart';
+import '../live_share.dart';
+import '../notifications.dart';
 import '../models.dart';
 import '../push.dart';
 import '../state.dart';
@@ -12,6 +14,7 @@ import '../ui.dart';
 import 'account.dart';
 import 'counter.dart';
 import 'dashboard.dart';
+import 'notifications.dart';
 import 'order_detail.dart';
 import 'shop.dart';
 import 'tags.dart';
@@ -40,8 +43,10 @@ class _ServicerHomeState extends State<ServicerHome> {
       ..add(jobAlerts.arrived.listen(_arrived))
       ..add(jobAlerts.openNewRequests.listen((_) {
         if (mounted) _show(1);
-      }));
+      }))
+      ..add(notes.opens.listen(_openNote));
     jobAlerts.start();
+    notes.start();
     push.start();
   }
 
@@ -52,6 +57,22 @@ class _ServicerHomeState extends State<ServicerHome> {
     }
     jobAlerts.stop();
     super.dispose();
+  }
+
+  /// A tapped alert: new orders, the job it is about, the fee wallet or the shop's ratings.
+  void _openNote(AppNote n) {
+    if (!mounted) return;
+    Navigator.popUntil(context, (route) => route.isFirst);
+    switch (n.action) {
+      case 'jobs' when n.orderId == null:
+        _show(1);
+      case 'jobs':
+        setState(() => _tab = 2);
+      case 'wallet':
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const FeeWalletScreen()));
+      case 'reviews':
+        setState(() => _tab = 3);
+    }
   }
 
   void _show(int tab) {
@@ -136,6 +157,13 @@ class _ServicerHomeState extends State<ServicerHome> {
               title: Text(_titles[_tab]),
               actions: [
                 if (_tab == 2) IconButton(tooltip: 'Find a piece by its tag', icon: const Icon(Icons.qr_code_scanner_rounded), onPressed: _findByTag),
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: Transform.scale(
+                    scale: .85,
+                    child: NotificationBell(light: _tab == 0, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen(laundry: true)))),
+                  ),
+                ),
               ],
             ),
       floatingActionButton: _tab != 1 && _tab != 2 ? null : FloatingActionButton.extended(onPressed: _walkIn, icon: const Icon(Icons.add_rounded), label: const Text('Walk-in order')),
@@ -303,8 +331,57 @@ class _JobScreenState extends State<JobScreen> {
       if (!anyway) return;
       job = await send(skipScan: true);
     }
+    liveShare.jobChanged(job.id, job.status);
     if (mounted) setState(() => _job = job);
   }
+
+  Future<void> _share({required bool announce}) async {
+    try {
+      await liveShare.start(_job.id, announce: announce);
+      if (announce) await _refresh();
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    }
+  }
+
+  /// On a pickup or delivery trip: share the rider's place with the customer, or show that it is shared.
+  Widget _trip(Order job) => ListenableBuilder(
+        listenable: liveShare,
+        builder: (context, _) {
+          final on = liveShare.sharing(job.id);
+          final pickup = job.status == 'ForPickup';
+          return Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+            decoration: BoxDecoration(
+              color: on ? const Color(0xFFEAF7EF) : Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: on ? const Color(0xFFB7E2C6) : hairline),
+            ),
+            child: Row(children: [
+              Icon(on ? Icons.share_location_rounded : Icons.two_wheeler_rounded, color: on ? const Color(0xFF1A8F4C) : deepGold, size: 28),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(on ? 'Sharing live location' : pickup ? 'Leaving for the pickup?' : 'Share your trip', style: const TextStyle(fontWeight: FontWeight.w800, color: ink, fontSize: 15)),
+                  Text(
+                    on ? '${job.customer ?? 'The customer'} can follow you on the map until you ${pickup ? 'pick up' : 'deliver'}.' : 'The customer sees you on a map while this ${pickup ? 'pickup' : 'delivery'} lasts, and nothing after.',
+                    style: const TextStyle(color: muted, fontSize: 12.5),
+                  ),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              on
+                  ? TextButton(onPressed: liveShare.stop, child: const Text('Stop'))
+                  : FilledButton(
+                      style: FilledButton.styleFrom(minimumSize: const Size(64, 40), padding: const EdgeInsets.symmetric(horizontal: 14)),
+                      onPressed: () => _share(announce: pickup),
+                      child: Text(pickup ? "I'm on my way" : 'Share'),
+                    ),
+            ]),
+          );
+        },
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -318,6 +395,7 @@ class _JobScreenState extends State<JobScreen> {
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Align(alignment: Alignment.centerLeft, child: StatusPill(job)),
         const SizedBox(height: 12),
+        if (!job.atCounter && (job.status == 'ForPickup' || job.status == 'InDelivery')) _trip(job),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),

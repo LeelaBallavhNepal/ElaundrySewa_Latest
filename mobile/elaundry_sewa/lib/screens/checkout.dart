@@ -49,6 +49,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Wallet? _wallet;
   bool _useCoins = true;
 
+  /// Old clothes to give away with this pickup.
+  int _donate = 0;
+
   Slot? get _pickupSlot => _now ? _times?.now : _pickup;
 
   int get _possible => _wallet?.discount(cart.subtotal) ?? 0;
@@ -121,6 +124,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       'instructions': _instructions.text.trim(),
       'useCoins': _discount > 0,
       'expectedTotal': cart.total - _discount,
+      'donatePieces': _donate,
     }));
     cart.clear();
     if (mounted) Navigator.pop(context, order);
@@ -190,6 +194,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     maxLines: 4,
                     decoration: const InputDecoration(hintText: 'Gate code, when to call, anything we should take care with'),
                   ),
+                  DonateCard(
+                    pieces: _donate,
+                    coinsPerPiece: _wallet?.on ?? false ? _wallet!.coinsPerDonatedPiece : 0,
+                    onChanged: (n) => setState(() => _donate = n),
+                  ),
                   const SizedBox(height: 8),
                   if (_possible > 0)
                     Card(
@@ -217,6 +226,63 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 child: BusyButton(label: missing ?? 'Place order · ${rupees(cart.total - _discount)}', onPressed: missing == null ? _place : null),
               ),
             ),
+    );
+  }
+}
+
+/// Old clothes the laundry collects with the pickup and passes on to people who need them.
+class DonateCard extends StatelessWidget {
+  const DonateCard({super.key, required this.pieces, required this.coinsPerPiece, required this.onChanged});
+  final int pieces, coinsPerPiece;
+  final ValueChanged<int> onChanged;
+
+  static const most = 30;
+  static const green = Color(0xFF1A8F4C);
+
+  @override
+  Widget build(BuildContext context) {
+    final on = pieces > 0;
+    return Card(
+      color: on ? const Color(0xFFEFF8F2) : null,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: on ? const Color(0xFFB7E2C6) : hairline)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.volunteer_activism_rounded, color: green, size: 28),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Donate old clothes', style: TextStyle(fontWeight: FontWeight.w800, color: ink, fontSize: 15)),
+                Text(
+                  coinsPerPiece > 0
+                      ? 'We collect them with this pickup and pass them on to people who need them. Get $coinsPerPiece coins a piece.'
+                      : 'We collect them with this pickup and pass them on to people who need them.',
+                  style: const TextStyle(color: muted, fontSize: 12.5),
+                ),
+              ]),
+            ),
+            Switch(value: on, activeTrackColor: green, onChanged: (v) => onChanged(v ? 1 : 0)),
+          ]),
+          if (on) ...[
+            const SizedBox(height: 6),
+            Row(children: [
+              const SizedBox(width: 40),
+              const Expanded(child: Text('Pieces to donate', style: TextStyle(color: ink, fontWeight: FontWeight.w600))),
+              IconButton.outlined(tooltip: 'One less', onPressed: () => onChanged(pieces - 1), icon: const Icon(Icons.remove_rounded, size: 18)),
+              SizedBox(width: 36, child: Text('$pieces', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: ink))),
+              IconButton.outlined(tooltip: 'One more', onPressed: pieces < most ? () => onChanged(pieces + 1) : null, icon: const Icon(Icons.add_rounded, size: 18)),
+            ]),
+            Padding(
+              padding: const EdgeInsets.only(left: 40, top: 2),
+              child: Text(
+                coinsPerPiece > 0 ? 'Keep them in a separate bag. You get ${pieces * coinsPerPiece} coins once the laundry collects them.' : 'Keep them in a separate bag for the laundry.',
+                style: const TextStyle(color: green, fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ]),
+      ),
     );
   }
 }

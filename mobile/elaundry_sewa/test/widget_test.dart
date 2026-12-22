@@ -272,4 +272,43 @@ void main() {
     expect(find.text('View cart'), findsOneWidget);
     expect(find.text('1 item · ₹300'), findsOneWidget);
   });
+
+  testWidgets('old clothes can be added to a pickup as a donation, up to 30', (tester) async {
+    var pieces = 0;
+    Future<void> show() => tester.pumpWidget(MaterialApp(
+          theme: appTheme(),
+          home: Scaffold(body: StatefulBuilder(builder: (context, setState) => DonateCard(pieces: pieces, coinsPerPiece: 10, onChanged: (n) => setState(() => pieces = n)))),
+        ));
+    await show();
+    expect(find.text('Pieces to donate'), findsNothing, reason: 'off until they turn it on');
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    expect(pieces, 1);
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byTooltip('One more'));
+      await tester.pump();
+    }
+    expect(find.text('3'), findsOneWidget);
+    expect(find.textContaining('You get 30 coins once the laundry collects them'), findsOneWidget);
+    pieces = 30;
+    await show();
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.add_rounded)).onPressed, isNull, reason: 'no more than 30');
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    expect(pieces, 0);
+  });
+
+  test('a donation reads as promised, then as collected with its coins', () {
+    String note(Json extra) {
+      final o = Order.fromJson({...order(status: 'Confirmed'), ...extra});
+      final w = DonationNote(o).build(_FakeContext()) as Container;
+      return ((w.child as Row).children.last as Expanded).child is Text ? (((w.child as Row).children.last as Expanded).child as Text).data! : '';
+    }
+    expect(note({'donatePieces': 4}), 'Donating 4 old pieces, collected with the pickup');
+    expect(note({'donatePieces': 4, 'donatedPieces': 3, 'donationCoins': 30}), 'Donated 3 old pieces · +30 coins. Thank you!');
+    expect(note({'donatePieces': 1, 'donatedPieces': 0}), 'No donated clothes were collected');
+    expect(Order.fromJson(order(status: 'Confirmed')).donatePieces, 0, reason: 'older servers send nothing');
+  });
 }
+
+class _FakeContext extends Fake implements BuildContext {}

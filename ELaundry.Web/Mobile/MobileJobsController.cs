@@ -15,6 +15,8 @@ namespace ELaundry.Web.Mobile
         public string? Pin { get; set; }
         /// <summary>Continue although some tagged pieces were not scanned, for example after a label came off.</summary>
         public bool SkipScan { get; set; }
+        /// <summary>At pickup: the donated pieces counted and taken. Leave it out to take as many as the customer said.</summary>
+        [Range(0, 100)] public int? Donated { get; set; }
     }
 
     public class ScanTagRequest
@@ -172,7 +174,7 @@ namespace ELaundry.Web.Mobile
                 if (missing.Count > 0)
                     return Conflict(new { message = "Not scanned yet: " + string.Join(", ", missing.Select(t => $"{t.Number}. {t.ItemName}")), code = "pieces-missing" });
             }
-            if (!await OrderFlow.Move(_db, id, from, to, UserId)) return Conflict(new { message = "This job has changed. Refresh and try again." });
+            if (!await OrderFlow.Move(_db, id, from, to, UserId, input.Donated)) return Conflict(new { message = "This job has changed. Refresh and try again." });
             await _notify.OrderMoved(_db, id, to, UserId);
             return await Get(id);
         }

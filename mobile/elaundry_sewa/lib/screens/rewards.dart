@@ -99,6 +99,13 @@ class _WalletScreenState extends State<WalletScreen> {
                       _earn(Icons.casino_outlined, 'Spin the wheel', w.canSpin ? 'One free spin every day' : 'Come back tomorrow for the next spin', w.canSpin ? () => _open(SpinScreen(w.prizes)) : null),
                       _earn(Icons.smart_display_outlined, 'Watch an ad', w.adsLeft > 0 ? '+${w.coinsPerAd} coins each, ${w.adsLeft} left today' : 'No more ads today', w.adsLeft > 0 ? () => _open(const AdScreen()) : null),
                       if (w.coinsPer100Rupees > 0) _earn(Icons.local_laundry_service_outlined, 'Order laundry', '${w.coinsPer100Rupees} coins for every ₹100, when delivered', null),
+                      if (w.coinsPerDonatedPiece > 0)
+                        _earn(
+                          Icons.volunteer_activism_outlined,
+                          'Donate old clothes',
+                          '${w.coinsPerDonatedPiece} coins a piece, with any pickup${w.donated > 0 ? ' · ${w.donated} donated so far' : ''}',
+                          null,
+                        ),
                       const SectionTitle('Use coins'),
                       Text('Turn on "Use coins" when you schedule an order. Coins can pay for up to ${w.maxDiscountPercent}% of the cleaning price.', style: const TextStyle(color: muted)),
                     ],

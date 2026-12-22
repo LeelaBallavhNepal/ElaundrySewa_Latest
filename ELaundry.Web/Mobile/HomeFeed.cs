@@ -128,6 +128,13 @@ namespace ELaundry.Web.Mobile
                 near, top,
                 rewards = new { on = settings.IsOn, balance, canSpin, settings.CoinsPerAd, adsLeft = await Rewards.AdsLeft(_db, settings, UserId) },
                 notes,
+                // Old clothes given away so far, and the coming-soon features they asked to hear about.
+                giving = new
+                {
+                    donated = await Donations.Given(_db, UserId),
+                    coinsPerPiece = settings.IsOn ? settings.CoinsPerDonatedPiece : 0,
+                    asked = await _db.FeatureInterests.Where(f => f.UserId == UserId).Select(f => f.Feature).ToListAsync(),
+                },
                 // The phone shows this by itself if the customer turned reminders on.
                 remindOn = last == null || busy ? (DateTime?)null : last.LastUpdatedOn.Date.AddDays(RemindAfterDays).AddHours(10),
             });

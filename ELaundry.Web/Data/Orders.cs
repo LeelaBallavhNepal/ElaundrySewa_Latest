@@ -48,5 +48,9 @@ namespace ELaundry.Web.Data
         public bool AtCounter { get; set; }
         /// <summary>Booked for pickup as soon as possible instead of in a chosen slot.</summary>
         public bool PickupNow { get; set; }
+        /// <summary>Old clothes the customer gives away with this pickup, as they guessed when ordering.</summary>
+        public int DonatePieces { get; set; }
+        /// <summary>Donated pieces the laundry counted and took at pickup. Null until then.</summary>
+        public int? DonatedPieces { get; set; }
     }
 }

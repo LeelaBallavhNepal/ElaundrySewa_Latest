@@ -723,8 +723,35 @@ class OrderContents extends StatelessWidget {
             const Text('Instructions', style: TextStyle(fontWeight: FontWeight.w700)),
             Text(order.instructions!),
           ],
+          if (order.donatePieces > 0 || (order.donatedPieces ?? 0) > 0) ...[const SizedBox(height: 12), DonationNote(order)],
         ]),
       ),
+    );
+  }
+}
+
+/// Old clothes given away with this order: still to collect, or collected (with the coins it earned).
+class DonationNote extends StatelessWidget {
+  const DonationNote(this.order, {super.key});
+  final Order order;
+
+  @override
+  Widget build(BuildContext context) {
+    final given = order.donatedPieces;
+    String pieces(int n) => '$n old ${n == 1 ? 'piece' : 'pieces'}';
+    final text = given == null
+        ? 'Donating ${pieces(order.donatePieces)}, collected with the pickup'
+        : given == 0
+            ? 'No donated clothes were collected'
+            : 'Donated ${pieces(given)}${order.donationCoins > 0 ? ' · +${order.donationCoins} coins' : ''}. Thank you!';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(color: const Color(0xFFEFF8F2), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFB7E2C6))),
+      child: Row(children: [
+        const Icon(Icons.volunteer_activism_rounded, color: Color(0xFF1A8F4C), size: 22),
+        const SizedBox(width: 10),
+        Expanded(child: Text(text, style: const TextStyle(color: Color(0xFF155F36), fontWeight: FontWeight.w600))),
+      ]),
     );
   }
 }

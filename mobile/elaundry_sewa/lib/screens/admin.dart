@@ -11,6 +11,7 @@ import 'account.dart';
 import 'admin_wallet.dart';
 import 'counter.dart';
 import 'dashboard.dart';
+import 'donations_admin.dart';
 import 'notifications.dart';
 import 'offers_admin.dart';
 import 'picks_admin.dart';
@@ -68,6 +69,11 @@ class _AdminHomeState extends State<AdminHome> {
                   tooltip: 'Shopping picks and ads',
                   icon: const Icon(Icons.shopping_bag_outlined),
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PicksAdminScreen())),
+                ),
+                IconButton(
+                  tooltip: 'Donations',
+                  icon: const Icon(Icons.volunteer_activism_outlined),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DonationsAdminScreen())),
                 ),
                 IconButton(
                   tooltip: 'Offers and ads',

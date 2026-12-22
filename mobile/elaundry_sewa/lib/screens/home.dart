@@ -15,6 +15,7 @@ import '../state.dart';
 import '../ui.dart';
 import 'account.dart';
 import 'deals.dart';
+import 'give_back.dart';
 import 'notifications.dart';
 import 'order_detail.dart';
 import 'premium.dart';
@@ -336,6 +337,16 @@ class _HomeTabState extends State<HomeTab> {
                 ]),
               ],
               if (feed.rewardsOn) ...[gap, ..._rewards(feed)],
+              // More than cleaning: donating old clothes, and what's coming next.
+              gap,
+              GiveBack(
+                feed: feed,
+                startOrder: () => switch (cart.catalog) {
+                  null => _search(sort: 'near'),
+                  final c when cart.pieces == 0 => _openShop(c.shop),
+                  _ => widget.openCart(),
+                },
+              ),
               // Flipkart picks for the clothes they wash, outfit combos, deals and the friends' game.
               const _FullBleed(child: ShopPicks()),
               gap,

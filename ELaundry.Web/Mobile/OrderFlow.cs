@@ -17,13 +17,15 @@ namespace ELaundry.Web.Mobile
         };
 
         /// <summary>Changes the status only if it is still <paramref name="from"/>, so two people can't act on the same step.</summary>
-        public static async Task<bool> Move(ApplicationDbContext db, Guid id, OrderStatus from, OrderStatus to, string userId)
+        /// <param name="donated">At pickup: the donated pieces the laundry took. Null takes as many as the customer said.</param>
+        public static async Task<bool> Move(ApplicationDbContext db, Guid id, OrderStatus from, OrderStatus to, string userId, int? donated = null)
         {
             await using var tx = await db.Database.BeginTransactionAsync();
             var now = DateTime.Now;
             var changed = await db.Database.ExecuteSqlInterpolatedAsync(
                 $"UPDATE Orders SET OrderStatus = {(int)to}, LastUpdatedOn = {now} WHERE Id = {id} AND OrderStatus = {(int)from}");
             if (changed == 0) return false;
+            if (to == OrderStatus.PickedUp) await Donations.Collected(db, id, donated);
             if (to is OrderStatus.Completed or OrderStatus.Cancelled) await Rewards.OrderEnded(db, id, delivered: to == OrderStatus.Completed);
             if (to == OrderStatus.Cancelled) await VendorWallet.ReturnFee(db, id);
             if (to == OrderStatus.Completed) await RouteTransfers.Queue(db, id);
@@ -101,6 +103,8 @@ namespace ELaundry.Web.Mobile
                 ["instructions"] = o.Instructions,
                 ["shop"] = o.ShopName,
                 ["atCounter"] = o.AtCounter,
+                ["donatePieces"] = o.DonatePieces,
+                ["donatedPieces"] = o.DonatedPieces,
                 ["canDecline"] = viewer == Viewer.Browsing && o.ShopId != null && o.OrderStatus == OrderStatus.Confirmed,
                 ["area"] = o.Address == null ? null : $"{o.Address.City} {o.Address.Pincode}",
             };
@@ -138,6 +142,7 @@ namespace ELaundry.Web.Mobile
                 view["stars"] = rating?.Stars;
                 view["comment"] = rating?.Comment;
                 view["coinsEarned"] = await db.CoinEntries.Where(c => c.OrderId == o.Id && c.Kind == CoinKind.OrderReward).Select(c => c.Coins).SingleOrDefaultAsync();
+                view["donationCoins"] = await db.CoinEntries.Where(c => c.OrderId == o.Id && c.Kind == CoinKind.Donation).Select(c => c.Coins).SingleOrDefaultAsync();
             }
             if (viewer == Viewer.Customer && o.ServicerId != null)
                 view["servicer"] = await db.Users.Where(u => u.Id == o.ServicerId)

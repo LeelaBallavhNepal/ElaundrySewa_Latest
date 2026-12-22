@@ -45,6 +45,8 @@ namespace ELaundry.Web.Mobile
         public double? ExpectedTotal { get; set; }
         /// <summary>Pay part of it with coins, as much as the rules allow.</summary>
         public bool UseCoins { get; set; }
+        /// <summary>Old clothes to give away, collected with this pickup.</summary>
+        [Range(0, Donations.MostPieces, ErrorMessage = "You can donate up to 30 pieces with one pickup.")] public int DonatePieces { get; set; }
     }
 
     public record Slot(DateTime From, DateTime To);

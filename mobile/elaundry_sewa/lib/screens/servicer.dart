@@ -300,6 +300,7 @@ class _JobScreenState extends State<JobScreen> {
 
   Future<void> _advance() async {
     String? pin;
+    int? donated;
     if (_job.status == 'ForPickup') {
       final counted = await showDialog<bool>(
         context: context,
@@ -312,7 +313,11 @@ class _JobScreenState extends State<JobScreen> {
           ],
         ),
       );
-      if (counted != true) return;
+      if (counted != true || !mounted) return;
+      if (_job.donatePieces > 0) {
+        donated = await showDialog<int>(context: context, builder: (_) => _DonatedDialog(promised: _job.donatePieces));
+        if (donated == null) return;
+      }
     } else if (_job.status == 'InDelivery') {
       pin = await showDialog<String>(context: context, builder: (_) => _PinDialog(amount: _job.amount));
       if (pin == null) return;
@@ -321,7 +326,7 @@ class _JobScreenState extends State<JobScreen> {
       if (!paid) return;
     }
     Future<Order> send({bool skipScan = false}) async =>
-        Order.fromJson(await api.post('jobs/${_job.id}/advance', {'from': _job.status, 'pin': pin, 'skipScan': skipScan}));
+        Order.fromJson(await api.post('jobs/${_job.id}/advance', {'from': _job.status, 'pin': pin, 'skipScan': skipScan, 'donated': ?donated}));
     Order job;
     try {
       job = await send();
@@ -433,6 +438,41 @@ class _JobScreenState extends State<JobScreen> {
           : SafeArea(child: Padding(padding: const EdgeInsets.all(16), child: BusyButton(label: action, onPressed: _advance))),
     );
   }
+}
+
+/// At pickup: how many of the promised old clothes for donation the laundry is taking.
+class _DonatedDialog extends StatefulWidget {
+  const _DonatedDialog({required this.promised});
+  final int promised;
+
+  @override
+  State<_DonatedDialog> createState() => _DonatedDialogState();
+}
+
+class _DonatedDialogState extends State<_DonatedDialog> {
+  late int _count = widget.promised;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        icon: const Icon(Icons.volunteer_activism_rounded, color: Color(0xFF1A8F4C), size: 32),
+        title: const Text('Donated clothes'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(
+            'The customer is donating ${widget.promised} old ${widget.promised == 1 ? 'piece' : 'pieces'}. Keep them apart from the order and count what you take.',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 16),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            IconButton.outlined(tooltip: 'One less', onPressed: _count > 0 ? () => setState(() => _count--) : null, icon: const Icon(Icons.remove_rounded)),
+            SizedBox(width: 56, child: Text('$_count', textAlign: TextAlign.center, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800))),
+            IconButton.outlined(tooltip: 'One more', onPressed: _count < 100 ? () => setState(() => _count++) : null, icon: const Icon(Icons.add_rounded)),
+          ]),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Back')),
+          FilledButton(onPressed: () => Navigator.pop(context, _count), child: Text(_count == 0 ? 'None taken' : 'Took $_count')),
+        ],
+      );
 }
 
 class _PinDialog extends StatefulWidget {

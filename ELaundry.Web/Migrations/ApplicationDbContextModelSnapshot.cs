@@ -302,6 +302,24 @@ namespace ELaundry.Web.Migrations
                     b.ToTable("DeviceTokens");
                 });
 
+            modelBuilder.Entity("ELaundry.Web.Data.FeatureInterest", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Feature")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("UserId", "Feature");
+
+                    b.ToTable("FeatureInterests");
+                });
+
             modelBuilder.Entity("ELaundry.Web.Data.GarmentTag", b =>
                 {
                     b.Property<string>("Code")
@@ -612,6 +630,12 @@ namespace ELaundry.Web.Migrations
                     b.Property<double>("Discount")
                         .HasColumnType("float");
 
+                    b.Property<int>("DonatePieces")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("DonatedPieces")
+                        .HasColumnType("int");
+
                     b.Property<string>("Instructions")
                         .HasColumnType("nvarchar(max)");
 
@@ -791,6 +815,9 @@ namespace ELaundry.Web.Migrations
                         .HasColumnType("int");
 
                     b.Property<int>("CoinsPerAd")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CoinsPerDonatedPiece")
                         .HasColumnType("int");
 
                     b.Property<int>("CoinsPerRupee")
@@ -1260,6 +1287,15 @@ namespace ELaundry.Web.Migrations
                 });
 
             modelBuilder.Entity("ELaundry.Web.Data.DeviceToken", b =>
+                {
+                    b.HasOne("ELaundry.Web.Data.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ELaundry.Web.Data.FeatureInterest", b =>
                 {
                     b.HasOne("ELaundry.Web.Data.ApplicationUser", null)
                         .WithMany()

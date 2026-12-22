@@ -14,6 +14,8 @@ namespace ELaundry.Web.Data
         public int CoinsPer100Rupees { get; set; } = 20;
         public int CoinsPerAd { get; set; } = 5;
         public int AdsPerDay { get; set; } = 3;
+        /// <summary>For each old piece of clothing a laundry collects as a donation.</summary>
+        public int CoinsPerDonatedPiece { get; set; } = 10;
         /// <summary>Coins on the wheel, comma-separated. One spin a day; bigger prizes come up less often.</summary>
         [MaxLength(100)] public string SpinPrizes { get; set; } = "5,10,15,25,50,100";
 
@@ -22,7 +24,17 @@ namespace ELaundry.Web.Data
 
     public enum CoinKind { Spin, Ad, OrderReward, Spent, Returned,
         /// <summary>A laundry turned coins into fee wallet money.</summary>
-        Converted }
+        Converted,
+        /// <summary>For old clothes given away with a pickup.</summary>
+        Donation }
+
+    /// <summary>A customer asked to hear when a coming-soon feature opens. One row per customer and feature.</summary>
+    public class FeatureInterest
+    {
+        [MaxLength(450)] public string UserId { get; set; } = "";
+        [MaxLength(20)] public string Feature { get; set; } = "";
+        public DateTime At { get; set; }
+    }
 
     /// <summary>One change to a customer's coins. The balance is the sum, so it can always be traced.</summary>
     public class CoinEntry

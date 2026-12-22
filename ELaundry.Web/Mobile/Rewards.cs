@@ -90,6 +90,8 @@ namespace ELaundry.Web.Mobile
                 prizes = s.Prizes(),
                 canSpin = s.IsOn && await Rewards.CanSpin(_db, UserId),
                 adsLeft = await Rewards.AdsLeft(_db, s, UserId),
+                s.CoinsPerDonatedPiece,
+                donated = await Donations.Given(_db, UserId),
                 entries = entries.Select(e => new { e.Coins, kind = e.Kind.ToString(), e.At, order = e.OrderId == null ? null : OrderView.Number(e.OrderId.Value) }),
             });
         }
@@ -177,7 +179,7 @@ namespace ELaundry.Web.Mobile
             var s = await Rewards.Settings(_db);
             return Ok(new
             {
-                on = s.IsOn, s.CoinsPerRupee, s.MaxDiscountPercent, s.CoinsPer100Rupees, s.CoinsPerAd, s.AdsPerDay, prizes = s.Prizes(),
+                on = s.IsOn, s.CoinsPerRupee, s.MaxDiscountPercent, s.CoinsPer100Rupees, s.CoinsPerAd, s.AdsPerDay, prizes = s.Prizes(), s.CoinsPerDonatedPiece,
                 // Coins customers hold now: what the platform may still have to pay for.
                 outstanding = await _db.CoinEntries.SumAsync(c => (int?)c.Coins) ?? 0,
             });

@@ -109,12 +109,21 @@ class HomeFeed {
         canSpin = j['rewards']['canSpin'],
         coinsPerAd = j['rewards']['coinsPerAd'],
         adsLeft = j['rewards']['adsLeft'],
+        donated = j['giving']?['donated'] ?? 0,
+        coinsPerDonatedPiece = j['giving']?['coinsPerPiece'] ?? 0,
+        askedFeatures = {...?(j['giving']?['asked'] as List?)?.cast<String>()},
         remindOn = j['remindOn'] == null ? null : DateTime.parse(j['remindOn']);
   final List<Offer> banners, products, apps;
   final List<Shop> near, top;
   final List<Note> notes;
   final bool rewardsOn, canSpin;
   final int balance, coinsPerAd, adsLeft;
+
+  /// Old clothes they have given away with pickups, and the coins each piece earns (0 while rewards are off).
+  final int donated, coinsPerDonatedPiece;
+
+  /// Coming-soon features they asked to hear about.
+  final Set<String> askedFeatures;
   final DateTime? remindOn;
 
   static List<Offer> _offers(List<dynamic> list) => [for (final o in list) Offer.fromJson(o)];
@@ -131,9 +140,14 @@ class Wallet {
         prizes = List<int>.from(j['prizes']),
         canSpin = j['canSpin'],
         adsLeft = j['adsLeft'],
+        coinsPerDonatedPiece = j['coinsPerDonatedPiece'] ?? 0,
+        donated = j['donated'] ?? 0,
         entries = [for (final e in j['entries']) CoinEntry.fromJson(e)];
   final bool on, canSpin;
   final int balance, coinsPerRupee, maxDiscountPercent, coinsPer100Rupees, coinsPerAd, adsLeft;
+
+  /// Coins for each old piece given away with a pickup, and how many they have given.
+  final int coinsPerDonatedPiece, donated;
   final List<int> prizes;
   final List<CoinEntry> entries;
 
@@ -158,6 +172,7 @@ class CoinEntry {
         'OrderReward' => 'Reward for $order',
         'Spent' => 'Used on $order',
         'Converted' => 'Moved to your fee wallet',
+        'Donation' => 'For clothes you donated with $order',
         _ => 'Returned from $order',
       };
 }
@@ -326,6 +341,9 @@ class Order {
         stars = j['stars'],
         comment = j['comment'],
         coinsEarned = j['coinsEarned'] ?? 0,
+        donatePieces = j['donatePieces'] ?? 0,
+        donatedPieces = j['donatedPieces'],
+        donationCoins = j['donationCoins'] ?? 0,
         tags = [for (final t in j['tags'] ?? const []) GarmentTag.fromJson(t)],
         servicerName = j['servicer']?['name'],
         servicerPhone = j['servicer']?['phone'],
@@ -354,6 +372,11 @@ class Order {
   /// Rupees paid with coins. Already taken off [amount].
   final double discount;
   final int coinsEarned;
+
+  /// Old clothes to give away with this pickup, as the customer said, and as the laundry counted (null until pickup).
+  final int donatePieces;
+  final int? donatedPieces;
+  final int donationCoins;
   final int? stars;
   final List<GarmentTag> tags;
   final Map<String, DateTime> history;

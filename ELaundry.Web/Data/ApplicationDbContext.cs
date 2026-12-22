@@ -36,6 +36,7 @@ namespace ELaundry.Web.Data
         public DbSet<NotificationPrefs> NotificationPrefs { get; set; }
         public DbSet<OrderTrack> OrderTracks { get; set; }
         public DbSet<PromoSettings> PromoSettings { get; set; }
+        public DbSet<FeatureInterest> FeatureInterests { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -69,6 +70,8 @@ namespace ELaundry.Web.Data
             builder.Entity<AppNotification>().HasIndex(n => new { n.UserId, n.CreatedUtc });
             builder.Entity<NotificationPrefs>().HasOne<ApplicationUser>().WithOne().HasForeignKey<NotificationPrefs>(p => p.UserId);
             builder.Entity<OrderTrack>().HasOne<Orders>().WithOne().HasForeignKey<OrderTrack>(t => t.OrderId);
+            builder.Entity<FeatureInterest>().HasKey(f => new { f.UserId, f.Feature });
+            builder.Entity<FeatureInterest>().HasOne<ApplicationUser>().WithMany().HasForeignKey(f => f.UserId);
         }
     }
 }

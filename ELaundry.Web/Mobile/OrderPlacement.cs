@@ -87,6 +87,7 @@ namespace ELaundry.Web.Mobile
                 Instructions = string.IsNullOrWhiteSpace(input.Instructions) ? null : input.Instructions.Trim(),
                 PaymentMethod = "Cash on delivery",
                 DeliveryPin = RandomNumberGenerator.GetInt32(0, 10000).ToString("D4"),
+                DonatePieces = input.DonatePieces,
             };
             db.Orders.Add(order);
             if (order.CoinsUsed > 0) Rewards.Add(db, $"spent:{order.Id}", userId, -order.CoinsUsed, CoinKind.Spent, order.Id);

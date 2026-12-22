@@ -267,5 +267,9 @@ void main() {
     await tester.tap(find.text('Add to cart'));
     await tester.pumpAndSettle();
     expect(cart.pieces, 1);
+    // It stays here so more can be added, with "View cart" below.
+    expect(find.text('Enter manually'), findsOneWidget);
+    expect(find.text('View cart'), findsOneWidget);
+    expect(find.text('1 item · ₹300'), findsOneWidget);
   });
 }

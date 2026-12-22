@@ -173,26 +173,30 @@ class _Orders extends StatelessWidget {
 /// The live cart pill, as in quick-commerce apps: the clothes' pictures, "View cart" and the count,
 /// floating above the menu. It bumps each time something is added or taken out.
 class CartBar extends StatefulWidget {
-  const CartBar({super.key, required this.onTap});
+  const CartBar({super.key, required this.onTap, this.cart});
   final VoidCallback onTap;
+
+  /// The cart to show; the customer's own cart when left out.
+  final Cart? cart;
 
   @override
   State<CartBar> createState() => _CartBarState();
 }
 
 class _CartBarState extends State<CartBar> with SingleTickerProviderStateMixin {
+  late final Cart _cart = widget.cart ?? cart;
   late final _bump = AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
-  late int _pieces = cart.pieces;
+  late int _pieces = _cart.pieces;
 
   @override
   void initState() {
     super.initState();
-    cart.addListener(_changed);
+    _cart.addListener(_changed);
   }
 
   @override
   void dispose() {
-    cart.removeListener(_changed);
+    _cart.removeListener(_changed);
     _bump.dispose();
     super.dispose();
   }
@@ -200,16 +204,16 @@ class _CartBarState extends State<CartBar> with SingleTickerProviderStateMixin {
   void _changed() {
     if (!mounted) return;
     setState(() {}); // the count and pictures follow the cart, wherever the bar is shown
-    if (cart.pieces == _pieces) return;
-    _pieces = cart.pieces;
+    if (_cart.pieces == _pieces) return;
+    _pieces = _cart.pieces;
     _bump.forward(from: 0);
   }
 
   @override
   Widget build(BuildContext context) {
-    final pieces = cart.pieces;
+    final pieces = _cart.pieces;
     // Newest first, as the eye reads the left-most picture first.
-    final lines = cart.lines.values.toList().reversed.take(3).toList();
+    final lines = _cart.lines.values.toList().reversed.take(3).toList();
     const thumb = 40.0, overlap = 14.0;
     return Center(
       child: ScaleTransition(
@@ -219,66 +223,72 @@ class _CartBarState extends State<CartBar> with SingleTickerProviderStateMixin {
         ]).animate(CurvedAnimation(parent: _bump, curve: Curves.easeOut)),
         child: Semantics(
           button: true,
-          label: 'View cart, $pieces ${pieces == 1 ? 'item' : 'items'}, ${rupees(cart.subtotal)}',
+          label: 'View cart, $pieces ${pieces == 1 ? 'item' : 'items'}, ${rupees(_cart.subtotal)}',
           excludeSemantics: true,
-          child: Material(
-            color: Colors.transparent,
-            child: Ink(
-              decoration: const ShapeDecoration(
-                shape: StadiumBorder(),
-                gradient: LinearGradient(colors: [Color(0xFF1C3560), midnight]),
-                shadows: [BoxShadow(color: Color(0x40000000), blurRadius: 14, offset: Offset(0, 5))],
-              ),
-              child: InkWell(
-                customBorder: const StadiumBorder(),
-                onTap: widget.onTap,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(7, 7, 7, 7),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    SizedBox(
-                      width: thumb + (lines.length - 1) * (thumb - overlap),
-                      height: thumb,
-                      child: Stack(children: [
-                        for (final (i, l) in lines.indexed.toList().reversed)
-                          Positioned(
-                            left: i * (thumb - overlap),
-                            child: Container(
-                              width: thumb,
-                              height: thumb,
-                              decoration: BoxDecoration(color: ivory, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
-                              child: ClipOval(
-                                child: l.photo != null
-                                    ? ItemPicture(item: l.item, photo: l.photo, size: thumb)
-                                    : Padding(padding: const EdgeInsets.all(6), child: ArtImage(Art.forItem(l.item.name), size: thumb - 12)),
+          // The shadow sits outside the Material: inside, it is cut off square at the pill's edges.
+          child: DecoratedBox(
+            decoration: const ShapeDecoration(
+              shape: StadiumBorder(),
+              shadows: [BoxShadow(color: Color(0x40000000), blurRadius: 14, offset: Offset(0, 5))],
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: Ink(
+                decoration: const ShapeDecoration(
+                  shape: StadiumBorder(),
+                  gradient: LinearGradient(colors: [Color(0xFF1C3560), midnight]),
+                ),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: widget.onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(7, 7, 7, 7),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      SizedBox(
+                        width: thumb + (lines.length - 1) * (thumb - overlap),
+                        height: thumb,
+                        child: Stack(children: [
+                          for (final (i, l) in lines.indexed.toList().reversed)
+                            Positioned(
+                              left: i * (thumb - overlap),
+                              child: Container(
+                                width: thumb,
+                                height: thumb,
+                                decoration: BoxDecoration(color: ivory, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+                                child: ClipOval(
+                                  child: l.photo != null
+                                      ? ItemPicture(item: l.item, photo: l.photo, size: thumb)
+                                      : Padding(padding: const EdgeInsets.all(6), child: ArtImage(Art.forItem(l.item.name), size: thumb - 12)),
+                                ),
                               ),
                             ),
+                        ]),
+                      ),
+                      const SizedBox(width: 12),
+                      Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('View cart', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16.5, height: 1.1)),
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          transitionBuilder: (child, a) => FadeTransition(
+                            opacity: a,
+                            child: SlideTransition(position: Tween(begin: const Offset(0, .5), end: Offset.zero).animate(a), child: child),
                           ),
+                          child: Text(
+                            '$pieces ${pieces == 1 ? 'item' : 'items'} · ${rupees(_cart.subtotal)}',
+                            key: ValueKey(pieces),
+                            style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 13, fontWeight: FontWeight.w600),
+                          ),
+                        ),
                       ]),
-                    ),
-                    const SizedBox(width: 12),
-                    Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('View cart', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16.5, height: 1.1)),
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 220),
-                        transitionBuilder: (child, a) => FadeTransition(
-                          opacity: a,
-                          child: SlideTransition(position: Tween(begin: const Offset(0, .5), end: Offset.zero).animate(a), child: child),
-                        ),
-                        child: Text(
-                          '$pieces ${pieces == 1 ? 'item' : 'items'} · ${rupees(cart.subtotal)}',
-                          key: ValueKey(pieces),
-                          style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 13, fontWeight: FontWeight.w600),
-                        ),
+                      const SizedBox(width: 16),
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: const BoxDecoration(color: champagne, shape: BoxShape.circle),
+                        child: const Icon(Icons.chevron_right_rounded, color: midnight, size: 28),
                       ),
                     ]),
-                    const SizedBox(width: 16),
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: const BoxDecoration(color: champagne, shape: BoxShape.circle),
-                      child: const Icon(Icons.chevron_right_rounded, color: midnight, size: 28),
-                    ),
-                  ]),
+                  ),
                 ),
               ),
             ),

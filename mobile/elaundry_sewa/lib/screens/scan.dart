@@ -9,6 +9,7 @@ import '../art.dart';
 import '../models.dart';
 import '../state.dart';
 import '../ui.dart';
+import 'customer_home.dart' show CartBar;
 import 'tags.dart';
 
 /// An editable row of the clothes being added. Nothing reaches the cart until the customer confirms it.
@@ -161,16 +162,14 @@ class _ScanScreenState extends State<ScanScreen> {
     if (file != null && mounted) setState(() => found.photo = file.path);
   }
 
-  void _addToCart({required bool openCart}) {
+  /// Adds the checked items and stays here, so more can be added; "View cart" below goes to the cart.
+  void _addToCart() {
     final pieces = _found.fold(0, (n, f) => n + f.count);
     for (final f in _found) {
       cart.add(f.item, f.count, photo: f.photo);
     }
-    if (openCart) {
-      Navigator.pop(context, true);
-      return;
-    }
-    showMessage(context, '$pieces added. ${cart.pieces} pieces in your cart.');
+    HapticFeedback.lightImpact();
+    showMessage(context, '$pieces ${pieces == 1 ? 'piece' : 'pieces'} added to your cart.');
     setState(() {
       _photo = null;
       _found = [];
@@ -300,7 +299,25 @@ class _ScanScreenState extends State<ScanScreen> {
         ],
       ]),
       bottomNavigationBar: _found.isEmpty
-          ? null
+          // Once something is in the cart, the live cart pill shows here; tapping it goes to the cart.
+          ? ListenableBuilder(
+              listenable: cart,
+              builder: (context, _) => AnimatedSwitcher(
+                duration: const Duration(milliseconds: 250),
+                transitionBuilder: (child, a) => SlideTransition(position: Tween(begin: const Offset(0, 1.2), end: Offset.zero).animate(a), child: child),
+                child: cart.pieces == 0
+                    ? const SizedBox.shrink()
+                    : SafeArea(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                          // The pill centres itself; the column keeps it to its own height.
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            CartBar(cart: cart, onTap: () => Navigator.pop(context, true)),
+                          ]),
+                        ),
+                      ),
+              ),
+            )
           : DecoratedBox(
               decoration: const BoxDecoration(
                 color: Colors.white,
@@ -316,14 +333,8 @@ class _ScanScreenState extends State<ScanScreen> {
                         Text('$pieces ${pieces == 1 ? 'piece' : 'pieces'}', style: const TextStyle(color: muted, fontSize: 12.5)),
                       ]),
                     ),
-                    OutlinedButton(
-                      onPressed: () => _addToCart(openCart: false),
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48), padding: const EdgeInsets.symmetric(horizontal: 14)),
-                      child: const Text('Add more'),
-                    ),
-                    const SizedBox(width: 10),
                     FilledButton(
-                      onPressed: () => _addToCart(openCart: true),
+                      onPressed: _addToCart,
                       style: FilledButton.styleFrom(backgroundColor: midnight, foregroundColor: Colors.white, minimumSize: const Size(0, 48), padding: const EdgeInsets.symmetric(horizontal: 18)),
                       child: const Text('Add to cart'),
                     ),

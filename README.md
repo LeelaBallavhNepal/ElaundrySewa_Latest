@@ -26,6 +26,8 @@ On a server, set environment variables instead, with `__` in place of `:`.
 | `ANTHROPIC_API_KEY` (environment variable) | Recognising clothes and reading price lists in photos | Photo scanning fails unless in demo mode |
 | `Push:ProjectId`, `Push:ServiceAccountFile` or `Push:ServiceAccountJson` | Push notifications (Firebase): order updates and offers for customers, new orders and alerts for laundries, alerts for admins | No pushes; everything still shows in the app's notification centre |
 | `Push:PublicBaseUrl` (not a secret) | The site's public https address, so offer pushes can carry a picture | Offer pushes go without a picture |
+| `Flipkart:AffiliateId` | Your Flipkart affiliate tracking id (affid), added to every Flipkart link | Links still open Flipkart but earn nothing |
+| `Flipkart:Token` | Flipkart affiliate API token, for live products, prices and deals of the day | Customers see categories ("Formal shoes") instead of live products |
 
 ### Razorpay test keys on your PC
 
@@ -88,3 +90,26 @@ account when the order is delivered; the platform keeps its fee and margin. Befo
 3. Set `Razorpay:Route:Enabled` to `true` on the server. Shares of orders delivered before that are sent then.
 
 Try it with test keys first: Route works in Razorpay's test mode with test linked accounts.
+
+## Shopping picks, friends' games and ads
+
+The customer home page suggests things to buy on Flipkart that go with the clothes a customer sends for washing
+("Complete the look"), outfit combos and deals. Matching happens on this server: Flipkart only receives fixed search
+words, never a customer or their orders. Every row is marked "Sponsored · Flipkart". The admin turns each part on or
+off in the app: Admin, then the shopping bag button, "Shopping picks and ads".
+
+- **Flipkart:** put your tracking id and token in user secrets (`Flipkart:AffiliateId`, `Flipkart:Token`). Links
+  become `dl.flipkart.com/dl/...` deep links with your affid, which Flipkart needs to track orders in its app.
+  Flipkart's rules: no coins or other rewards for using the links, show prices only as Flipkart serves them, don't
+  change product pictures or text, and don't buy through your own links (or let friends and family do so).
+- **Friends' games:** Gautam Sharma's eight iPhone games are added under Offers as game links with their App Store
+  icons. Each shows one at a time where it fits: on an order while the customer waits (pickup, washing or delivery,
+  set in each game's "When to show it"), one game of the day on the home page, and a list on the coins page. Each is
+  marked "Partner" and can be closed. Add, change or remove games under Offers and ads.
+- **Website ads (AdSense):** after AdSense approves the site, set `AdSense:Client` (`ca-pub-...`) and
+  `AdSense:HomeSlot` (the ad unit's number) in appsettings or environment variables. One ad shows on the home page,
+  never on order or payment pages, and the site serves `/ads.txt`.
+- **App ads (AdMob):** build the app with `--dart-define=ADMOB_BANNER_ID=<banner unit>` (or `test`), replace the
+  test app ids in `AndroidManifest.xml` and `Info.plist` with your AdMob app id, and set `AdMob:PublisherId`
+  (`pub-...`) so the site serves `/app-ads.txt`. Turn on Google's consent message in AdMob, under Privacy & messaging;
+  the app shows it where the law needs it and offers "Ad privacy choices" on the account page.

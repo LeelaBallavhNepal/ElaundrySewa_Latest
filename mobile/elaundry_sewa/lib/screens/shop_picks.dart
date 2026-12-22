@@ -1,6 +1,3 @@
-import 'dart:io';
-
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -11,6 +8,7 @@ import '../models.dart' show Json, rupees;
 import '../state.dart';
 import '../ui.dart';
 import 'deals.dart' show dealGreen;
+import 'friend_games.dart';
 
 
 /// Something to buy on Flipkart: a search for an idea, or one product when the server has the API token.
@@ -44,19 +42,6 @@ class OutfitCombo {
   final List<PickItem> items;
 }
 
-class GamePromo {
-  GamePromo.fromJson(Json j)
-      : title = j['title'],
-        text = j['text'],
-        ios = j['ios'],
-        android = j['android'],
-        store = j['store'];
-  final String title;
-  final String? text, ios, android, store;
-
-  String? get link => !kIsWeb && Platform.isAndroid ? android : ios;
-}
-
 /// What the home page shows besides laundry. Order data never leaves the server: it only sends back these picks.
 class PicksFeed {
   PicksFeed.fromJson(Json j)
@@ -68,16 +53,16 @@ class PicksFeed {
         look = [for (final i in j['look']?['items'] ?? const []) PickItem.fromJson(i)],
         combos = [for (final c in j['combos']) OutfitCombo.fromJson(c)],
         deals = [for (final d in j['deals']) PickItem.fromJson(d)],
-        game = j['game'] == null ? null : GamePromo.fromJson(j['game']),
+        games = [for (final g in j['games'] ?? const []) FriendGame.fromJson(g)],
         appAds = j['ads']?['app'] ?? false;
   final String label;
   final bool sample, live, appAds;
   final String? lookTitle, lookReason;
   final List<PickItem> look, deals;
   final List<OutfitCombo> combos;
-  final GamePromo? game;
+  final List<FriendGame> games;
 
-  bool get isEmpty => look.isEmpty && combos.isEmpty && deals.isEmpty && game == null;
+  bool get isEmpty => look.isEmpty && combos.isEmpty && deals.isEmpty && games.isEmpty;
 }
 
 /// The last picks, kept while the app is open so the home page shows them at once.
@@ -99,7 +84,7 @@ class PicksLoader extends ValueNotifier<PicksFeed?> {
 Art _art(String hint) => switch (hint.toLowerCase()) {
       'jewellery' => Art.gem,
       'bag' => Art.package,
-      'belt' => Art.label,
+      'belt' => Art.shirt,
       'cap' => Art.tshirt,
       'sponge' => Art.sponge,
       'umbrella' || 'sunglasses' => Art.star,
@@ -179,7 +164,7 @@ class _ShopPicksState extends State<ShopPicks> {
                     style: const TextStyle(color: muted, fontSize: 11.5),
                   ),
                 ),
-              if (feed.game case final game? when game.link != null) ...[gap, _margin(_GameBanner(game))],
+              if (feed.games.isNotEmpty) ...[gap, _margin(HomeGameBanner(games: feed.games))],
             ],
           );
         },
@@ -403,64 +388,6 @@ class _DealTile extends StatelessWidget {
                     if (d.text != null) Text(d.text!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: muted, fontSize: 12)),
                   ],
                 ),
-              ),
-            ],
-          ),
-        ),
-      );
-}
-
-/// The friends' game, as a dark banner with a gold Play button.
-class _GameBanner extends StatelessWidget {
-  const _GameBanner(this.game);
-  final GamePromo game;
-
-  @override
-  Widget build(BuildContext context) => Pressable(
-        onTap: () => openPick(context, game.link!),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            gradient: const LinearGradient(colors: [Color(0xFF2A1F4F), Color(0xFF120D26)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0x33FFE7A8), border: Border.all(color: const Color(0x66FFE7A8))),
-                alignment: Alignment.center,
-                child: const ArtImage(Art.gem, size: 38),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('GAME FROM OUR FRIENDS', style: TextStyle(color: Color(0xB3FFFFFF), fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: .9)),
-                    const SizedBox(height: 2),
-                    Text(game.title, style: const TextStyle(color: Color(0xFFFFE7A8), fontWeight: FontWeight.w800, fontSize: 15.5)),
-                    if (game.text != null) ...[
-                      const SizedBox(height: 2),
-                      Text(game.text!, style: const TextStyle(color: Color(0xD9FFFFFF), fontSize: 12.5)),
-                    ],
-                    if (game.store != null) ...[
-                      const SizedBox(height: 4),
-                      Text(game.store!, style: const TextStyle(color: Color(0x99FFFFFF), fontSize: 11)),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  gradient: const LinearGradient(colors: [Color(0xFFFBE3A6), champagne]),
-                  border: Border.all(color: const Color(0xFF8A6A2C)),
-                ),
-                child: const Text('Play', style: TextStyle(color: Color(0xFF5B3D0B), fontWeight: FontWeight.w800)),
               ),
             ],
           ),

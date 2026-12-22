@@ -10,6 +10,7 @@ import '../api.dart';
 import '../models.dart';
 import '../state.dart';
 import '../ui.dart';
+import 'friend_games.dart';
 
 /// Opens a product, app or ad link outside the app and counts the tap.
 Future<void> openOffer(BuildContext context, Offer offer) async {
@@ -101,6 +102,7 @@ class _WalletScreenState extends State<WalletScreen> {
                       const SectionTitle('Use coins'),
                       Text('Turn on "Use coins" when you schedule an order. Coins can pay for up to ${w.maxDiscountPercent}% of the cleaning price.', style: const TextStyle(color: muted)),
                     ],
+                    const FriendsGamesList(),
                     const SectionTitle('History'),
                     if (w.entries.isEmpty) const Text('No coins yet.', style: TextStyle(color: muted)),
                     for (final e in w.entries)

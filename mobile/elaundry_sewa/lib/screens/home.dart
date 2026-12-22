@@ -247,10 +247,6 @@ class _HomeTabState extends State<HomeTab> {
   );
 
   Widget _page(HomeFeed feed, PriceList? prices) {
-    final games = [
-      for (final a in feed.apps)
-        if (a.style == 'game') a,
-    ];
     final apps = [
       for (final a in feed.apps)
         if (a.style != 'game') a,
@@ -309,7 +305,6 @@ class _HomeTabState extends State<HomeTab> {
                 ]),
               ],
               if (feed.rewardsOn) ...[gap, ..._rewards(feed)],
-              if (games.isNotEmpty) ...[gap, if (!feed.rewardsOn) const SectionTitle('Games'), ..._games(games)],
               // Flipkart picks for the clothes they wash, outfit combos, deals and the friends' game.
               const _FullBleed(child: ShopPicks()),
               gap,
@@ -980,23 +975,6 @@ class _HomeTabState extends State<HomeTab> {
       ),
     );
   }
-
-  List<Widget> _games(List<Offer> games) => [
-    for (final g in games)
-      Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: _playBanner(
-          picture: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: SizedBox.square(dimension: 46, child: OfferPicture(g, icon: Icons.sports_esports_outlined)),
-          ),
-          title: g.title,
-          text: [?g.text, 'Sponsored · ${g.store}'].join('\n'),
-          action: 'Play',
-          onTap: () => openOffer(context, g),
-        ),
-      ),
-  ];
 
   /// A dark banner with a picture, two lines and a gold-edged button, as quick-commerce apps show their games.
   Widget _playBanner({required Widget picture, required String title, required String text, required String action, required VoidCallback onTap}) => Pressable(

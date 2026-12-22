@@ -9,6 +9,7 @@ import '../models.dart';
 import '../place.dart';
 import '../state.dart';
 import '../ui.dart';
+import 'friend_games.dart';
 import 'track.dart';
 
 /// Order tracking for the customer. Refreshes itself while open.
@@ -203,6 +204,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               ]),
             ),
           if (o.status != 'Cancelled' && o.steps.containsKey(o.status)) OrderTimeline(o),
+          // One friend's game that fits the wait, which the customer can close for this order.
+          OrderGameCard(key: ValueKey(o.status), order: o),
           if (o.coinsEarned > 0)
             Card(
               child: ListTile(

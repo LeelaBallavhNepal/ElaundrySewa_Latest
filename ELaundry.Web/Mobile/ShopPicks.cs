@@ -113,27 +113,29 @@ namespace ELaundry.Web.Mobile
         }
     }
 
-    public class PromoSettingsRequest : IValidatableObject
+    /// <summary>When a friend's game may be shown, so it fits what the customer is doing rather than appearing at random.</summary>
+    public static class Games
+    {
+        /// <summary>Waiting for pickup, clothes being cleaned, clothes on the way back.</summary>
+        public static readonly string[] All = { "waiting", "washing", "delivery" };
+
+        /// <summary>The moments named in an offer's "goes with" words. None named means any of them.</summary>
+        public static string[] Moments(string? goesWith)
+        {
+            var named = (goesWith ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Select(m => m.ToLowerInvariant()).Where(All.Contains).Distinct().ToArray();
+            return named.Length == 0 ? All : named;
+        }
+    }
+
+    public class PromoSettingsRequest
     {
         [Required] public bool? PicksOn { get; set; }
         [Required] public bool? CombosOn { get; set; }
         [Required] public bool? DealsOn { get; set; }
         [Required] public bool? GameOn { get; set; }
-        [Required(ErrorMessage = "Enter the game's name."), StringLength(80)] public string GameTitle { get; set; } = "";
-        [StringLength(200)] public string? GameText { get; set; }
-        [StringLength(1000)] public string? GameLink { get; set; }
-        [StringLength(1000)] public string? GameAndroidLink { get; set; }
         [Required] public bool? AppAdsOn { get; set; }
         [Required] public bool? WebAdsOn { get; set; }
-
-        public IEnumerable<ValidationResult> Validate(ValidationContext context)
-        {
-            foreach (var (link, name) in new[] { (GameLink, nameof(GameLink)), (GameAndroidLink, nameof(GameAndroidLink)) })
-                if (!string.IsNullOrWhiteSpace(link) && (!Uri.TryCreate(link.Trim(), UriKind.Absolute, out var uri) || uri.Scheme != "https"))
-                    yield return new ValidationResult("The link must start with https://", new[] { name });
-            if (GameOn == true && string.IsNullOrWhiteSpace(GameLink) && string.IsNullOrWhiteSpace(GameAndroidLink))
-                yield return new ValidationResult("Paste the game's App Store or Play Store link.", new[] { nameof(GameLink) });
-        }
     }
 
     [ApiController, Route("api/mobile"), MobileAuthorize]
@@ -199,16 +201,14 @@ namespace ELaundry.Web.Mobile
                 deals.AddRange((await _flipkart.DealsOfTheDay("deals")).Take(8).Select(d => new PickItem(d.Title, null, d.Title, d.Link, d.Image)));
             }
 
-            object? game = null;
-            if (settings.GameOn && (settings.GameLink ?? settings.GameAndroidLink) is string link
-                // The admin may already list the game under Offers; it isn't shown twice.
-                && !await MobileOfferController.Showing(_db, OfferKind.App).AnyAsync(o => o.Link == settings.GameLink || o.Link == settings.GameAndroidLink))
-                game = new
+            // Games by our friends. The app shows one at a time, picked for the moment (see Games.Moments).
+            var games = !settings.GameOn ? new List<object>() : (await MobileOfferController.Showing(_db, OfferKind.App).Where(o => o.Style == "game")
+                .Select(MobileOfferController.Row).ToListAsync()).Select(o => (object)new
                 {
-                    title = settings.GameTitle, text = settings.GameText,
-                    ios = settings.GameLink ?? settings.GameAndroidLink, android = settings.GameAndroidLink ?? settings.GameLink,
-                    store = OfferRow.StoreName(link),
-                };
+                    id = o.Id, o.Title, o.Text, o.Link, store = OfferRow.StoreName(o.Link),
+                    picture = o.PictureVersion == null ? null : $"offers/{o.Id}/picture?v={o.PictureVersion:N}",
+                    moments = Games.Moments(o.GoesWith),
+                }).ToList();
 
             return Ok(new
             {
@@ -216,7 +216,7 @@ namespace ELaundry.Web.Mobile
                 // Without the affiliate id the links still open Flipkart, but earn nothing.
                 sample = !_flipkart.HasAffiliateId,
                 live = _flipkart.HasToken,
-                look, combos, deals, game,
+                look, combos, deals, games,
                 ads = new { app = settings.AppAdsOn },
             });
         }
@@ -238,17 +238,12 @@ namespace ELaundry.Web.Mobile
         [HttpPost("admin/picks"), MobileAuthorize(Roles = "Admin")]
         public async Task<IActionResult> Save(PromoSettingsRequest input)
         {
-            static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
             var s = await _db.PromoSettings.SingleOrDefaultAsync();
             if (s == null) _db.PromoSettings.Add(s = new PromoSettings());
             s.PicksOn = input.PicksOn!.Value;
             s.CombosOn = input.CombosOn!.Value;
             s.DealsOn = input.DealsOn!.Value;
             s.GameOn = input.GameOn!.Value;
-            s.GameTitle = input.GameTitle.Trim();
-            s.GameText = Clean(input.GameText);
-            s.GameLink = Clean(input.GameLink);
-            s.GameAndroidLink = Clean(input.GameAndroidLink);
             s.AppAdsOn = input.AppAdsOn!.Value;
             s.WebAdsOn = input.WebAdsOn!.Value;
             s.UpdatedOn = DateTime.Now;
@@ -259,7 +254,7 @@ namespace ELaundry.Web.Mobile
 
         private object View(PromoSettings s) => new
         {
-            s.PicksOn, s.CombosOn, s.DealsOn, s.GameOn, s.GameTitle, s.GameText, s.GameLink, s.GameAndroidLink, s.AppAdsOn, s.WebAdsOn,
+            s.PicksOn, s.CombosOn, s.DealsOn, s.GameOn, s.AppAdsOn, s.WebAdsOn,
             // What is set up on the server, so the admin knows why links earn nothing or ads don't show.
             flipkartId = _flipkart.HasAffiliateId,
             flipkartToken = _flipkart.HasToken,

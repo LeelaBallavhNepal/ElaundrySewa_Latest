@@ -125,7 +125,7 @@ class _OfferFormState extends State<OfferForm> {
       'text': _text.text,
       'link': _link.text,
       'style': styles == null ? null : (styles.containsKey(_style) ? _style : styles.keys.first),
-      'goesWith': _kind == 'Product' ? _goesWith.text : null,
+      'goesWith': _kind == 'Product' || _style == 'game' ? _goesWith.text : null,
       'startsOn': _day(_starts),
       'endsOn': _day(_ends),
       'active': _active,
@@ -208,6 +208,18 @@ class _OfferFormState extends State<OfferForm> {
               decoration: const InputDecoration(labelText: 'Goes with these clothes', hintText: 'saree, kurta, silk'),
             ),
             const Text('Customers who wash, scan or search for these see this first.', style: TextStyle(color: muted, fontSize: 13)),
+          ],
+          if (_kind == 'App' && _style == 'game') ...[
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _goesWith,
+              maxLength: 80,
+              decoration: const InputDecoration(labelText: 'When to show it', hintText: 'waiting, washing, delivery'),
+            ),
+            const Text(
+              'One game at a time shows on an order while the customer waits for pickup (waiting), while clothes are cleaned (washing) or on the way back (delivery). Leave empty for any of these.',
+              style: TextStyle(color: muted, fontSize: 13),
+            ),
           ],
           const SizedBox(height: 12),
           Row(children: [

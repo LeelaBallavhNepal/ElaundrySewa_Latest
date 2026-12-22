@@ -1,3 +1,5 @@
+import 'package:elaundry_sewa/models.dart';
+import 'package:elaundry_sewa/screens/friend_games.dart';
 import 'package:elaundry_sewa/screens/shop_picks.dart';
 import 'package:elaundry_sewa/ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -35,13 +37,11 @@ Map<String, dynamic> sampleFeed({bool ads = false, bool live = false}) => {
       'deals': [
         {'title': 'Winter jackets from top brands', 'text': 'Picked by eLaundry Sewa', 'art': 'jacket', 'link': 'https://dl.flipkart.com/dl/jackets?affid=x', 'offerId': 'abc'},
       ],
-      'game': {
-        'title': 'Relic Hunt: Last Hunter',
-        'text': 'Hunt for lost relics in this adventure game by our friends.',
-        'ios': 'https://apps.apple.com/in/app/relic-hunt-last-hunter/id6843889605',
-        'android': 'https://apps.apple.com/in/app/relic-hunt-last-hunter/id6843889605',
-        'store': 'App Store',
-      },
+      'games': [
+        {'id': 'g1', 'title': 'Relic Hunt: Last Hunter', 'text': 'Treasure hunt, dragons, mist', 'link': 'https://apps.apple.com/in/app/relic-hunt-last-hunter/id6843889605', 'store': 'App Store', 'moments': ['waiting', 'washing']},
+        {'id': 'g2', 'title': 'Unravel & Restore: Yarn Puzzle', 'text': 'Untangle & sort cozy knits', 'link': 'https://apps.apple.com/in/app/unravel-restore-yarn-puzzle/id6837903045', 'store': 'App Store', 'moments': ['washing']},
+        {'id': 'g3', 'title': 'Stack & Drive: Delivery Truck', 'text': "Stack boxes. Don't drop them!", 'link': 'https://apps.apple.com/in/app/stack-drive-delivery-truck/id6833795860', 'store': 'App Store', 'moments': ['delivery']},
+      ],
       'ads': {'app': ads},
     };
 
@@ -57,12 +57,13 @@ void main() {
     expect(feed.look[1].percentOff, 50);
     expect(feed.combos.single.items, hasLength(3));
     expect(feed.deals.single.offerId, 'abc');
-    expect(feed.game!.title, 'Relic Hunt: Last Hunter');
+    expect(feed.games, hasLength(3));
+    expect(feed.games[2].moments, ['delivery']);
     expect(feed.isEmpty, isFalse);
   });
 
   test('switched-off sections come back empty and hide', () {
-    final feed = PicksFeed.fromJson({'label': 'Sponsored · Flipkart', 'look': null, 'combos': [], 'deals': [], 'game': null, 'ads': {'app': false}});
+    final feed = PicksFeed.fromJson({'label': 'Sponsored · Flipkart', 'look': null, 'combos': [], 'deals': [], 'games': [], 'ads': {'app': false}});
     expect(feed.isEmpty, isTrue);
   });
 
@@ -80,8 +81,10 @@ void main() {
     expect(find.text('New deals'), findsOneWidget);
     expect(find.text('Sponsored · Flipkart'), findsNWidgets(3));
     expect(find.textContaining('we may earn a commission'), findsOneWidget);
-    expect(find.text('Relic Hunt: Last Hunter'), findsOneWidget);
+    // One game of the day, not the whole list, marked as a partner's.
+    expect(find.textContaining('GAME OF THE DAY'), findsOneWidget);
     expect(find.text('Play'), findsOneWidget);
+    expect(find.text('Partner'), findsOneWidget);
 
     // A combo opens its pieces, each a link to Flipkart.
     await tester.tap(find.text('Office ready'));
@@ -95,5 +98,47 @@ void main() {
     await tester.pumpWidget(MaterialApp(theme: appTheme(), home: const Scaffold(body: HomeAd())));
     // Tests are built without ADMOB_BANNER_ID, so there is nothing to show.
     expect(find.text('Ad'), findsNothing);
+  });
+
+  Json order(String status, {bool atCounter = false}) => {
+        'id': 'order-1', 'number': 'ELS-ABC123', 'status': status, 'amount': 363, 'paymentMethod': 'Cash', 'pieces': 0, 'items': [], 'preferences': [],
+        'atCounter': atCounter, 'tags': [],
+      };
+
+  test('a game is matched to what the customer is waiting for', () {
+    final games = PicksFeed.fromJson(sampleFeed()).games;
+    expect(momentFor(Order.fromJson(order('ForPickup'))), 'waiting');
+    expect(momentFor(Order.fromJson(order('Washing'))), 'washing');
+    expect(momentFor(Order.fromJson(order('InDelivery'))), 'delivery');
+    expect(momentFor(Order.fromJson(order('Completed'))), isNull);
+    expect(momentFor(Order.fromJson(order('ConfirmOrder'))), isNull);
+    expect(momentFor(Order.fromJson(order('Ready', atCounter: true))), isNull);
+    expect(gameFor(games, 'delivery', seed: 'any')!.title, 'Stack & Drive: Delivery Truck');
+    expect(gameFor(games, 'waiting', seed: 'any')!.title, 'Relic Hunt: Last Hunter');
+    expect({for (final s in ['a', 'b', 'c', 'd']) gameFor(games, 'washing', seed: s)!.id}, everyElement(isIn(['g1', 'g2'])));
+  });
+
+  testWidgets('an order shows one game for the wait, and closing it hides games on that order', (tester) async {
+    picks.value = PicksFeed.fromJson(sampleFeed());
+    await tester.pumpWidget(MaterialApp(theme: appTheme(), home: Scaffold(body: OrderGameCard(order: Order.fromJson(order('InDelivery'))))));
+    await tester.pumpAndSettle();
+    expect(find.text('Play while your clothes are on the way'), findsOneWidget);
+    expect(find.text('Stack & Drive: Delivery Truck'), findsOneWidget);
+    expect(find.text('Partner'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Hide games on this order'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stack & Drive: Delivery Truck'), findsNothing);
+
+    await tester.pumpWidget(MaterialApp(theme: appTheme(), home: Scaffold(body: OrderGameCard(key: const ValueKey(2), order: Order.fromJson(order('InDelivery'))))));
+    await tester.pumpAndSettle();
+    expect(find.text('Stack & Drive: Delivery Truck'), findsNothing);
+  });
+
+  testWidgets('no game shows on an order that is done', (tester) async {
+    picks.value = PicksFeed.fromJson(sampleFeed());
+    await tester.pumpWidget(MaterialApp(theme: appTheme(), home: Scaffold(body: OrderGameCard(order: Order.fromJson(order('Completed'))))));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Play while'), findsNothing);
   });
 }

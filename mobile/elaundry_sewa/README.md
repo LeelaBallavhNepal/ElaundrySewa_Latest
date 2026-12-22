@@ -84,6 +84,7 @@ Invoices are sent with the `EmailSettings` of the server. Mail to `.test` addres
 - **Picked for you:** the server orders affiliate products by what the customer has had washed. The app then puts first the products whose "Goes with these clothes" words match what the customer scanned, added to the cart or searched for. That activity stays on the phone only (`activity.dart`).
 - **Offers and ads (admin):** the megaphone button on the admin's screens opens Offers and ads. Banners can be a tip, special, festive (the big picture at the top) or a discount. Apps can be marked as games, which show under "Play and earn coins".
 - **Watch and earn with AdMob:** build with `--dart-define=ADMOB_REWARDED_ID=<your rewarded ad unit>` (or `ADMOB_REWARDED_ID=test` for Google's test ads), and set `"Ads": { "Network": true }` on the server so it doesn't need the admin's own ads. Before release, replace Google's test app IDs in `android/app/src/main/AndroidManifest.xml` and `ios/Runner/Info.plist` with your AdMob app IDs. Without these, the admin's own ads are used as before.
+- **Banner ad with AdMob:** build with `--dart-define=ADMOB_BANNER_ID=<your banner ad unit>` (or `ADMOB_BANNER_ID=test`). One banner shows on the home page when the admin has app ads on, never in the cart or at checkout. Both ad kinds ask for consent first where the law needs it (Google's message from AdMob's Privacy & messaging).
 - **Premium page:** benefits are listed in `premiumBenefits` in `lib/screens/premium.dart`. List only what Premium really does.
 
 ## Checks

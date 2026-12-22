@@ -15,7 +15,6 @@ class PicksAdminScreen extends StatefulWidget {
 class _PicksAdminScreenState extends State<PicksAdminScreen> {
   Map<String, dynamic>? _s;
   String? _error;
-  final _title = TextEditingController(), _text = TextEditingController(), _ios = TextEditingController(), _android = TextEditingController();
 
   @override
   void initState() {
@@ -23,20 +22,8 @@ class _PicksAdminScreenState extends State<PicksAdminScreen> {
     _load();
   }
 
-  @override
-  void dispose() {
-    for (final c in [_title, _text, _ios, _android]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
   void _show(Map<String, dynamic> s) {
     _s = s;
-    _title.text = s['gameTitle'] ?? '';
-    _text.text = s['gameText'] ?? '';
-    _ios.text = s['gameLink'] ?? '';
-    _android.text = s['gameAndroidLink'] ?? '';
   }
 
   Future<void> _load() async {
@@ -52,10 +39,6 @@ class _PicksAdminScreenState extends State<PicksAdminScreen> {
     final s = _s!;
     final saved = await api.post('admin/picks', {
       for (final k in ['picksOn', 'combosOn', 'dealsOn', 'gameOn', 'appAdsOn', 'webAdsOn']) k: s[k],
-      'gameTitle': _title.text,
-      'gameText': _text.text,
-      'gameLink': _ios.text,
-      'gameAndroidLink': _android.text,
     });
     if (!mounted) return;
     setState(() => _show(saved as Map<String, dynamic>));
@@ -100,14 +83,12 @@ class _PicksAdminScreenState extends State<PicksAdminScreen> {
                       _switch('webAdsOn', 'Ads on the website', 'One Google ad on the website home page'),
                     ]),
                   ),
-                  const SectionTitle('Game banner'),
-                  Card(child: _switch('gameOn', 'Show the game banner', 'A banner for a game from friends of eLaundry Sewa')),
-                  const SizedBox(height: 8),
-                  TextField(controller: _title, maxLength: 80, decoration: const InputDecoration(labelText: 'Game name')),
-                  TextField(controller: _text, maxLength: 200, decoration: const InputDecoration(labelText: 'One line about it')),
-                  TextField(controller: _ios, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'App Store link', hintText: 'https://apps.apple.com/...')),
-                  const SizedBox(height: 12),
-                  TextField(controller: _android, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Play Store link (optional)', hintText: 'https://play.google.com/...')),
+                  const SectionTitle('Games by our friends'),
+                  Card(child: _switch('gameOn', 'Show friends\' games', 'One game at a time: on an order while the customer waits, a game of the day on the home page, and a list on the coins page')),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text('Add, edit or remove games under Offers and ads, as "App or game link" with the Game style.', style: TextStyle(color: muted, fontSize: 13)),
+                  ),
                   const SizedBox(height: 20),
                   BusyButton(label: 'Save', onPressed: _save),
                 ],

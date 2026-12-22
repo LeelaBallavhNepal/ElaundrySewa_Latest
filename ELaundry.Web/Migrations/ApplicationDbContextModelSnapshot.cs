@@ -758,25 +758,8 @@ namespace ELaundry.Web.Migrations
                     b.Property<bool>("DealsOn")
                         .HasColumnType("bit");
 
-                    b.Property<string>("GameAndroidLink")
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.Property<string>("GameLink")
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
                     b.Property<bool>("GameOn")
                         .HasColumnType("bit");
-
-                    b.Property<string>("GameText")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<string>("GameTitle")
-                        .IsRequired()
-                        .HasMaxLength(80)
-                        .HasColumnType("nvarchar(80)");
 
                     b.Property<bool>("PicksOn")
                         .HasColumnType("bit");

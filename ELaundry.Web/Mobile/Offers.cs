@@ -123,7 +123,8 @@ namespace ELaundry.Web.Mobile
             o.Text = Clean(input.Text);
             o.Link = Clean(input.Link);
             o.Style = o.Kind switch { OfferKind.Banner => input.Style ?? "tip", OfferKind.App => input.Style, _ => null };
-            o.GoesWith = o.Kind == OfferKind.Product ? Clean(input.GoesWith) : null;
+            // Products: the clothes they go with. Games: when to show them (waiting, washing, delivery).
+            o.GoesWith = o.Kind == OfferKind.Product || o.Style == "game" ? Clean(input.GoesWith) : null;
             o.StartsOn = input.StartsOn?.Date;
             o.EndsOn = input.EndsOn?.Date;
             o.IsActive = input.Active!.Value;

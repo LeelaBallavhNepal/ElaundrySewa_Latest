@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -52,6 +53,20 @@ class _HomeTabState extends State<HomeTab> {
   Address? _address;
   String? _error;
   Set<String> _hidden = {};
+
+  /// The floating note bar hides while they scroll down and comes back when they scroll up or reach the top.
+  bool _barShown = true;
+
+  bool _onScroll(UserScrollNotification n) {
+    if (n.depth != 0) return false;
+    final show = switch (n.direction) {
+      ScrollDirection.reverse => false,
+      ScrollDirection.forward => true,
+      ScrollDirection.idle => n.metrics.pixels <= 0 || _barShown,
+    };
+    if (show != _barShown) setState(() => _barShown = show);
+    return false;
+  }
 
   /// Which clothes word the search box suggests now; it changes every few seconds.
   int _hint = 0;
@@ -226,16 +241,32 @@ class _HomeTabState extends State<HomeTab> {
                   ? const HomeSkeleton()
                   : Stack(
                       children: [
-                        RefreshIndicator(
-                          onRefresh: _load,
-                          child: ValueListenableBuilder(valueListenable: widget.prices, builder: (context, prices, _) => _page(feed, prices)),
+                        NotificationListener<UserScrollNotification>(
+                          onNotification: _onScroll,
+                          child: RefreshIndicator(
+                            onRefresh: _load,
+                            child: ValueListenableBuilder(valueListenable: widget.prices, builder: (context, prices, _) => _page(feed, prices)),
+                          ),
                         ),
                         // The first note floats over the page, like an offer bar, while the cart is empty.
+                        // It slides away while they scroll down to read, so it never covers the page (or an ad).
                         Positioned(
                           left: 12,
                           right: 12,
                           bottom: 10,
-                          child: ListenableBuilder(listenable: cart, builder: (context, _) => cart.pieces > 0 ? const SizedBox.shrink() : _noteBar(feed)),
+                          child: IgnorePointer(
+                            ignoring: !_barShown,
+                            child: AnimatedSlide(
+                              offset: _barShown ? Offset.zero : const Offset(0, 1.6),
+                              duration: const Duration(milliseconds: 220),
+                              curve: Curves.easeOutCubic,
+                              child: AnimatedOpacity(
+                                opacity: _barShown ? 1 : 0,
+                                duration: const Duration(milliseconds: 180),
+                                child: ListenableBuilder(listenable: cart, builder: (context, _) => cart.pieces > 0 ? const SizedBox.shrink() : _noteBar(feed)),
+                              ),
+                            ),
+                          ),
                         ),
                       ],
                     ),

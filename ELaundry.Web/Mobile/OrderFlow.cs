@@ -27,6 +27,7 @@ namespace ELaundry.Web.Mobile
             if (changed == 0) return false;
             if (to == OrderStatus.PickedUp) await Donations.Collected(db, id, donated);
             if (to is OrderStatus.Completed or OrderStatus.Cancelled) await Rewards.OrderEnded(db, id, delivered: to == OrderStatus.Completed);
+            if (to == OrderStatus.Completed) await Referrals.FirstOrderDelivered(db, id);
             if (to == OrderStatus.Cancelled) await VendorWallet.ReturnFee(db, id);
             if (to == OrderStatus.Completed) await RouteTransfers.Queue(db, id);
             await Tracking.TripEnded(db, id, to);

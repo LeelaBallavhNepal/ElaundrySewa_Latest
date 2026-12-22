@@ -3,6 +3,7 @@ import 'package:elaundry_sewa/job_alerts.dart';
 import 'package:elaundry_sewa/models.dart';
 import 'package:elaundry_sewa/screens/cart.dart';
 import 'package:elaundry_sewa/screens/price_scan.dart';
+import 'package:elaundry_sewa/screens/refer.dart';
 import 'package:elaundry_sewa/screens/admin.dart';
 import 'package:elaundry_sewa/screens/checkout.dart';
 import 'package:elaundry_sewa/screens/report.dart';
@@ -308,6 +309,35 @@ void main() {
     expect(note({'donatePieces': 4, 'donatedPieces': 3, 'donationCoins': 30}), 'Donated 3 old pieces · +30 coins. Thank you!');
     expect(note({'donatePieces': 1, 'donatedPieces': 0}), 'No donated clothes were collected');
     expect(Order.fromJson(order(status: 'Confirmed')).donatePieces, 0, reason: 'older servers send nothing');
+  });
+
+  test('referral coins read as inviting or joining, and the share text carries the code', () {
+    CoinEntry entry(String kind) => CoinEntry.fromJson({'coins': 50, 'kind': kind, 'order': 'ELS-1', 'at': '2026-12-22T10:00:00'});
+    expect(entry('Referral').label, 'A friend you invited got their first order');
+    expect(entry('Joined').label, "Welcome bonus for joining with a friend's code");
+    Json r(bool on) => {
+          'code': 'K7MQ2X', 'on': on, 'referrerCoins': 100, 'friendCoins': 50, 'joined': 0, 'ordered': 0, 'earned': 0,
+          'invitedBy': null, 'canUseCode': true,
+        };
+    expect(Referral.fromJson(r(true)).message, contains('code K7MQ2X and get 50 coins'));
+    expect(Referral.fromJson(r(false)).message, allOf(contains('K7MQ2X'), isNot(contains('coins'))), reason: 'no coins promised while paused');
+  });
+
+  testWidgets("sign-up offers a friend's code for customers only, and it can be removed", (tester) async {
+    await tester.pumpWidget(MaterialApp(theme: appTheme(), home: const SignInScreen(register: true)));
+    expect(find.text("Have a friend's code?"), findsOneWidget);
+    await tester.ensureVisible(find.text("Have a friend's code?"));
+    await tester.tap(find.text("Have a friend's code?"));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextFormField, "Friend's code"), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip("Remove friend's code"));
+    await tester.tap(find.byTooltip("Remove friend's code"));
+    await tester.pump();
+    expect(find.widgetWithText(TextFormField, "Friend's code"), findsNothing);
+    await tester.ensureVisible(find.text('Servicer'));
+    await tester.tap(find.text('Servicer'));
+    await tester.pump();
+    expect(find.text("Have a friend's code?"), findsNothing);
   });
 }
 

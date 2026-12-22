@@ -126,7 +126,11 @@ namespace ELaundry.Web.Mobile
                 products = products.Select(p => p.Product.View()),
                 apps = (await Offers(OfferKind.App)).Select(o => o.View()),
                 near, top,
-                rewards = new { on = settings.IsOn, balance, canSpin, settings.CoinsPerAd, adsLeft = await Rewards.AdsLeft(_db, settings, UserId) },
+                rewards = new
+                {
+                    on = settings.IsOn, balance, canSpin, settings.CoinsPerAd, adsLeft = await Rewards.AdsLeft(_db, settings, UserId),
+                    settings.ReferrerCoins, settings.FriendCoins,
+                },
                 notes,
                 // Old clothes given away so far, and the coming-soon features they asked to hear about.
                 giving = new

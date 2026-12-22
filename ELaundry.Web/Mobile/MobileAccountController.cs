@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
@@ -21,6 +22,8 @@ namespace ELaundry.Web.Mobile
         [Required, StringLength(100, MinimumLength = 6)] public string Password { get; set; } = "";
         /// <summary>True to apply as a laundry partner or rider. An admin has to approve it.</summary>
         public bool Servicer { get; set; }
+        /// <summary>A friend's code, for customers. Both get coins once the first order is delivered.</summary>
+        [StringLength(20)] public string? ReferralCode { get; set; }
     }
 
     public class LoginRequest
@@ -55,6 +58,15 @@ namespace ELaundry.Web.Mobile
                     ? "We already have an account for this email. Use the password link in your invoice, or ask us for a new one."
                     : "This email is already registered. Sign in instead." });
 
+            // A wrong friend's code is pointed out before the account exists, so they can fix it and keep their coins.
+            ApplicationUser? referrer = null;
+            var code = input.Servicer ? "" : Referrals.Clean(input.ReferralCode);
+            if (code.Length > 0)
+            {
+                referrer = await _db.Users.SingleOrDefaultAsync(u => u.ReferralCode == code);
+                if (Referrals.Check(referrer, "") is string problem) return BadRequest(new { message = problem, code = "referral-code" });
+            }
+
             var user = new ApplicationUser
             {
                 FirstName = input.FirstName.Trim(),
@@ -64,6 +76,7 @@ namespace ELaundry.Web.Mobile
                 PhoneNumber = input.Phone.Trim(),
                 IsActive = !input.Servicer,
                 EmailConfirmed = _options.AutoConfirmEmail,
+                ReferredById = referrer?.Id,
             };
             var result = await _users.CreateAsync(user, input.Password);
             if (!result.Succeeded)

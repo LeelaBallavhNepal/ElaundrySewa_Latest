@@ -15,6 +15,7 @@ import 'donations_admin.dart';
 import 'notifications.dart';
 import 'offers_admin.dart';
 import 'picks_admin.dart';
+import 'referrals_admin.dart';
 import 'report.dart';
 
 class AdminHome extends StatefulWidget {
@@ -74,6 +75,11 @@ class _AdminHomeState extends State<AdminHome> {
                   tooltip: 'Donations',
                   icon: const Icon(Icons.volunteer_activism_outlined),
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DonationsAdminScreen())),
+                ),
+                IconButton(
+                  tooltip: 'Referrals',
+                  icon: const Icon(Icons.group_add_outlined),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReferralsAdminScreen())),
                 ),
                 IconButton(
                   tooltip: 'Offers and ads',

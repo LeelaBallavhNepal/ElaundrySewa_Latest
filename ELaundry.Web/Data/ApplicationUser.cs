@@ -24,6 +24,12 @@ namespace ELaundry.Web.Data
         /// <summary>The laundry that registered this customer at its counter.</summary>
         [JsonIgnore, System.ComponentModel.DataAnnotations.MaxLength(450)]
         public string? InvitedById { get; set; }
+        /// <summary>The code this customer shares with friends. Made the first time they open "Refer a friend".</summary>
+        [JsonIgnore, System.ComponentModel.DataAnnotations.MaxLength(12)]
+        public string? ReferralCode { get; set; }
+        /// <summary>The customer whose code this one signed up with.</summary>
+        [JsonIgnore, System.ComponentModel.DataAnnotations.MaxLength(450)]
+        public string? ReferredById { get; set; }
 
         //public string EmailVerificationToken { get; set; }
     }

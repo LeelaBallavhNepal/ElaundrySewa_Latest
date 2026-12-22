@@ -109,6 +109,8 @@ class HomeFeed {
         canSpin = j['rewards']['canSpin'],
         coinsPerAd = j['rewards']['coinsPerAd'],
         adsLeft = j['rewards']['adsLeft'],
+        referrerCoins = j['rewards']['referrerCoins'] ?? 0,
+        friendCoins = j['rewards']['friendCoins'] ?? 0,
         donated = j['giving']?['donated'] ?? 0,
         coinsPerDonatedPiece = j['giving']?['coinsPerPiece'] ?? 0,
         askedFeatures = {...?(j['giving']?['asked'] as List?)?.cast<String>()},
@@ -118,6 +120,9 @@ class HomeFeed {
   final List<Note> notes;
   final bool rewardsOn, canSpin;
   final int balance, coinsPerAd, adsLeft;
+
+  /// Coins for inviting a friend, and for the friend, once the friend's first order is delivered.
+  final int referrerCoins, friendCoins;
 
   /// Old clothes they have given away with pickups, and the coins each piece earns (0 while rewards are off).
   final int donated, coinsPerDonatedPiece;
@@ -142,12 +147,16 @@ class Wallet {
         adsLeft = j['adsLeft'],
         coinsPerDonatedPiece = j['coinsPerDonatedPiece'] ?? 0,
         donated = j['donated'] ?? 0,
+        referrerCoins = j['referrerCoins'] ?? 0,
         entries = [for (final e in j['entries']) CoinEntry.fromJson(e)];
   final bool on, canSpin;
   final int balance, coinsPerRupee, maxDiscountPercent, coinsPer100Rupees, coinsPerAd, adsLeft;
 
   /// Coins for each old piece given away with a pickup, and how many they have given.
   final int coinsPerDonatedPiece, donated;
+
+  /// Coins for each friend whose first order is delivered.
+  final int referrerCoins;
   final List<int> prizes;
   final List<CoinEntry> entries;
 
@@ -173,6 +182,8 @@ class CoinEntry {
         'Spent' => 'Used on $order',
         'Converted' => 'Moved to your fee wallet',
         'Donation' => 'For clothes you donated with $order',
+        'Referral' => 'A friend you invited got their first order',
+        'Joined' => "Welcome bonus for joining with a friend's code",
         _ => 'Returned from $order',
       };
 }

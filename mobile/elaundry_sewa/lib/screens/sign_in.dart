@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../api.dart';
+import '../models.dart';
 import '../state.dart';
 import '../ui.dart';
 
@@ -16,13 +18,16 @@ class SignInScreen extends StatefulWidget {
 class _SignInScreenState extends State<SignInScreen> {
   final _form = GlobalKey<FormState>();
   final _first = TextEditingController(), _last = TextEditingController(), _phone = TextEditingController();
-  final _email = TextEditingController(), _password = TextEditingController();
+  final _email = TextEditingController(), _password = TextEditingController(), _code = TextEditingController();
   late bool _register = widget.register, _servicer = widget.servicer;
-  bool _hidden = true;
+  bool _hidden = true, _haveCode = false;
+
+  /// What the server said about the friend's code, shown under the field.
+  String? _codeError;
 
   @override
   void dispose() {
-    for (final c in [_first, _last, _phone, _email, _password]) {
+    for (final c in [_first, _last, _phone, _email, _password, _code]) {
       c.dispose();
     }
     super.dispose();
@@ -33,14 +38,23 @@ class _SignInScreenState extends State<SignInScreen> {
     FocusScope.of(context).unfocus();
     final email = _email.text.trim();
     if (_register) {
-      final result = await api.post('auth/register', {
-        'firstName': _first.text.trim(),
-        'lastName': _last.text.trim(),
-        'phone': _phone.text.trim(),
-        'email': email,
-        'password': _password.text,
-        'servicer': _servicer,
-      });
+      final Json result;
+      try {
+        result = await api.post('auth/register', {
+          'firstName': _first.text.trim(),
+          'lastName': _last.text.trim(),
+          'phone': _phone.text.trim(),
+          'email': email,
+          'password': _password.text,
+          'servicer': _servicer,
+          if (!_servicer && _haveCode) 'referralCode': _code.text.trim(),
+        });
+      } on ApiException catch (e) {
+        // A wrong friend's code is shown on its field; the account isn't made until it's fixed or removed.
+        if (e.code != 'referral-code') rethrow;
+        if (mounted) setState(() => _codeError = e.message);
+        return;
+      }
       if (result['needsEmailConfirmation'] == true) {
         if (!mounted) return;
         setState(() => _register = false);
@@ -154,6 +168,42 @@ class _SignInScreenState extends State<SignInScreen> {
                   ),
                   validator: (v) => (v ?? '').isEmpty ? 'Enter your password' : null,
                 ),
+                if (_register && !_servicer) ...[
+                  if (_haveCode) ...[
+                    gap,
+                    TextFormField(
+                      controller: _code,
+                      autofocus: true,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: InputDecoration(
+                        labelText: "Friend's code",
+                        helperText: 'You both get coins after your first order',
+                        errorText: _codeError,
+                        suffixIcon: IconButton(
+                          tooltip: "Remove friend's code",
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () => setState(() {
+                            _haveCode = false;
+                            _codeError = null;
+                            _code.clear();
+                          }),
+                        ),
+                      ),
+                      onChanged: (_) {
+                        if (_codeError != null) setState(() => _codeError = null);
+                      },
+                      validator: (v) => v!.trim().isEmpty ? "Enter your friend's code, or remove it" : null,
+                    ),
+                  ] else
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.card_giftcard_rounded),
+                        label: const Text("Have a friend's code?"),
+                        onPressed: () => setState(() => _haveCode = true),
+                      ),
+                    ),
+                ],
                 const SizedBox(height: 22),
                 BusyButton(label: _register ? 'Create account' : 'Sign in', onPressed: _submit),
                 const SizedBox(height: 8),

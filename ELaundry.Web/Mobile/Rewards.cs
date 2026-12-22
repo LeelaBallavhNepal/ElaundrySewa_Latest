@@ -92,7 +92,14 @@ namespace ELaundry.Web.Mobile
                 adsLeft = await Rewards.AdsLeft(_db, s, UserId),
                 s.CoinsPerDonatedPiece,
                 donated = await Donations.Given(_db, UserId),
-                entries = entries.Select(e => new { e.Coins, kind = e.Kind.ToString(), e.At, order = e.OrderId == null ? null : OrderView.Number(e.OrderId.Value) }),
+                s.ReferrerCoins, s.FriendCoins,
+                entries = entries.Select(e => new
+                {
+                    e.Coins,
+                    // A referral is either for inviting a friend or for joining with a friend's code.
+                    kind = e.Kind == CoinKind.Referral && e.Id.StartsWith(Referrals.FriendEntry("")) ? "Joined" : e.Kind.ToString(),
+                    e.At, order = e.OrderId == null ? null : OrderView.Number(e.OrderId.Value),
+                }),
             });
         }
 

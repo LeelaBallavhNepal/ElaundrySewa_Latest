@@ -215,6 +215,14 @@ namespace ELaundry.Web.Migrations
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("bit");
 
+                    b.Property<string>("ReferralCode")
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
+                    b.Property<string>("ReferredById")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("nvarchar(max)");
 
@@ -234,6 +242,12 @@ namespace ELaundry.Web.Migrations
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex")
                         .HasFilter("[NormalizedUserName] IS NOT NULL");
+
+                    b.HasIndex("ReferralCode")
+                        .IsUnique()
+                        .HasFilter("[ReferralCode] IS NOT NULL");
+
+                    b.HasIndex("ReferredById");
 
                     b.ToTable("AspNetUsers", (string)null);
                 });
@@ -823,10 +837,16 @@ namespace ELaundry.Web.Migrations
                     b.Property<int>("CoinsPerRupee")
                         .HasColumnType("int");
 
+                    b.Property<int>("FriendCoins")
+                        .HasColumnType("int");
+
                     b.Property<bool>("IsOn")
                         .HasColumnType("bit");
 
                     b.Property<int>("MaxDiscountPercent")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReferrerCoins")
                         .HasColumnType("int");
 
                     b.Property<string>("SpinPrizes")

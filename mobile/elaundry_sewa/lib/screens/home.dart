@@ -16,6 +16,7 @@ import '../ui.dart';
 import 'account.dart';
 import 'deals.dart';
 import 'give_back.dart';
+import 'refer.dart';
 import 'notifications.dart';
 import 'order_detail.dart';
 import 'premium.dart';
@@ -1245,6 +1246,16 @@ class _HomeTabState extends State<HomeTab> {
         text: '${feed.adsLeft} left today.',
         action: 'Watch',
         onTap: () => _open(const AdScreen()),
+      ),
+    ],
+    if (feed.referrerCoins > 0) ...[
+      const SizedBox(height: 12),
+      _playBanner(
+        picture: const ArtImage(Art.party, size: 46),
+        title: 'Invite friends, get ${feed.referrerCoins} coins',
+        text: feed.friendCoins > 0 ? 'They get ${feed.friendCoins} coins too, after their first order.' : 'For each friend, after their first order.',
+        action: 'Invite',
+        onTap: () => _open(const ReferScreen()),
       ),
     ],
   ];

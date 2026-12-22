@@ -102,6 +102,16 @@ namespace ELaundry.Web.Mobile
             var own = to == OrderStatus.Cancelled && by == o.CustomerId;
             if (!own && OrderText(o, to) is var (title, body, action) && title != "")
                 await Add(db, o.CustomerId, "order", title, body, PushChannel.OrderUpdates, orderId: o.Id, action: action);
+            // A friend's first delivered order: the customer who invited them hears about their coins.
+            if (to == OrderStatus.Completed)
+            {
+                var byId = Referrals.ReferrerEntry(o.CustomerId);
+                var reward = await db.CoinEntries.AsNoTracking().Where(c => c.Id == byId && c.OrderId == orderId).Select(c => new { c.UserId, c.Coins }).SingleOrDefaultAsync();
+                var friend = await db.Users.Where(u => u.Id == o.CustomerId).Select(u => u.FirstName).SingleOrDefaultAsync();
+                if (reward != null)
+                    await Add(db, reward.UserId, "order", $"+{reward.Coins} coins! {friend ?? "Your friend"} joined you 🎉",
+                        $"{friend ?? "Your friend"}'s first order is done. Invite more friends to earn more.", PushChannel.OrderUpdates, action: "coins");
+            }
             // The laundry hears when the customer calls an order off.
             if (to == OrderStatus.Cancelled && by == o.CustomerId && o.ServicerId != null)
                 await Add(db, o.ServicerId, "alert", $"Order {OrderView.Number(o.Id)} cancelled 🙅",

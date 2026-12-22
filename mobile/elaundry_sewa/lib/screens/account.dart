@@ -7,6 +7,7 @@ import '../reminders.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'checkout.dart';
+import 'refer.dart';
 import 'report.dart';
 import 'rewards.dart';
 
@@ -86,6 +87,16 @@ class _AccountViewState extends State<AccountView> {
             title: const Text('Coins and rewards'),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WalletScreen())),
+          ),
+        ),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            leading: const Icon(Icons.group_add_outlined),
+            title: const Text('Refer a friend'),
+            subtitle: const Text('Share your code and earn coins'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReferScreen())),
           ),
         ),
         Card(

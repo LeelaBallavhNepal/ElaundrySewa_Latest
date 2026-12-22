@@ -16,6 +16,10 @@ namespace ELaundry.Web.Data
         public int AdsPerDay { get; set; } = 3;
         /// <summary>For each old piece of clothing a laundry collects as a donation.</summary>
         public int CoinsPerDonatedPiece { get; set; } = 10;
+        /// <summary>For the customer who shared their code, when the friend's first order is delivered.</summary>
+        public int ReferrerCoins { get; set; } = 100;
+        /// <summary>For the friend who signed up with a code, when their first order is delivered.</summary>
+        public int FriendCoins { get; set; } = 50;
         /// <summary>Coins on the wheel, comma-separated. One spin a day; bigger prizes come up less often.</summary>
         [MaxLength(100)] public string SpinPrizes { get; set; } = "5,10,15,25,50,100";
 
@@ -26,7 +30,9 @@ namespace ELaundry.Web.Data
         /// <summary>A laundry turned coins into fee wallet money.</summary>
         Converted,
         /// <summary>For old clothes given away with a pickup.</summary>
-        Donation }
+        Donation,
+        /// <summary>For inviting a friend, or for joining with a friend's code, once the friend's first order is delivered.</summary>
+        Referral }
 
     /// <summary>A customer asked to hear when a coming-soon feature opens. One row per customer and feature.</summary>
     public class FeatureInterest

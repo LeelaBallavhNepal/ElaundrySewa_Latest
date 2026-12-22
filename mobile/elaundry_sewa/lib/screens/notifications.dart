@@ -183,9 +183,9 @@ class NoteTile extends StatelessWidget {
                     ]),
                     const SizedBox(height: 3),
                     Text(n.body, style: const TextStyle(color: Color(0xFF3B4656), fontSize: 13.5, height: 1.35)),
-                    if (n.action == 'track' || n.action == 'deals') ...[
+                    if (const {'track': 'Track order', 'deals': 'See deals', 'coins': 'See your coins'}[n.action] case final link?) ...[
                       const SizedBox(height: 8),
-                      Text(n.action == 'track' ? 'Track order  ›' : 'See deals  ›', style: const TextStyle(color: deepGold, fontWeight: FontWeight.w800, fontSize: 13)),
+                      Text('$link  ›', style: const TextStyle(color: deepGold, fontWeight: FontWeight.w800, fontSize: 13)),
                     ],
                   ]),
                 ),

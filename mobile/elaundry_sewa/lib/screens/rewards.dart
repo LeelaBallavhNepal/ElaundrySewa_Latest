@@ -11,6 +11,7 @@ import '../models.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'friend_games.dart';
+import 'refer.dart';
 
 /// Opens a product, app or ad link outside the app and counts the tap.
 Future<void> openOffer(BuildContext context, Offer offer) async {
@@ -106,6 +107,8 @@ class _WalletScreenState extends State<WalletScreen> {
                           '${w.coinsPerDonatedPiece} coins a piece, with any pickup${w.donated > 0 ? ' · ${w.donated} donated so far' : ''}',
                           null,
                         ),
+                      if (w.referrerCoins > 0)
+                        _earn(Icons.group_add_outlined, 'Invite friends', '${w.referrerCoins} coins for each friend, after their first order', () => _open(const ReferScreen())),
                       const SectionTitle('Use coins'),
                       Text('Turn on "Use coins" when you schedule an order. Coins can pay for up to ${w.maxDiscountPercent}% of the cleaning price.', style: const TextStyle(color: muted)),
                     ],

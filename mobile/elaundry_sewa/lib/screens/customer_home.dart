@@ -16,6 +16,7 @@ import 'cart.dart';
 import 'deals.dart';
 import 'home.dart';
 import 'order_detail.dart';
+import 'rewards.dart';
 
 class CustomerHome extends StatefulWidget {
   const CustomerHome({super.key});
@@ -62,6 +63,8 @@ class _CustomerHomeState extends State<CustomerHome> {
       }
     } else if (n.action == 'deals') {
       setState(() => _tab = _deals);
+    } else if (n.action == 'coins') {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => const WalletScreen()));
     }
   }
 

@@ -70,6 +70,8 @@ namespace ELaundry.Web.Data
             builder.Entity<AppNotification>().HasIndex(n => new { n.UserId, n.CreatedUtc });
             builder.Entity<NotificationPrefs>().HasOne<ApplicationUser>().WithOne().HasForeignKey<NotificationPrefs>(p => p.UserId);
             builder.Entity<OrderTrack>().HasOne<Orders>().WithOne().HasForeignKey<OrderTrack>(t => t.OrderId);
+            builder.Entity<ApplicationUser>().HasIndex(u => u.ReferralCode).IsUnique().HasFilter("[ReferralCode] IS NOT NULL");
+            builder.Entity<ApplicationUser>().HasIndex(u => u.ReferredById);
             builder.Entity<FeatureInterest>().HasKey(f => new { f.UserId, f.Feature });
             builder.Entity<FeatureInterest>().HasOne<ApplicationUser>().WithMany().HasForeignKey(f => f.UserId);
         }

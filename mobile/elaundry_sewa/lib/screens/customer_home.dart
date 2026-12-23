@@ -16,8 +16,10 @@ import 'cart_bar.dart';
 import 'cart.dart';
 import 'deals.dart';
 import 'home.dart';
+import 'my_orders.dart';
 import 'order_detail.dart';
 import 'rewards.dart';
+import 'stores.dart';
 
 class CustomerHome extends StatefulWidget {
   const CustomerHome({super.key});
@@ -100,43 +102,49 @@ class _CustomerHomeState extends State<CustomerHome> {
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: _tab == _home ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
         child: Stack(
-        children: [
-          Positioned.fill(
-            child: SafeArea(
-              top: _tab != _home, // the home page colours the area behind the status bar
-              child: _cartHider.listen(switch (_tab) {
-                _home => HomeTab(
-                  feed: _feed,
-                  prices: _prices,
-                  activity: _activity,
-                  openCart: _openCart,
-                  openAccount: () => setState(() => _tab = _account),
-                  openDeals: () => setState(() => _tab = _deals),
-                ),
-                _deals => DealsTab(prices: _prices, openCart: _openCart, activity: _activity),
-                _cart => CartView(onPlaced: _openOrder),
-                _orders => const _Orders(),
-                _ => const AccountView(),
-              }),
-            ),
-          ),
-          // A cart bar floats over Home and Deals once something is in the cart, as in quick-commerce apps.
-          if (_tab == _home || _tab == _deals)
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: 10,
-              child: ListenableBuilder(
-                listenable: cart,
-                builder: (context, _) => AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 250),
-                  transitionBuilder: (child, a) => SlideTransition(position: Tween(begin: const Offset(0, 1.2), end: Offset.zero).animate(a), child: child),
-                  child: cart.pieces == 0 ? const SizedBox.shrink() : _cartHider.hide(CartBar(onTap: _openCart)),
-                ),
+          children: [
+            Positioned.fill(
+              child: SafeArea(
+                top: _tab != _home, // the home page colours the area behind the status bar
+                child: _cartHider.listen(switch (_tab) {
+                  _home => HomeTab(
+                    feed: _feed,
+                    prices: _prices,
+                    activity: _activity,
+                    openCart: _openCart,
+                    openAccount: () => setState(() => _tab = _account),
+                    openDeals: () => setState(() => _tab = _deals),
+                  ),
+                  _deals => DealsTab(prices: _prices, openCart: _openCart, activity: _activity),
+                  _cart => CartView(
+                    onPlaced: _openOrder,
+                    onFind: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StoreSearch(openCart: _openCart))),
+                  ),
+                  _orders => MyOrdersView(openCart: _openCart),
+                  _ => const AccountView(),
+                }),
               ),
             ),
-        ],
-      ),
+            // A cart bar floats over Home and Deals once something is in the cart, as in quick-commerce apps.
+            if (_tab == _home || _tab == _deals)
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 10,
+                child: ListenableBuilder(
+                  listenable: cart,
+                  builder: (context, _) => AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    transitionBuilder: (child, a) => SlideTransition(
+                      position: Tween(begin: const Offset(0, 1.2), end: Offset.zero).animate(a),
+                      child: child,
+                    ),
+                    child: cart.pieces == 0 ? const SizedBox.shrink() : _cartHider.hide(CartBar(onTap: _openCart)),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
       bottomNavigationBar: ListenableBuilder(
         listenable: cart,
@@ -155,29 +163,6 @@ class _CustomerHomeState extends State<CustomerHome> {
             const PillNavItem(Icons.event_note_outlined, Icons.event_note_rounded, 'Orders'),
             const PillNavItem(Icons.person_outline_rounded, Icons.person_rounded, 'Account'),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Orders extends StatelessWidget {
-  const _Orders();
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Your orders')),
-      body: LoadedList<Order>(
-        load: api.orders,
-        empty: const EmptyNote(icon: Icons.receipt_long_outlined, title: 'No orders yet', detail: 'Your laundry orders will show up here.'),
-        itemBuilder: (context, order, reload) => OrderCard(
-          order: order,
-          subtitle: order.shop,
-          onTap: () async {
-            await Navigator.push(context, MaterialPageRoute(builder: (_) => OrderDetailScreen(order: order)));
-            reload();
-          },
         ),
       ),
     );

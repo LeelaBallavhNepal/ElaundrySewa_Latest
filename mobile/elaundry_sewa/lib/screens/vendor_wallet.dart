@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../models.dart';
+import '../photos.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'rewards.dart';
@@ -13,28 +14,28 @@ import 'rewards.dart';
 /// A laundry's prepaid wallet for the platform fee, and its coins.
 class FeeWallet {
   FeeWallet.fromJson(Json j)
-      : on = j['on'],
-        balance = j['balance'],
-        fee = j['fee'],
-        ordersLeft = j['ordersLeft'],
-        canTakeOrders = j['canTakeOrders'],
-        topUpReady = j['topUpReady'],
-        minTopUp = j['minTopUp'],
-        maxTopUp = j['maxTopUp'],
-        coins = j['coins'],
-        coinsPerRupee = j['coinsPerRupee'],
-        maxCoinRupeesPerDay = j['maxCoinRupeesPerDay'],
-        coinRupeesLeftToday = j['coinRupeesLeftToday'],
-        coinRupeesNow = j['coinRupeesNow'],
-        rewardsOn = j['rewardsOn'],
-        minWithdrawal = j['minWithdrawal'] ?? 100,
-        withdrawable = j['withdrawable'] ?? 0,
-        payout = j['payout'] == null ? null : Payout.fromJson(j['payout']),
-        withdrawals = [for (final w in j['withdrawals'] ?? const []) WithdrawalLine.fromJson(w)],
-        earnedOnlineMonth = j['month']?['earnedOnline'] ?? 0,
-        feesMonth = j['month']?['fees'] ?? 0,
-        withdrawnMonth = j['month']?['withdrawn'] ?? 0,
-        entries = [for (final e in j['entries']) WalletLine.fromJson(e)];
+    : on = j['on'],
+      balance = j['balance'],
+      fee = j['fee'],
+      ordersLeft = j['ordersLeft'],
+      canTakeOrders = j['canTakeOrders'],
+      topUpReady = j['topUpReady'],
+      minTopUp = j['minTopUp'],
+      maxTopUp = j['maxTopUp'],
+      coins = j['coins'],
+      coinsPerRupee = j['coinsPerRupee'],
+      maxCoinRupeesPerDay = j['maxCoinRupeesPerDay'],
+      coinRupeesLeftToday = j['coinRupeesLeftToday'],
+      coinRupeesNow = j['coinRupeesNow'],
+      rewardsOn = j['rewardsOn'],
+      minWithdrawal = j['minWithdrawal'] ?? 100,
+      withdrawable = j['withdrawable'] ?? 0,
+      payout = j['payout'] == null ? null : Payout.fromJson(j['payout']),
+      withdrawals = [for (final w in j['withdrawals'] ?? const []) WithdrawalLine.fromJson(w)],
+      earnedOnlineMonth = j['month']?['earnedOnline'] ?? 0,
+      feesMonth = j['month']?['fees'] ?? 0,
+      withdrawnMonth = j['month']?['withdrawn'] ?? 0,
+      entries = [for (final e in j['entries']) WalletLine.fromJson(e)];
   final bool on, canTakeOrders, topUpReady, rewardsOn;
   final num balance, fee;
 
@@ -53,54 +54,49 @@ class FeeWallet {
   final List<WalletLine> entries;
 
   /// Quick amounts to add, within the admin's limits.
-  List<int> get suggestions => {for (final a in [minTopUp, 100, 200, 500, 1000]) a.clamp(minTopUp, maxTopUp)}.toList()..sort();
+  List<int> get suggestions => {
+    for (final a in [minTopUp, 100, 200, 500, 1000]) a.clamp(minTopUp, maxTopUp),
+  }.toList()..sort();
 }
 
 class WalletLine {
   WalletLine.fromJson(Json j)
-      : amount = j['amount'],
-        kind = j['kind'],
-        order = j['order'],
-        note = j['note'],
-        laundry = j['laundry'],
-        at = DateTime.parse(j['at']);
+    : amount = j['amount'],
+      kind = j['kind'],
+      order = j['order'],
+      note = j['note'],
+      laundry = j['laundry'],
+      at = DateTime.parse(j['at']);
   final num amount;
   final String kind;
   final String? order, note, laundry;
   final DateTime at;
 
   String get label => switch (kind) {
-        'TopUp' => 'Added online',
-        'FromCoins' => 'From coins${note == null ? '' : ' ($note)'}',
-        'OrderFee' => 'Platform fee for ${order ?? 'an order'}',
-        'FeeReturned' => 'Fee back for ${order ?? 'a cancelled order'}',
-        'OnlineEarning' => 'Earned on ${order ?? 'an online order'} (paid online)',
-        'CoinsRepaid' => 'Coins the customer used on ${order ?? 'an order'}',
-        'Withdrawal' => 'Withdrawn${note == null ? '' : ' to $note'}',
-        'WithdrawalReturned' => 'Withdrawal not paid, back in wallet',
-        _ => note ?? 'Changed by eLaundrySewa',
-      };
+    'TopUp' => 'Added online',
+    'FromCoins' => 'From coins${note == null ? '' : ' ($note)'}',
+    'OrderFee' => 'Platform fee for ${order ?? 'an order'}',
+    'LaundryFee' => 'Laundry fee for ${order ?? 'an order'}',
+    'MarginTaken' => 'Margin for ${order ?? 'an order'}',
+    'FeeReturned' => 'Fee back for ${order ?? 'a cancelled order'}',
+    'OnlineEarning' => 'Earned on ${order ?? 'an online order'} (paid online)',
+    'CoinsRepaid' => 'Coins the customer used on ${order ?? 'an order'}',
+    'Withdrawal' => 'Withdrawn${note == null ? '' : ' to $note'}',
+    'WithdrawalReturned' => 'Withdrawal not paid, back in wallet',
+    _ => note ?? 'Changed by eLaundrySewa',
+  };
 }
 
 /// Where withdrawals are paid. The account number comes back masked.
 class Payout {
-  Payout.fromJson(Json j)
-      : upi = j['upi'],
-        name = j['name'],
-        account = j['account'],
-        ifsc = j['ifsc'];
+  Payout.fromJson(Json j) : upi = j['upi'], name = j['name'], account = j['account'], ifsc = j['ifsc'];
   final String? upi, name, account, ifsc;
 
   String get label => account != null ? 'A/c $account · $ifsc' : 'UPI $upi';
 }
 
 class WithdrawalLine {
-  WithdrawalLine.fromJson(Json j)
-      : amount = j['amount'],
-        status = j['status'],
-        to = j['to'],
-        reference = j['reference'],
-        at = DateTime.parse(j['requestedAt']);
+  WithdrawalLine.fromJson(Json j) : amount = j['amount'], status = j['status'], to = j['to'], reference = j['reference'], at = DateTime.parse(j['requestedAt']);
   final num amount;
   final String status, to;
   final String? reference;
@@ -167,7 +163,11 @@ class _FeeWalletScreenState extends State<FeeWalletScreen> with WidgetsBindingOb
 
   Future<void> _topUp() async {
     final w = _wallet!;
-    final amount = await showModalBottomSheet<int>(context: context, isScrollControlled: true, builder: (_) => TopUpSheet(wallet: w));
+    final amount = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => TopUpSheet(wallet: w),
+    );
     if (amount == null || !mounted) return;
     final link = await api.post('shop/wallet/topup', {'amount': amount});
     _waiting = link['id'];
@@ -219,7 +219,11 @@ class _FeeWalletScreenState extends State<FeeWalletScreen> with WidgetsBindingOb
       showMessage(context, 'First add where we should pay you: your UPI id or bank account.');
       return _editPayout();
     }
-    final amount = await showModalBottomSheet<int>(context: context, isScrollControlled: true, builder: (_) => WithdrawSheet(wallet: w));
+    final amount = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => WithdrawSheet(wallet: w),
+    );
     if (amount == null || !mounted) return;
     final json = await api.post('shop/wallet/withdraw', {'amount': amount});
     if (!mounted) return;
@@ -232,89 +236,129 @@ class _FeeWalletScreenState extends State<FeeWalletScreen> with WidgetsBindingOb
     final w = _wallet, c = _coins;
     return Scaffold(
       backgroundColor: pageGrey,
-      appBar: AppBar(title: const Text('Wallet'), backgroundColor: pageGrey),
+      appBar: const PartnerAppBar(title: 'Wallet'),
       body: _error != null
           ? ErrorNote(message: _error!, onRetry: _load)
           : w == null || c == null
-              ? const Center(child: CircularProgressIndicator())
-              : RefreshIndicator(
-                  onRefresh: _load,
-                  child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-                    WalletCard(wallet: w),
-                    const SizedBox(height: 14),
-                    Row(children: [
+          ? const PageLoader()
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                children: [
+                  WalletCard(wallet: w),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
                       Expanded(
                         child: FilledButton.icon(
+                          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
                           onPressed: w.waiting != null ? null : _withdraw,
-                          icon: const Icon(Icons.account_balance_rounded),
-                          label: const Text('Withdraw'),
+                          icon: const Icon(Icons.swap_horiz_rounded),
+                          label: const Text('Withdraw', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                         ),
                       ),
                       if (w.on && w.topUpReady) ...[
                         const SizedBox(width: 10),
-                        Expanded(child: OutlinedButton.icon(onPressed: _topUp, icon: const Icon(Icons.add_rounded), label: const Text('Add money'))),
-                      ],
-                    ]),
-                    if (_waiting != null) ...[
-                      const SizedBox(height: 8),
-                      BusyButton(label: "I've paid, check now", tonal: true, onPressed: () => _check()),
-                    ],
-                    if (w.waiting case final waiting?) ...[
-                      const SizedBox(height: 12),
-                      _Note(
-                        icon: Icons.schedule_rounded,
-                        text: 'You asked for ${rupees(waiting.amount)} on ${DateFormat('d MMM').format(waiting.at)}. We pay it to ${waiting.to}, usually within 2 working days.',
-                      ),
-                    ],
-                    const SectionTitle('How your money works'),
-                    const _Note(
-                      icon: Icons.payments_outlined,
-                      text: 'Cash orders: you keep the cash. The platform fee comes out of this wallet when you accept the order, '
-                          'and coins the customer used come back into it after delivery.',
-                    ),
-                    const SizedBox(height: 8),
-                    const _Note(
-                      icon: Icons.credit_card_rounded,
-                      text: 'Online orders: the customer pays us. After delivery your earnings, fee already taken, come into this wallet. Withdraw them to your bank or UPI.',
-                    ),
-                    const SectionTitle('Where we pay you'),
-                    Card(
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        leading: const CircleAvatar(backgroundColor: Color(0xFFEEF4F3), child: Icon(Icons.account_balance_outlined, color: midnight)),
-                        title: Text(w.payout?.label ?? 'Add UPI or bank account', style: const TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: Text(w.payout?.name ?? 'Needed before your first withdrawal'),
-                        trailing: const Icon(Icons.edit_outlined),
-                        onTap: _editPayout,
-                      ),
-                    ),
-                    if (w.withdrawals.isNotEmpty) ...[
-                      const SectionTitle('Withdrawals'),
-                      for (final x in w.withdrawals)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text('${rupees(x.amount)} to ${x.to}'),
-                          subtitle: Text([
-                            DateFormat('d MMM, h:mm a').format(x.at),
-                            switch (x.status) { 'Paid' => 'Paid, ref ${x.reference}', 'Rejected' => 'Not paid: ${x.reference}', _ => 'Waiting to be paid' },
-                          ].join(' · ')),
-                          trailing: Icon(
-                            switch (x.status) { 'Paid' => Icons.check_circle_rounded, 'Rejected' => Icons.undo_rounded, _ => Icons.schedule_rounded },
-                            color: switch (x.status) { 'Paid' => const Color(0xFF1B7F4B), 'Rejected' => muted, _ => deepGold },
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), backgroundColor: Colors.white),
+                            onPressed: _topUp,
+                            icon: const Icon(Icons.add_rounded),
+                            label: const Text('Add money'),
                           ),
                         ),
+                      ],
                     ],
-                    if (w.on) ...[
-                      const SectionTitle('Use your coins'),
-                      Text(
-                        'You have ${c.balance} coins. ${w.coinsPerRupee} coins = ₹1 in your wallet, up to ${rupees(w.maxCoinRupeesPerDay)} a day '
-                        '(${rupees(w.coinRupeesLeftToday)} left today).',
-                        style: const TextStyle(color: muted),
+                  ),
+                  if (_waiting != null) ...[const SizedBox(height: 8), BusyButton(label: "I've paid, check now", tonal: true, onPressed: () => _check())],
+                  if (w.waiting case final waiting?) ...[
+                    const SizedBox(height: 12),
+                    _Note(
+                      icon: Icons.schedule_rounded,
+                      text:
+                          'You asked for ${rupees(waiting.amount)} on ${DateFormat('d MMM').format(waiting.at)}. We pay it to ${waiting.to}, usually within 2 working days.',
+                    ),
+                  ],
+                  const SectionTitle('Payment method'),
+                  Container(
+                    decoration: glassCard(radius: 18),
+                    child: MenuRow(
+                      icon: w.payout?.account != null ? Icons.account_balance_outlined : Icons.qr_code_2_rounded,
+                      title: w.payout == null ? 'Add UPI or bank account' : (w.payout!.account != null ? 'Bank account' : 'UPI'),
+                      subtitle: w.payout == null
+                          ? 'Needed before your first withdrawal'
+                          : [
+                              w.payout!.name,
+                              w.payout!.account != null ? '•••• ${w.payout!.account!.substring(max(0, w.payout!.account!.length - 4))}' : w.payout!.upi,
+                            ].whereType<String>().join(' · '),
+                      onTap: _editPayout,
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (w.payout != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(color: const Color(0xFFE3F4EA), borderRadius: BorderRadius.circular(10)),
+                              child: const Text(
+                                'Primary',
+                                style: TextStyle(color: Color(0xFF16794A), fontWeight: FontWeight.w700, fontSize: 11.5),
+                              ),
+                            ),
+                          const Icon(Icons.chevron_right_rounded, color: ink),
+                        ],
                       ),
-                      const SizedBox(height: 10),
-                      if (w.coinRupeesNow > 0) ...[
-                        Row(children: [
-                          Text(rupees(_convert), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: ink)),
+                    ),
+                  ),
+                  if (w.withdrawals.isNotEmpty) ...[
+                    const SectionTitle('Withdrawals'),
+                    MenuCard(
+                      children: [
+                        for (final x in w.withdrawals)
+                          ListTile(
+                            title: Text('${rupees(x.amount)} to ${x.to}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                            subtitle: Text(
+                              [
+                                DateFormat('d MMM, h:mm a').format(x.at),
+                                switch (x.status) {
+                                  'Paid' => 'Paid, ref ${x.reference}',
+                                  'Rejected' => 'Not paid: ${x.reference}',
+                                  _ => 'Waiting to be paid',
+                                },
+                              ].join(' · '),
+                            ),
+                            trailing: Icon(
+                              switch (x.status) {
+                                'Paid' => Icons.check_circle_rounded,
+                                'Rejected' => Icons.undo_rounded,
+                                _ => Icons.schedule_rounded,
+                              },
+                              color: switch (x.status) {
+                                'Paid' => const Color(0xFF1B7F4B),
+                                'Rejected' => muted,
+                                _ => deepGold,
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                  if (w.on) ...[
+                    const SectionTitle('Use your coins'),
+                    Text(
+                      'You have ${c.balance} coins. ${w.coinsPerRupee} coins = ₹1 in your wallet, up to ${rupees(w.maxCoinRupeesPerDay)} a day '
+                      '(${rupees(w.coinRupeesLeftToday)} left today).',
+                      style: const TextStyle(color: muted),
+                    ),
+                    const SizedBox(height: 10),
+                    if (w.coinRupeesNow > 0) ...[
+                      Row(
+                        children: [
+                          Text(
+                            rupees(_convert),
+                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: ink),
+                          ),
                           const Spacer(),
                           IconButton(
                             tooltip: '₹1 less',
@@ -326,36 +370,72 @@ class _FeeWalletScreenState extends State<FeeWalletScreen> with WidgetsBindingOb
                             icon: const Icon(Icons.add_circle_outline_rounded),
                             onPressed: _convert >= w.coinRupeesNow ? null : () => setState(() => _convert++),
                           ),
-                        ]),
-                        const SizedBox(height: 8),
-                        BusyButton(label: 'Move to wallet for ${_convert * w.coinsPerRupee} coins', tonal: true, onPressed: _convertCoins),
-                      ],
-                      if (c.on && w.rewardsOn) ...[
-                        const SizedBox(height: 4),
-                        _earn(Icons.casino_outlined, 'Spin the wheel', c.canSpin ? 'One free spin every day' : 'Come back tomorrow for the next spin',
-                            c.canSpin ? () => _open(SpinScreen(c.wheel)) : null),
-                        _earn(Icons.smart_display_outlined, 'Watch an ad', c.adsLeft > 0 ? '+${c.coinsPerAd} coins each, ${c.adsLeft} left today' : 'No more ads today',
-                            c.adsLeft > 0 ? () => _open(const AdScreen()) : null),
-                      ],
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      BusyButton(label: 'Move to wallet for ${_convert * w.coinsPerRupee} coins', tonal: true, onPressed: _convertCoins),
                     ],
-                    const SectionTitle('History'),
-                    if (w.entries.isEmpty) const Text('Nothing yet.', style: TextStyle(color: muted)),
-                    for (final e in w.entries) WalletLineTile(e),
-                  ]),
-                ),
+                    if (c.on && w.rewardsOn) ...[
+                      const SizedBox(height: 4),
+                      _earn(
+                        Icons.casino_outlined,
+                        'Spin the wheel',
+                        c.canSpin ? 'One free spin every day' : 'Come back tomorrow for the next spin',
+                        c.canSpin ? () => _open(SpinScreen(c.wheel)) : null,
+                      ),
+                      _earn(
+                        Icons.smart_display_outlined,
+                        'Watch an ad',
+                        c.adsLeft > 0 ? '+${c.coinsPerAd} coins each, ${c.adsLeft} left today' : 'No more ads today',
+                        c.adsLeft > 0 ? () => _open(const AdScreen()) : null,
+                      ),
+                    ],
+                  ],
+                  const SectionTitle('Transaction history'),
+                  if (w.entries.isEmpty)
+                    const Text('Nothing yet.', style: TextStyle(color: muted))
+                  else
+                    MenuCard(
+                      children: [for (final e in w.entries) Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: WalletLineTile(e))],
+                    ),
+                  const SectionTitle('How your money works'),
+                  const IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _Explainer(
+                          icon: Icons.payments_outlined,
+                          title: 'Cash payments',
+                          text: 'Collected from customers at your shop or door. You keep the cash; the fees and any margin come out of this wallet.',
+                        ),
+                        SizedBox(width: 10),
+                        _Explainer(
+                          icon: Icons.credit_card_rounded,
+                          title: 'Online payments',
+                          text: 'Paid by customers online. Your earnings, after the fees and any margin, are added to your wallet after delivery.',
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
     );
   }
 
   Widget _earn(IconData icon, String title, String text, VoidCallback? onTap) => Card(
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          leading: CircleAvatar(backgroundColor: brandTeal.withValues(alpha: .12), child: Icon(icon, color: brandTeal)),
-          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text(text),
-          trailing: onTap == null ? null : const Icon(Icons.chevron_right_rounded),
-          onTap: onTap,
-        ),
-      );
+    clipBehavior: Clip.antiAlias,
+    child: ListTile(
+      leading: CircleAvatar(
+        backgroundColor: brandTeal.withValues(alpha: .12),
+        child: Icon(icon, color: brandTeal),
+      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: Text(text),
+      trailing: onTap == null ? null : const Icon(Icons.chevron_right_rounded),
+      onTap: onTap,
+    ),
+  );
 }
 
 /// A short explanation with an icon, on a white card.
@@ -366,17 +446,26 @@ class _Note extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: hairline)),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, color: deepGold, size: 22),
-          const SizedBox(width: 12),
-          Expanded(child: Text(text, style: const TextStyle(color: ink, fontSize: 13.5, height: 1.4))),
-        ]),
-      );
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: hairline),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: deepGold, size: 22),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(text, style: const TextStyle(color: ink, fontSize: 13.5, height: 1.4)),
+        ),
+      ],
+    ),
+  );
 }
 
-/// The balance on navy glass, what it is good for, and this month's money in and out.
+/// The balance on the brand's teal with a wallet picture, what it is good for, and this month's money in and out underneath.
 class WalletCard extends StatelessWidget {
   const WalletCard({super.key, required this.wallet});
   final FeeWallet wallet;
@@ -385,58 +474,131 @@ class WalletCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final w = wallet;
     final low = w.on && !w.canTakeOrders;
-    const soft = TextStyle(color: Color(0xCCFFFFFF), fontSize: 13);
-    Widget figure(String label, num value) => Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            FittedBox(fit: BoxFit.scaleDown, child: Text(rupees(value), style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800))),
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0x99FFFFFF), fontSize: 11.5)),
-          ]),
-        );
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: low ? const [Color(0xFF8A3B12), Color(0xFF5B230A)] : const [Color(0xFF1A6B72), Color(0xFF0F4E55), midnight],
-        ),
-        border: Border.all(color: const Color(0x40FFFFFF)),
-        boxShadow: const [BoxShadow(color: Color(0x330B3C42), blurRadius: 18, offset: Offset(0, 8))],
+    Widget figure(String label, String value) => Expanded(
+      child: Column(
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: muted, fontSize: 12),
+          ),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: const TextStyle(color: ink, fontSize: 17, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const Text('WALLET', style: TextStyle(color: brandYellow, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1.6)),
-          const Spacer(),
-          const Icon(Icons.account_balance_wallet_rounded, color: brandYellow, size: 26),
-        ]),
-        const SizedBox(height: 6),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(rupees(w.balance), style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: -1)),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          !w.on
-              ? 'Not in use yet'
-              : w.canTakeOrders
-                  ? '${rupees(w.fee)} per order. Enough for ${w.ordersLeft ?? 'all'} ${w.ordersLeft == 1 ? 'order' : 'orders'}.'
-                  : 'Add at least ${rupees(w.fee - w.balance)} to get new orders. Each order costs ${rupees(w.fee)}.',
-          style: soft,
-        ),
-        const SizedBox(height: 16),
-        Container(height: 1, color: const Color(0x26FFFFFF)),
-        const SizedBox(height: 12),
-        Row(children: [
-          figure('Earned online', w.earnedOnlineMonth),
-          figure('Platform fees', w.feesMonth),
-          figure('Withdrawn', w.withdrawnMonth),
-        ]),
-        const SizedBox(height: 2),
-        const Text('This month', style: TextStyle(color: Color(0x80FFFFFF), fontSize: 11)),
-      ]),
+    );
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        color: Colors.white,
+        border: Border.all(color: champagne.withValues(alpha: .45)),
+        boxShadow: const [BoxShadow(color: Color(0x26101E38), blurRadius: 18, offset: Offset(0, 8))],
+      ),
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(20, 18, 10, 16),
+            decoration: const BoxDecoration(gradient: tealGradient),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Wallet balance',
+                        style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 15, fontWeight: FontWeight.w600),
+                      ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          rupees(w.balance),
+                          style: const TextStyle(color: brandYellow, fontSize: 38, fontWeight: FontWeight.w800, letterSpacing: -1),
+                        ),
+                      ),
+                      Text(
+                        !w.on
+                            ? 'Platform fee is not charged yet'
+                            : w.canTakeOrders
+                            ? '${rupees(w.fee)} per order. Enough for ${w.ordersLeft ?? 'all'} ${w.ordersLeft == 1 ? 'order' : 'orders'}.'
+                            : 'Add at least ${rupees(w.fee - w.balance)} to get new orders. Each order costs ${rupees(w.fee)}.',
+                        style: TextStyle(
+                          color: low ? const Color(0xFFFFB4A1) : const Color(0xCCFFFFFF),
+                          fontSize: 12.5,
+                          fontWeight: low ? FontWeight.w700 : FontWeight.w400,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Photo(Photos.wallet, size: 96),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: IntrinsicHeight(
+              child: Row(
+                children: [
+                  figure('Earned online', rupees(w.earnedOnlineMonth)),
+                  const VerticalDivider(width: 1, color: hairline),
+                  figure('Fees', w.feesMonth == 0 ? rupees(0) : '-${rupees(w.feesMonth)}'),
+                  const VerticalDivider(width: 1, color: hairline),
+                  figure('Withdrawn', rupees(w.withdrawnMonth)),
+                ],
+              ),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text('This month', style: TextStyle(color: muted, fontSize: 11)),
+          ),
+        ],
+      ),
     );
   }
+}
+
+/// Half of the "how your money works" pair: an icon, a title and two lines.
+class _Explainer extends StatelessWidget {
+  const _Explainer({required this.icon, required this.title, required this.text});
+  final IconData icon;
+  final String title, text;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Container(
+      padding: const EdgeInsets.all(12),
+      decoration: glassCard(radius: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: deepGold, size: 20),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(text, style: const TextStyle(color: muted, fontSize: 12, height: 1.35)),
+        ],
+      ),
+    ),
+  );
 }
 
 /// How much to withdraw. Returns whole rupees, or null.
@@ -472,38 +634,55 @@ class _WithdrawSheetState extends State<WithdrawSheet> {
       padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
       child: Form(
         key: _form,
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Withdraw', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: ink)),
-          const SizedBox(height: 4),
-          Text('To ${w.payout?.label}. You can take out up to ${rupees(w.withdrawable)}.', style: const TextStyle(color: muted)),
-          if (w.on) ...[
-            const SizedBox(height: 4),
-            Text('Keep ${rupees(w.fee)} or more to pay the platform fee on your next cash order.', style: const TextStyle(color: muted, fontSize: 12.5)),
-          ],
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _amount,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Amount', prefixText: '₹ '),
-            validator: _check,
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: () {
-                if (_form.currentState!.validate()) Navigator.pop(context, int.parse(_amount.text.trim()));
-              },
-              child: const Text('Ask for payment'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Withdraw',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: ink),
             ),
-          ),
-        ]),
+            const SizedBox(height: 4),
+            Text('To ${w.payout?.label}. You can take out up to ${rupees(w.withdrawable)}.', style: const TextStyle(color: muted)),
+            if (w.on) ...[
+              const SizedBox(height: 4),
+              Text('Keep ${rupees(w.fee)} or more to pay the platform fee on your next cash order.', style: const TextStyle(color: muted, fontSize: 12.5)),
+            ],
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _amount,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Amount', prefixText: '₹ '),
+              validator: _check,
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () {
+                  if (_form.currentState!.validate()) Navigator.pop(context, int.parse(_amount.text.trim()));
+                },
+                child: const Text('Ask for payment'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
 /// Where withdrawals are paid: a UPI id, a bank account, or both. Pops true once saved.
+/// Opens the payout details with what is saved now.
+Future<void> editPayout(BuildContext context) async {
+  try {
+    final payout = FeeWallet.fromJson(await api.get('shop/wallet')).payout;
+    if (context.mounted) await Navigator.push(context, MaterialPageRoute(builder: (_) => PayoutScreen(current: payout)));
+  } on ApiException catch (e) {
+    if (context.mounted) showMessage(context, e.message);
+  }
+}
+
 class PayoutScreen extends StatefulWidget {
   const PayoutScreen({super.key, this.current});
   final Payout? current;
@@ -518,6 +697,10 @@ class _PayoutScreenState extends State<PayoutScreen> {
   late final _name = TextEditingController(text: widget.current?.name);
   final _account = TextEditingController();
   late final _ifsc = TextEditingController(text: widget.current?.ifsc);
+
+  /// UPI first when that is all they have saved.
+  late bool _upiTab = widget.current?.upi != null && widget.current?.account == null;
+  bool _hideAccount = false;
 
   @override
   void dispose() {
@@ -543,59 +726,109 @@ class _PayoutScreenState extends State<PayoutScreen> {
   @override
   Widget build(BuildContext context) {
     final bank = _account.text.trim().isNotEmpty;
+    final saved = widget.current;
+    Widget label(String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 6, top: 4),
+      child: Text(
+        text,
+        style: const TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 13.5),
+      ),
+    );
     return Scaffold(
-      appBar: AppBar(title: const Text('Where we pay you')),
+      appBar: const PartnerAppBar(title: 'Payout details'),
       body: Form(
         key: _form,
-        child: ListView(padding: const EdgeInsets.all(16), children: [
-          const Text('Add a UPI id, a bank account, or both. Only you and eLaundrySewa see them.', style: TextStyle(color: muted)),
-          const SizedBox(height: 16),
-          TextFormField(
-            controller: _upi,
-            decoration: const InputDecoration(labelText: 'UPI id', hintText: 'name@bank'),
-            keyboardType: TextInputType.emailAddress,
-            validator: (v) {
-              final t = v!.trim();
-              if (t.isEmpty) return _account.text.trim().isEmpty ? 'Enter a UPI id or a bank account' : null;
-              return RegExp(r'^[\w.\-]{2,256}@[A-Za-z][A-Za-z0-9]{1,64}$').hasMatch(t) ? null : 'Enter a UPI id like name@bank';
-            },
-          ),
-          const SectionTitle('Bank account'),
-          if (widget.current?.account != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Text('Saved: ${widget.current!.account}. Type the full number again to keep or change it.', style: const TextStyle(color: muted, fontSize: 12.5)),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          children: [
+            TabSwitch(labels: const ['Bank account', 'UPI'], selected: _upiTab ? 1 : 0, onSelected: (i) => setState(() => _upiTab = i == 1)),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+              decoration: glassCard(radius: 18),
+              child: _upiTab
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        label('UPI id'),
+                        TextFormField(
+                          controller: _upi,
+                          decoration: const InputDecoration(hintText: 'name@bank'),
+                          keyboardType: TextInputType.emailAddress,
+                          validator: (v) {
+                            final t = v!.trim();
+                            if (t.isEmpty) return _account.text.trim().isEmpty && saved?.account == null ? 'Enter a UPI id or a bank account' : null;
+                            return RegExp(r'^[\w.\-]{2,256}@[A-Za-z][A-Za-z0-9]{1,64}$').hasMatch(t) ? null : 'Enter a UPI id like name@bank';
+                          },
+                        ),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        label('Account holder name'),
+                        TextFormField(
+                          controller: _name,
+                          textCapitalization: TextCapitalization.words,
+                          validator: (v) => bank && v!.trim().isEmpty ? 'Enter the name on the account' : null,
+                        ),
+                        const SizedBox(height: 8),
+                        label('Bank account number'),
+                        TextFormField(
+                          controller: _account,
+                          obscureText: _hideAccount,
+                          decoration: InputDecoration(
+                            hintText: saved?.account == null ? null : 'Saved: ${saved!.account}',
+                            helperText: saved?.account == null ? null : 'Type the full number again only to change it.',
+                            suffixIcon: IconButton(
+                              tooltip: _hideAccount ? 'Show number' : 'Hide number',
+                              icon: Icon(_hideAccount ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                              onPressed: () => setState(() => _hideAccount = !_hideAccount),
+                            ),
+                          ),
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setState(() {}),
+                          validator: (v) {
+                            final t = v!.replaceAll(' ', '');
+                            if (t.isEmpty) return _upi.text.trim().isEmpty && saved?.account == null ? 'Enter the account number, or add a UPI id' : null;
+                            return RegExp(r'^\d{9,18}$').hasMatch(t) ? null : 'Enter 9 to 18 digits';
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                        label('IFSC code'),
+                        TextFormField(
+                          controller: _ifsc,
+                          decoration: const InputDecoration(hintText: 'SBIN0001234'),
+                          textCapitalization: TextCapitalization.characters,
+                          validator: (v) {
+                            if (!bank) return null;
+                            return RegExp(r'^[A-Za-z]{4}0[A-Za-z0-9]{6}$').hasMatch(v!.trim()) ? null : 'Enter the 11-letter IFSC, like SBIN0001234';
+                          },
+                        ),
+                      ],
+                    ),
             ),
-          TextFormField(
-            controller: _name,
-            decoration: const InputDecoration(labelText: 'Account holder name'),
-            textCapitalization: TextCapitalization.words,
-            validator: (v) => bank && v!.trim().isEmpty ? 'Enter the name on the account' : null,
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _account,
-            decoration: const InputDecoration(labelText: 'Account number'),
-            keyboardType: TextInputType.number,
-            onChanged: (_) => setState(() {}),
-            validator: (v) {
-              final t = v!.replaceAll(' ', '');
-              return t.isEmpty || RegExp(r'^\d{9,18}$').hasMatch(t) ? null : 'Enter 9 to 18 digits';
-            },
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _ifsc,
-            decoration: const InputDecoration(labelText: 'IFSC', hintText: 'SBIN0001234'),
-            textCapitalization: TextCapitalization.characters,
-            validator: (v) {
-              if (!bank) return null;
-              return RegExp(r'^[A-Za-z]{4}0[A-Za-z0-9]{6}$').hasMatch(v!.trim()) ? null : 'Enter the 11-letter IFSC, like SBIN0001234';
-            },
-          ),
-          const SizedBox(height: 20),
-          BusyButton(label: 'Save', onPressed: _save),
-        ]),
+            const SizedBox(height: 18),
+            BusyButton(label: 'Save details', icon: Icons.save_outlined, onPressed: _save),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: const Color(0xFFEAF2F1), borderRadius: BorderRadius.circular(16)),
+              child: const Row(
+                children: [
+                  Icon(Icons.verified_user_outlined, color: deepTeal),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Only you and eLaundry Sewa see these details. We use them only to pay your earnings.',
+                      style: TextStyle(color: ink, fontSize: 13, height: 1.4),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -608,12 +841,14 @@ class WalletLineTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(showLaundry && line.laundry != null ? '${line.laundry}: ${line.label}' : line.label),
-        subtitle: Text(DateFormat('d MMM, h:mm a').format(line.at)),
-        trailing: Text(signedRupees(line.amount),
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: line.amount > 0 ? const Color(0xFF1B7F4B) : ink)),
-      );
+    contentPadding: EdgeInsets.zero,
+    title: Text(showLaundry && line.laundry != null ? '${line.laundry}: ${line.label}' : line.label),
+    subtitle: Text(DateFormat('d MMM, h:mm a').format(line.at)),
+    trailing: Text(
+      signedRupees(line.amount),
+      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: line.amount > 0 ? const Color(0xFF1B7F4B) : ink),
+    ),
+  );
 }
 
 /// Picks how much to add. Returns the whole rupees, or null.
@@ -648,32 +883,40 @@ class _TopUpSheetState extends State<TopUpSheet> {
       padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
       child: Form(
         key: _form,
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Add money', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: ink)),
-          const SizedBox(height: 4),
-          Text('Each order costs ${rupees(w.fee)}. You pay on Razorpay and come back here.', style: const TextStyle(color: muted)),
-          const SizedBox(height: 12),
-          Wrap(spacing: 8, children: [
-            for (final a in w.suggestions) ActionChip(label: Text(rupees(a)), onPressed: () => setState(() => _amount.text = '$a')),
-          ]),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _amount,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Amount', prefixText: '₹ '),
-            validator: _check,
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: () {
-                if (_form.currentState!.validate()) Navigator.pop(context, int.parse(_amount.text.trim()));
-              },
-              child: const Text('Pay on Razorpay'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Add money',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: ink),
             ),
-          ),
-        ]),
+            const SizedBox(height: 4),
+            Text('Each order costs ${rupees(w.fee)}. You pay on Razorpay and come back here.', style: const TextStyle(color: muted)),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              children: [for (final a in w.suggestions) ActionChip(label: Text(rupees(a)), onPressed: () => setState(() => _amount.text = '$a'))],
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _amount,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Amount', prefixText: '₹ '),
+              validator: _check,
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () {
+                  if (_form.currentState!.validate()) Navigator.pop(context, int.parse(_amount.text.trim()));
+                },
+                child: const Text('Pay on Razorpay'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -717,7 +960,10 @@ class _LowWalletNoticeState extends State<LowWalletNotice> {
         clipBehavior: Clip.antiAlias,
         child: ListTile(
           leading: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFFA85B00)),
-          title: Text('Your fee wallet has ${rupees(w.balance)}', style: const TextStyle(color: ink, fontWeight: FontWeight.w600)),
+          title: Text(
+            'Your fee wallet has ${rupees(w.balance)}',
+            style: const TextStyle(color: ink, fontWeight: FontWeight.w600),
+          ),
           subtitle: Text('Each order costs ${rupees(w.fee)}. Add money or use coins to see new jobs.'),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () async {

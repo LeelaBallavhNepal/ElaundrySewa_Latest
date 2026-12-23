@@ -4,18 +4,17 @@ import 'package:intl/intl.dart';
 
 typedef Json = Map<String, dynamic>;
 
-String rupees(num amount) =>
-    '${amount < 0 ? '-' : ''}₹${NumberFormat('#,##,##0.##', 'en_IN').format(amount.abs())}';
+String rupees(num amount) => '${amount < 0 ? '-' : ''}₹${NumberFormat('#,##,##0.##', 'en_IN').format(amount.abs())}';
 
 class Account {
   Account.fromJson(Json j)
-      : firstName = j['firstName'],
-        lastName = j['lastName'],
-        email = j['email'] ?? '', // customers registered by phone have none
-        phone = j['phone'] ?? '',
-        role = j['role'],
-        approved = j['approved'],
-        premium = j['premium'] ?? false;
+    : firstName = j['firstName'],
+      lastName = j['lastName'],
+      email = j['email'] ?? '', // customers registered by phone have none
+      phone = j['phone'] ?? '',
+      role = j['role'],
+      approved = j['approved'],
+      premium = j['premium'] ?? false;
   final String firstName, lastName, email, phone, role;
   final bool approved, premium;
   String get name => '$firstName $lastName'.trim();
@@ -24,12 +23,12 @@ class Account {
 class CatalogItem {
   const CatalogItem({required this.id, required this.name, required this.category, required this.price, required this.service, this.active = true});
   CatalogItem.fromJson(Json j)
-      : id = j['id'],
-        name = j['name'],
-        category = j['category'],
-        price = (j['price'] as num).toDouble(),
-        service = j['service'],
-        active = j['active'] ?? true;
+    : id = j['id'],
+      name = j['name'],
+      category = j['category'],
+      price = (j['price'] as num).toDouble(),
+      service = j['service'],
+      active = j['active'] ?? true;
   final String id, name, category, service;
   final double price;
 
@@ -40,16 +39,16 @@ class CatalogItem {
 /// A laundry as customers see it.
 class Shop {
   Shop.fromJson(Json j)
-      : id = j['id'],
-        name = j['name'],
-        about = j['about'],
-        area = j['area'],
-        phone = j['phone'],
-        logo = j['logo'],
-        services = List<String>.from(j['services'] ?? const []),
-        km = (j['km'] as num?)?.toDouble(),
-        rating = (j['rating'] as num?)?.toDouble(),
-        ratings = j['ratings'] ?? 0;
+    : id = j['id'],
+      name = j['name'],
+      about = j['about'],
+      area = j['area'],
+      phone = j['phone'],
+      logo = j['logo'],
+      services = List<String>.from(j['services'] ?? const []),
+      km = (j['km'] as num?)?.toDouble(),
+      rating = (j['rating'] as num?)?.toDouble(),
+      ratings = j['ratings'] ?? 0;
   final String id, name;
   final String? about, area, phone, logo;
   final List<String> services;
@@ -62,19 +61,19 @@ class Shop {
 /// Something the admin shows on the home page: a banner, product, app or ad.
 class Offer {
   Offer.fromJson(Json j)
-      : id = j['id'],
-        kind = j['kind'],
-        title = j['title'],
-        text = j['text'],
-        link = j['link'],
-        style = j['style'],
-        goesWith = j['goesWith'],
-        picture = j['picture'],
-        store = j['store'],
-        startsOn = _day(j['startsOn']),
-        endsOn = _day(j['endsOn']),
-        active = j['active'],
-        opened = j['opened'];
+    : id = j['id'],
+      kind = j['kind'],
+      title = j['title'],
+      text = j['text'],
+      link = j['link'],
+      style = j['style'],
+      goesWith = j['goesWith'],
+      picture = j['picture'],
+      store = j['store'],
+      startsOn = _day(j['startsOn']),
+      endsOn = _day(j['endsOn']),
+      active = j['active'],
+      opened = j['opened'];
   final String id, kind, title;
   final String? text, link, style, goesWith, picture, store;
   final DateTime? startsOn, endsOn;
@@ -86,35 +85,30 @@ class Offer {
 
 /// A friendly suggestion on the home page.
 class Note {
-  Note.fromJson(Json j)
-      : id = j['id'],
-        title = j['title'],
-        text = j['text'],
-        action = j['action'],
-        target = j['target'];
+  Note.fromJson(Json j) : id = j['id'], title = j['title'], text = j['text'], action = j['action'], target = j['target'];
   final String id, title, text, action;
   final String? target;
 }
 
 class HomeFeed {
   HomeFeed.fromJson(Json j)
-      : banners = _offers(j['banners']),
-        products = _offers(j['products']),
-        apps = _offers(j['apps']),
-        near = [for (final s in j['near']) Shop.fromJson(s)],
-        top = [for (final s in j['top']) Shop.fromJson(s)],
-        notes = [for (final n in j['notes']) Note.fromJson(n)],
-        rewardsOn = j['rewards']['on'],
-        balance = j['rewards']['balance'],
-        canSpin = j['rewards']['canSpin'],
-        coinsPerAd = j['rewards']['coinsPerAd'],
-        adsLeft = j['rewards']['adsLeft'],
-        referrerCoins = j['rewards']['referrerCoins'] ?? 0,
-        friendCoins = j['rewards']['friendCoins'] ?? 0,
-        donated = j['giving']?['donated'] ?? 0,
-        coinsPerDonatedPiece = j['giving']?['coinsPerPiece'] ?? 0,
-        askedFeatures = {...?(j['giving']?['asked'] as List?)?.cast<String>()},
-        remindOn = j['remindOn'] == null ? null : DateTime.parse(j['remindOn']);
+    : banners = _offers(j['banners']),
+      products = _offers(j['products']),
+      apps = _offers(j['apps']),
+      near = [for (final s in j['near']) Shop.fromJson(s)],
+      top = [for (final s in j['top']) Shop.fromJson(s)],
+      notes = [for (final n in j['notes']) Note.fromJson(n)],
+      rewardsOn = j['rewards']['on'],
+      balance = j['rewards']['balance'],
+      canSpin = j['rewards']['canSpin'],
+      coinsPerAd = j['rewards']['coinsPerAd'],
+      adsLeft = j['rewards']['adsLeft'],
+      referrerCoins = j['rewards']['referrerCoins'] ?? 0,
+      friendCoins = j['rewards']['friendCoins'] ?? 0,
+      donated = j['giving']?['donated'] ?? 0,
+      coinsPerDonatedPiece = j['giving']?['coinsPerPiece'] ?? 0,
+      askedFeatures = {...?(j['giving']?['asked'] as List?)?.cast<String>()},
+      remindOn = j['remindOn'] == null ? null : DateTime.parse(j['remindOn']);
   final List<Offer> banners, products, apps;
   final List<Shop> near, top;
   final List<Note> notes;
@@ -136,22 +130,20 @@ class HomeFeed {
 
 class Wallet {
   Wallet.fromJson(Json j)
-      : on = j['on'],
-        balance = j['balance'],
-        coinsPerRupee = j['coinsPerRupee'],
-        maxDiscountPercent = j['maxDiscountPercent'],
-        coinsPer100Rupees = j['coinsPer100Rupees'],
-        coinsPerAd = j['coinsPerAd'],
-        prizes = List<int>.from(j['prizes']),
-        wheel = j['wheel'] == null
-            ? [for (final p in j['prizes']) WheelSlice('coins', p)]
-            : [for (final s in j['wheel']) WheelSlice(s['kind'], s['coins'])],
-        canSpin = j['canSpin'],
-        adsLeft = j['adsLeft'],
-        coinsPerDonatedPiece = j['coinsPerDonatedPiece'] ?? 0,
-        donated = j['donated'] ?? 0,
-        referrerCoins = j['referrerCoins'] ?? 0,
-        entries = [for (final e in j['entries']) CoinEntry.fromJson(e)];
+    : on = j['on'],
+      balance = j['balance'],
+      coinsPerRupee = j['coinsPerRupee'],
+      maxDiscountPercent = j['maxDiscountPercent'],
+      coinsPer100Rupees = j['coinsPer100Rupees'],
+      coinsPerAd = j['coinsPerAd'],
+      prizes = List<int>.from(j['prizes']),
+      wheel = j['wheel'] == null ? [for (final p in j['prizes']) WheelSlice('coins', p)] : [for (final s in j['wheel']) WheelSlice(s['kind'], s['coins'])],
+      canSpin = j['canSpin'],
+      adsLeft = j['adsLeft'],
+      coinsPerDonatedPiece = j['coinsPerDonatedPiece'] ?? 0,
+      donated = j['donated'] ?? 0,
+      referrerCoins = j['referrerCoins'] ?? 0,
+      entries = [for (final e in j['entries']) CoinEntry.fromJson(e)];
   final bool on, canSpin;
   final int balance, coinsPerRupee, maxDiscountPercent, coinsPer100Rupees, coinsPerAd, adsLeft;
 
@@ -176,45 +168,45 @@ class WheelSlice {
   final String kind;
   final int coins;
 
-  String get label => switch (kind) { 'coins' => '$coins', 'deal' => 'DEAL', _ => 'OOPS' };
+  String get label => switch (kind) {
+    'coins' => '$coins',
+    'deal' => 'DEAL',
+    _ => 'OOPS',
+  };
 }
 
 class CoinEntry {
-  CoinEntry.fromJson(Json j)
-      : coins = j['coins'],
-        kind = j['kind'],
-        order = j['order'],
-        at = DateTime.parse(j['at']);
+  CoinEntry.fromJson(Json j) : coins = j['coins'], kind = j['kind'], order = j['order'], at = DateTime.parse(j['at']);
   final int coins;
   final String kind;
   final String? order;
   final DateTime at;
 
   String get label => switch (kind) {
-        'Spin' => 'Won on the wheel',
-        'Ad' => 'Watched an ad',
-        'OrderReward' => 'Reward for $order',
-        'Spent' => 'Used on $order',
-        'Converted' => 'Moved to your fee wallet',
-        'Donation' => 'For clothes you donated with $order',
-        'Referral' => 'A friend you invited got their first order',
-        'Joined' => "Welcome bonus for joining with a friend's code",
-        _ => 'Returned from $order',
-      };
+    'Spin' => 'Won on the wheel',
+    'Ad' => 'Watched an ad',
+    'OrderReward' => 'Reward for $order',
+    'Spent' => 'Used on $order',
+    'Converted' => 'Moved to your fee wallet',
+    'Donation' => 'For clothes you donated with $order',
+    'Referral' => 'A friend you invited got their first order',
+    'Joined' => "Welcome bonus for joining with a friend's code",
+    _ => 'Returned from $order',
+  };
 }
 
 /// The signed-in laundry's own shop.
 class MyShop {
   MyShop.fromJson(Json j)
-      : id = j['id'],
-        name = j['name'],
-        about = j['about'],
-        area = j['area'],
-        phone = j['phone'],
-        logo = j['logo'],
-        open = j['open'],
-        located = j['located'] ?? false,
-        items = [for (final i in j['items']) CatalogItem.fromJson(i)];
+    : id = j['id'],
+      name = j['name'],
+      about = j['about'],
+      area = j['area'],
+      phone = j['phone'],
+      logo = j['logo'],
+      open = j['open'],
+      located = j['located'] ?? false,
+      items = [for (final i in j['items']) CatalogItem.fromJson(i)];
   final String id, name;
   final String? about, area, phone, logo;
   final bool open, located;
@@ -226,12 +218,12 @@ class MyShop {
 
 class Catalog {
   Catalog.fromJson(Json j)
-      : shop = Shop.fromJson(j['shop']),
-        items = [for (final i in j['items']) CatalogItem.fromJson(i)],
-        preferences = List<String>.from(j['preferences']),
-        platformFee = (j['platformFee'] as num).toDouble(),
-        deliveryFee = (j['deliveryFee'] as num).toDouble(),
-        turnaround = Duration(hours: j['turnaroundHours']);
+    : shop = Shop.fromJson(j['shop']),
+      items = [for (final i in j['items']) CatalogItem.fromJson(i)],
+      preferences = List<String>.from(j['preferences']),
+      platformFee = (j['platformFee'] as num).toDouble(),
+      deliveryFee = (j['deliveryFee'] as num).toDouble(),
+      turnaround = Duration(hours: j['turnaroundHours']);
   final Shop shop;
   final List<CatalogItem> items;
   final List<String> preferences;
@@ -242,21 +234,14 @@ class Catalog {
 }
 
 class ScannedItem {
-  ScannedItem.fromJson(Json j)
-      : priceId = j['priceId'],
-        count = j['count'],
-        unsure = j['confidence'] != 'high',
-        seen = j['seen'] ?? '';
+  ScannedItem.fromJson(Json j) : priceId = j['priceId'], count = j['count'], unsure = j['confidence'] != 'high', seen = j['seen'] ?? '';
   final String priceId, seen;
   final int count;
   final bool unsure;
 }
 
 class ScanResult {
-  ScanResult.fromJson(Json j)
-      : items = [for (final i in j['items']) ScannedItem.fromJson(i)],
-        unmatched = List<String>.from(j['unmatched']),
-        demo = j['demo'];
+  ScanResult.fromJson(Json j) : items = [for (final i in j['items']) ScannedItem.fromJson(i)], unmatched = List<String>.from(j['unmatched']), demo = j['demo'];
   final List<ScannedItem> items;
   final List<String> unmatched;
   final bool demo;
@@ -264,14 +249,14 @@ class ScanResult {
 
 class Address {
   Address.fromJson(Json j)
-      : id = j['id'],
-        label = j['label'] ?? 'Address',
-        street = j['street'],
-        landmark = j['landmark'],
-        city = j['city'],
-        state = j['state'],
-        pincode = j['pincode'],
-        phone = j['contactPhone'] ?? '';
+    : id = j['id'],
+      label = j['label'] ?? 'Address',
+      street = j['street'],
+      landmark = j['landmark'],
+      city = j['city'],
+      state = j['state'],
+      pincode = j['pincode'],
+      phone = j['contactPhone'] ?? '';
   final String id, label, street, city, state, pincode, phone;
   final String? landmark;
   String get full => [street, if (landmark?.isNotEmpty ?? false) 'Near $landmark', '$city, $state $pincode'].join('\n');
@@ -280,27 +265,27 @@ class Address {
 /// Times are the laundry's local time and are shown as they are.
 class Slot {
   const Slot(this.from, this.to);
-  Slot.fromJson(Json j)
-      : from = DateTime.parse(j['from']),
-        to = DateTime.parse(j['to']);
+  Slot.fromJson(Json j) : from = DateTime.parse(j['from']), to = DateTime.parse(j['to']);
   final DateTime from, to;
   DateTime get day => DateTime(from.year, from.month, from.day);
   String get time => '${DateFormat('h a').format(from)} – ${DateFormat('h a').format(to)}';
   String get label => '${DateFormat('EEE d MMM').format(from)}, $time';
 
-  static List<Slot> deliverable(List<Slot> all, Slot pickup, Duration turnaround) =>
-      [for (final s in all) if (!s.from.isBefore(pickup.to.add(turnaround))) s];
+  static List<Slot> deliverable(List<Slot> all, Slot pickup, Duration turnaround) => [
+    for (final s in all)
+      if (!s.from.isBefore(pickup.to.add(turnaround))) s,
+  ];
 }
 
 /// The pickup and delivery times on offer, and whether "book now" is open.
 class Times {
   Times.fromJson(Json j)
-      : pickups = [for (final s in j['pickup']) Slot.fromJson(s)],
-        deliveries = [for (final s in j['delivery']) Slot.fromJson(s)],
-        now = j['now'] == null ? null : Slot.fromJson(j['now']),
-        nowFrom = j['nowHours']?['from'] ?? 7,
-        nowUntil = j['nowHours']?['until'] ?? 19,
-        nowMinutes = j['nowHours']?['minutes'] ?? 60;
+    : pickups = [for (final s in j['pickup']) Slot.fromJson(s)],
+      deliveries = [for (final s in j['delivery']) Slot.fromJson(s)],
+      now = j['now'] == null ? null : Slot.fromJson(j['now']),
+      nowFrom = j['nowHours']?['from'] ?? 7,
+      nowUntil = j['nowHours']?['until'] ?? 19,
+      nowMinutes = j['nowHours']?['minutes'] ?? 60;
   final List<Slot> pickups, deliveries;
 
   /// Null outside the hours "book now" is offered.
@@ -312,11 +297,7 @@ class Times {
 }
 
 class OrderItem {
-  OrderItem.fromJson(Json j)
-      : name = j['name'],
-        count = j['count'],
-        price = (j['price'] as num).toDouble(),
-        note = j['note'];
+  OrderItem.fromJson(Json j) : name = j['name'], count = j['count'], price = (j['price'] as num).toDouble(), note = j['note'];
   final String name;
   final int count;
   final double price;
@@ -324,11 +305,7 @@ class OrderItem {
 }
 
 class GarmentTag {
-  GarmentTag.fromJson(Json j)
-      : code = j['code'],
-        number = j['number'],
-        item = j['item'],
-        scanned = j['scanned'];
+  GarmentTag.fromJson(Json j) : code = j['code'], number = j['number'], item = j['item'], scanned = j['scanned'];
   final String code, item;
   final int number;
 
@@ -338,51 +315,53 @@ class GarmentTag {
 
 class Order {
   Order.fromJson(Json j)
-      : id = j['id'],
-        number = j['number'],
-        status = j['status'],
-        amount = (j['amount'] as num).toDouble(),
-        payment = j['paymentMethod'],
-        pieces = j['pieces'],
-        items = [for (final i in j['items']) OrderItem.fromJson(i)],
-        pickup = _slot(j, 'pickup'),
-        pickupNow = j['pickupNow'] ?? false,
-        delivery = _slot(j, 'delivery'),
-        preferences = List<String>.from(j['preferences']),
-        instructions = j['instructions'],
-        area = j['area'] ?? '',
-        address = j['address'] == null ? null : Address.fromJson(j['address']),
-        customer = j['customer'],
-        phone = j['phone'],
-        pin = j['deliveryPin'],
-        earnings = (j['earnings'] as num?)?.toDouble(),
-        platformFee = (j['platformFee'] as num?)?.toDouble(),
-        deliveryFee = (j['deliveryFee'] as num?)?.toDouble(),
-        clothes = (j['clothes'] as num?)?.toDouble(),
-        margin = (j['margin'] as num?)?.toDouble(),
-        canCancel = j['canCancel'] ?? false,
-        canPay = j['canPay'] ?? false,
-        canDecline = j['canDecline'] ?? false,
-        atCounter = j['atCounter'] ?? false,
-        shop = j['shop'],
-        discount = (j['discount'] as num? ?? 0).toDouble(),
-        canRate = j['canRate'] ?? false,
-        stars = j['stars'],
-        comment = j['comment'],
-        coinsEarned = j['coinsEarned'] ?? 0,
-        donatePieces = j['donatePieces'] ?? 0,
-        donatedPieces = j['donatedPieces'],
-        donationCoins = j['donationCoins'] ?? 0,
-        tags = [for (final t in j['tags'] ?? const []) GarmentTag.fromJson(t)],
-        servicerName = j['servicer']?['name'],
-        servicerPhone = j['servicer']?['phone'],
-        history = {for (final h in j['history'] ?? const []) h['status'] as String: DateTime.parse(h['at'])};
+    : id = j['id'],
+      number = j['number'],
+      status = j['status'],
+      amount = (j['amount'] as num).toDouble(),
+      payment = j['paymentMethod'],
+      pieces = j['pieces'],
+      items = [for (final i in j['items']) OrderItem.fromJson(i)],
+      pickup = _slot(j, 'pickup'),
+      pickupNow = j['pickupNow'] ?? false,
+      delivery = _slot(j, 'delivery'),
+      preferences = List<String>.from(j['preferences']),
+      instructions = j['instructions'],
+      area = j['area'] ?? '',
+      address = j['address'] == null ? null : Address.fromJson(j['address']),
+      customer = j['customer'],
+      phone = j['phone'],
+      pin = j['deliveryPin'],
+      earnings = (j['earnings'] as num?)?.toDouble(),
+      platformFee = (j['platformFee'] as num?)?.toDouble(),
+      deliveryFee = (j['deliveryFee'] as num?)?.toDouble(),
+      clothes = (j['clothes'] as num?)?.toDouble(),
+      margin = (j['margin'] as num?)?.toDouble(),
+      vendorFee = (j['vendorFee'] as num?)?.toDouble(),
+      canCancel = j['canCancel'] ?? false,
+      canPay = j['canPay'] ?? false,
+      canDecline = j['canDecline'] ?? false,
+      atCounter = j['atCounter'] ?? false,
+      shop = j['shop'],
+      shopId = j['shopId'],
+      discount = (j['discount'] as num? ?? 0).toDouble(),
+      canRate = j['canRate'] ?? false,
+      stars = j['stars'],
+      comment = j['comment'],
+      coinsEarned = j['coinsEarned'] ?? 0,
+      donatePieces = j['donatePieces'] ?? 0,
+      donatedPieces = j['donatedPieces'],
+      donationCoins = j['donationCoins'] ?? 0,
+      tags = [for (final t in j['tags'] ?? const []) GarmentTag.fromJson(t)],
+      servicerName = j['servicer']?['name'],
+      servicerPhone = j['servicer']?['phone'],
+      history = {for (final h in j['history'] ?? const []) h['status'] as String: DateTime.parse(h['at'])};
 
   final String id, number, status, payment, area;
   final double amount;
 
   /// Fees are on the customer's and the laundry's bill; clothes, margin and earnings go to the laundry only.
-  final double? earnings, platformFee, deliveryFee, clothes, margin;
+  final double? earnings, platformFee, deliveryFee, clothes, margin, vendorFee;
   final int pieces;
   final List<OrderItem> items;
   final Slot? pickup, delivery;
@@ -399,7 +378,7 @@ class Order {
 
   /// Paid online and not paid yet: the customer can open the payment page.
   final bool canPay;
-  final String? shop, comment;
+  final String? shop, shopId, comment;
 
   /// Rupees paid with coins. Already taken off [amount].
   final double discount;
@@ -413,22 +392,28 @@ class Order {
   final List<GarmentTag> tags;
   final Map<String, DateTime> history;
 
-  static Slot? _slot(Json j, String name) =>
-      j['${name}From'] == null ? null : Slot(DateTime.parse(j['${name}From']), DateTime.parse(j['${name}To']));
+  static Slot? _slot(Json j, String name) => j['${name}From'] == null ? null : Slot(DateTime.parse(j['${name}From']), DateTime.parse(j['${name}To']));
 
   bool get active => status != 'Completed' && status != 'Cancelled';
 
+  /// Past the promised time: not picked up by the end of the pickup slot, or not back by the end of the delivery slot.
+  bool get overdue {
+    final now = DateTime.now();
+    if (!active) return false;
+    if ((status == 'Confirmed' || status == 'ForPickup') && pickup != null) return now.isAfter(pickup!.to);
+    return delivery != null && status != 'Completed' && now.isAfter(delivery!.to);
+  }
+
   /// When the clothes are collected, as customers and laundries see it.
-  String? get pickupText => pickup == null ? null : pickupNow ? 'Now, by ${DateFormat('h:mm a').format(pickup!.to)}' : pickup!.label;
+  String? get pickupText => pickup == null
+      ? null
+      : pickupNow
+      ? 'Now, by ${DateFormat('h:mm a').format(pickup!.to)}'
+      : pickup!.label;
 
   /// The normal path, in order, with the wording customers and servicers see.
   Map<String, String> get steps => atCounter ? _counterSteps : _deliverySteps;
-  static const _counterSteps = {
-    'PickedUp': 'Received at the laundry',
-    'Washing': 'Being cleaned',
-    'Ready': 'Ready to collect',
-    'Completed': 'Collected',
-  };
+  static const _counterSteps = {'PickedUp': 'Received at the laundry', 'Washing': 'Being cleaned', 'Ready': 'Ready to collect', 'Completed': 'Collected'};
   static const _deliverySteps = {
     'Confirmed': 'Order placed',
     'ForPickup': 'Servicer on the way for pickup',

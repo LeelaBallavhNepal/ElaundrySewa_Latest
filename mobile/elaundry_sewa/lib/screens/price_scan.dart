@@ -210,7 +210,7 @@ class _PriceScanScreenState extends State<PriceScanScreen> {
           if (_busy)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 20),
-              child: Column(children: [CircularProgressIndicator(), SizedBox(height: 12), Text('Reading your photo…')]),
+              child: Column(children: [BrandSpinner(size: 48), SizedBox(height: 12), Text('Reading your photo…')]),
             )
           else
             Row(children: [

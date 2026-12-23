@@ -697,6 +697,9 @@ namespace ELaundry.Web.Migrations
                     b.Property<string>("UserId")
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<double>("VendorFee")
+                        .HasColumnType("float");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AddressId");
@@ -746,6 +749,9 @@ namespace ELaundry.Web.Migrations
 
                     b.Property<DateTime?>("UpdatedOn")
                         .HasColumnType("datetime2");
+
+                    b.Property<double>("VendorFee")
+                        .HasColumnType("float");
 
                     b.HasKey("Id");
 

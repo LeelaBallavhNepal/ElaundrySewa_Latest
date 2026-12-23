@@ -98,7 +98,10 @@ class _ScanScreenState extends State<ScanScreen> {
       _busy = true;
       _error = null;
       // Unchecked items from an earlier photo are replaced, so a retake can't count them twice.
-      _found = [for (final f in _found) if (!f.scanned) f];
+      _found = [
+        for (final f in _found)
+          if (!f.scanned) f,
+      ];
       _unmatched = [];
     });
     try {
@@ -127,7 +130,10 @@ class _ScanScreenState extends State<ScanScreen> {
     final item = await pickCatalogItem(context, cart: cart, service: widget.service);
     if (item == null || !mounted) return;
     setState(() {
-      _unmatched = [for (final u in _unmatched) if (u != replaces) u];
+      _unmatched = [
+        for (final u in _unmatched)
+          if (u != replaces) u,
+      ];
       _put(item);
     });
   }
@@ -148,12 +154,23 @@ class _ScanScreenState extends State<ScanScreen> {
       context: context,
       showDragHandle: true,
       builder: (sheet) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Take a photo'), onTap: () => Navigator.pop(sheet, ImageSource.camera)),
-          ListTile(leading: const Icon(Icons.photo_library_outlined), title: const Text('Choose from gallery'), onTap: () => Navigator.pop(sheet, ImageSource.gallery)),
-          if (found.photo != null && !found.scanned)
-            ListTile(leading: const Icon(Icons.delete_outline_rounded), title: const Text('Remove photo'), onTap: () => Navigator.pop(sheet, 'remove')),
-        ]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take a photo'),
+              onTap: () => Navigator.pop(sheet, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.pop(sheet, ImageSource.gallery),
+            ),
+            if (found.photo != null && !found.scanned)
+              ListTile(leading: const Icon(Icons.delete_outline_rounded), title: const Text('Remove photo'), onTap: () => Navigator.pop(sheet, 'remove')),
+          ],
+        ),
       ),
     );
     if (chosen == null || !mounted) return;
@@ -190,13 +207,17 @@ class _ScanScreenState extends State<ScanScreen> {
         title: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Add clothes'),
-            Text(
-              '${widget.service} · ${cart.catalog?.shop.name ?? ''}',
-              style: const TextStyle(fontSize: 12.5, color: muted, fontWeight: FontWeight.w500),
-            ),
-          ]),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Add clothes'),
+              Text(
+                '${widget.service} · ${cart.catalog?.shop.name ?? ''}',
+                style: const TextStyle(fontSize: 12.5, color: muted, fontWeight: FontWeight.w500),
+              ),
+            ],
+          ),
         ),
         actions: [
           ListenableBuilder(
@@ -215,95 +236,147 @@ class _ScanScreenState extends State<ScanScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
-        if (!started) ...[
-          const SizedBox(height: 8),
-          const Text('How would you like to add your clothes?', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: ink, letterSpacing: -.4, height: 1.2)),
-          const SizedBox(height: 6),
-          const Text('Choose one. You can mix them, and check every item before it goes in your cart.', style: TextStyle(color: muted, fontSize: 14, height: 1.4)),
-          const SizedBox(height: 22),
-          _Way(
-            icon: Icons.photo_camera_outlined,
-            title: 'Scan with camera',
-            text: 'Spread the clothes on a plain surface. We find each piece.',
-            primary: true,
-            onTap: () => _scan(ImageSource.camera),
-          ),
-          _Way(icon: Icons.photo_library_outlined, title: 'Upload from gallery', text: 'Choose a photo of your clothes you already took.', onTap: () => _scan(ImageSource.gallery)),
-          _Way(icon: Icons.edit_note_rounded, title: 'Enter manually', text: 'Pick each piece from the price list. Add its photo if you like.', onTap: _addByHand),
-          const SizedBox(height: 6),
-          Center(
-            child: TextButton.icon(
-              onPressed: _scanTags,
-              icon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
-              label: const Text('Clothes have a QR tag? Scan the tag'),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        children: [
+          if (!started) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'How would you like to add your clothes?',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: ink, letterSpacing: -.4, height: 1.2),
             ),
-          ),
-          const SizedBox(height: 18),
-          const _Tips(),
-        ] else ...[
-          Row(children: [
-            _MiniWay(icon: Icons.photo_camera_outlined, label: 'Camera', onTap: _busy ? null : () => _scan(ImageSource.camera)),
-            _MiniWay(icon: Icons.photo_library_outlined, label: 'Gallery', onTap: _busy ? null : () => _scan(ImageSource.gallery)),
-            _MiniWay(icon: Icons.edit_note_rounded, label: 'Manually', onTap: _busy ? null : _addByHand),
-            _MiniWay(icon: Icons.qr_code_scanner_rounded, label: 'Tag', onTap: _busy ? null : _scanTags),
-          ]),
-          const SizedBox(height: 18),
-          if (_photo != null)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: Stack(alignment: Alignment.center, children: [
-                Image.file(File(_photo!), height: 200, width: double.infinity, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(height: 200)),
-                if (_busy)
-                  Container(
-                    height: 200,
-                    color: const Color(0xB30B3C42),
-                    alignment: Alignment.center,
-                    child: const Column(mainAxisSize: MainAxisSize.min, children: [
-                      BrandSpinner(size: 44),
-                      SizedBox(height: 12),
-                      Text('Finding your clothes…', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-                    ]),
-                  ),
-              ]),
+            const SizedBox(height: 6),
+            const Text(
+              'Choose one. You can mix them, and check every item before it goes in your cart.',
+              style: TextStyle(color: muted, fontSize: 14, height: 1.4),
             ),
-          if (_error != null) _Note(icon: Icons.info_outline_rounded, text: _error!),
-          if (_demo && _found.any((f) => f.scanned)) const _Note(icon: Icons.science_outlined, text: 'Demo mode: these are sample items, not read from your photo.'),
-          if (_found.isNotEmpty) ...[
+            const SizedBox(height: 22),
+            _Way(
+              icon: Icons.photo_camera_outlined,
+              title: 'Scan with camera',
+              text: 'Spread the clothes on a plain surface. We find each piece.',
+              primary: true,
+              onTap: () => _scan(ImageSource.camera),
+            ),
+            _Way(
+              icon: Icons.photo_library_outlined,
+              title: 'Upload from gallery',
+              text: 'Choose a photo of your clothes you already took.',
+              onTap: () => _scan(ImageSource.gallery),
+            ),
+            _Way(
+              icon: Icons.edit_note_rounded,
+              title: 'Enter manually',
+              text: 'Pick each piece from the price list. Add its photo if you like.',
+              onTap: _addByHand,
+            ),
+            const SizedBox(height: 6),
+            Center(
+              child: TextButton.icon(
+                onPressed: _scanTags,
+                icon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
+                label: const Text('Clothes have a QR tag? Scan the tag'),
+              ),
+            ),
             const SizedBox(height: 18),
-            Row(children: [
-              const Expanded(child: Text('YOUR ITEMS', style: TextStyle(color: muted, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1.6))),
-              Text('$pieces ${pieces == 1 ? 'piece' : 'pieces'}', style: const TextStyle(color: muted, fontSize: 13, fontWeight: FontWeight.w600)),
-            ]),
-            const SizedBox(height: 10),
-          ],
-          for (final f in _found)
-            _ItemRow(
-              found: f,
-              demo: _demo,
-              onChange: () => _change(f),
-              onPhoto: () => _itemPhoto(f),
-              onCount: (n) => setState(() => n == 0 ? _found.remove(f) : f.count = n),
+            const _Tips(),
+          ] else ...[
+            Row(
+              children: [
+                _MiniWay(icon: Icons.photo_camera_outlined, label: 'Camera', onTap: _busy ? null : () => _scan(ImageSource.camera)),
+                _MiniWay(icon: Icons.photo_library_outlined, label: 'Gallery', onTap: _busy ? null : () => _scan(ImageSource.gallery)),
+                _MiniWay(icon: Icons.edit_note_rounded, label: 'Manually', onTap: _busy ? null : _addByHand),
+                _MiniWay(icon: Icons.qr_code_scanner_rounded, label: 'Tag', onTap: _busy ? null : _scanTags),
+              ],
             ),
-          for (final u in _unmatched)
-            Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-              decoration: softCard(),
-              child: Row(children: [
-                const Icon(Icons.help_outline_rounded, color: deepGold),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(u, style: const TextStyle(fontWeight: FontWeight.w700, color: ink)),
-                    const Text('Not on the price list. Choose the closest item.', style: TextStyle(color: muted, fontSize: 12.5)),
-                  ]),
+            const SizedBox(height: 18),
+            if (_photo != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Image.file(File(_photo!), height: 200, width: double.infinity, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(height: 200)),
+                    if (_busy)
+                      Container(
+                        height: 200,
+                        color: const Color(0xB30B3C42),
+                        alignment: Alignment.center,
+                        child: const Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            BrandSpinner(size: 44),
+                            SizedBox(height: 12),
+                            Text(
+                              'Finding your clothes…',
+                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
                 ),
-                TextButton(onPressed: () => _addByHand(replaces: u), child: const Text('Choose')),
-              ]),
-            ),
+              ),
+            if (_error != null) _Note(icon: Icons.info_outline_rounded, text: _error!),
+            if (_demo && _found.any((f) => f.scanned))
+              const _Note(icon: Icons.science_outlined, text: 'Demo mode: these are sample items, not read from your photo.'),
+            if (_found.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'YOUR ITEMS',
+                      style: TextStyle(color: muted, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1.6),
+                    ),
+                  ),
+                  Text(
+                    '$pieces ${pieces == 1 ? 'piece' : 'pieces'}',
+                    style: const TextStyle(color: muted, fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
+            for (final f in _found)
+              _ItemRow(
+                found: f,
+                demo: _demo,
+                onChange: () => _change(f),
+                onPhoto: () => _itemPhoto(f),
+                onCount: (n) => setState(() => n == 0 ? _found.remove(f) : f.count = n),
+              ),
+            for (final u in _unmatched)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+                decoration: softCard(),
+                child: Row(
+                  children: [
+                    const Icon(Icons.help_outline_rounded, color: deepGold),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            u,
+                            style: const TextStyle(fontWeight: FontWeight.w700, color: ink),
+                          ),
+                          const Text('Not on the price list. Choose the closest item.', style: TextStyle(color: muted, fontSize: 12.5)),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => _addByHand(replaces: u),
+                      child: const Text('Choose'),
+                    ),
+                  ],
+                ),
+              ),
+          ],
         ],
-      ]),
+      ),
       bottomNavigationBar: _found.isEmpty
           // Once something is in the cart, the live cart pill shows here; tapping it goes to the cart.
           ? CartBarSlot(cart: cart, onTap: () => Navigator.pop(context, true))
@@ -315,19 +388,34 @@ class _ScanScreenState extends State<ScanScreen> {
               child: SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-                  child: Row(children: [
-                    Expanded(
-                      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(rupees(total), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ink)),
-                        Text('$pieces ${pieces == 1 ? 'piece' : 'pieces'}', style: const TextStyle(color: muted, fontSize: 12.5)),
-                      ]),
-                    ),
-                    FilledButton(
-                      onPressed: _addToCart,
-                      style: FilledButton.styleFrom(backgroundColor: midnight, foregroundColor: Colors.white, minimumSize: const Size(0, 48), padding: const EdgeInsets.symmetric(horizontal: 18)),
-                      child: const Text('Add to cart'),
-                    ),
-                  ]),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              rupees(total),
+                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ink),
+                            ),
+                            Text('$pieces ${pieces == 1 ? 'piece' : 'pieces'}', style: const TextStyle(color: muted, fontSize: 12.5)),
+                          ],
+                        ),
+                      ),
+                      FilledButton(
+                        onPressed: _addToCart,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: midnight,
+                          foregroundColor: Colors.white,
+                          backgroundBuilder: plainButtonBackground,
+                          minimumSize: const Size(0, 48),
+                          padding: const EdgeInsets.symmetric(horizontal: 18),
+                        ),
+                        child: const Text('Add to cart'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -347,39 +435,47 @@ class _Way extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Pressable(
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.all(18),
-            decoration: primary
-                ? BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF0B3C42), Color(0xFF13565C)]),
-                    boxShadow: const [BoxShadow(color: Color(0x330B3C42), blurRadius: 18, offset: Offset(0, 8))],
-                  )
-                : softCard(),
-            child: Row(children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(color: primary ? const Color(0x1FFFFFFF) : const Color(0xFFF2F4F8), shape: BoxShape.circle),
-                alignment: Alignment.center,
-                child: Icon(icon, color: primary ? champagne : midnight, size: 26),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title, style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: primary ? Colors.white : ink)),
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Pressable(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: primary
+            ? BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF0B3C42), Color(0xFF13565C)]),
+                boxShadow: const [BoxShadow(color: Color(0x330B3C42), blurRadius: 18, offset: Offset(0, 8))],
+              )
+            : softCard(),
+        child: Row(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(color: primary ? const Color(0x1FFFFFFF) : const Color(0xFFF2F4F8), shape: BoxShape.circle),
+              alignment: Alignment.center,
+              child: Icon(icon, color: primary ? champagne : midnight, size: 26),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: primary ? Colors.white : ink),
+                  ),
                   const SizedBox(height: 3),
                   Text(text, style: TextStyle(fontSize: 13, height: 1.35, color: primary ? const Color(0xB3FFFFFF) : muted)),
-                ]),
+                ],
               ),
-              Icon(Icons.chevron_right_rounded, color: primary ? const Color(0x80FFFFFF) : muted),
-            ]),
-          ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: primary ? const Color(0x80FFFFFF) : muted),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// A small way to add more once some clothes are in.
@@ -391,29 +487,38 @@ class _MiniWay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Expanded(
-        child: Opacity(
-          opacity: onTap == null ? .4 : 1,
-          child: Pressable(
-            onTap: onTap,
-            child: Column(children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: hairline),
-                  boxShadow: const [BoxShadow(color: Color(0x140B3C42), blurRadius: 12, offset: Offset(0, 4))],
-                ),
-                alignment: Alignment.center,
-                child: Icon(icon, color: midnight, size: 23),
+    child: Opacity(
+      opacity: onTap == null ? .4 : 1,
+      child: Pressable(
+        onTap: onTap,
+        child: Column(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                border: Border.all(color: hairline),
+                boxShadow: const [BoxShadow(color: Color(0x140B3C42), blurRadius: 12, offset: Offset(0, 4))],
               ),
-              const SizedBox(height: 6),
-              FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: ink))),
-            ]),
-          ),
+              alignment: Alignment.center,
+              child: Icon(icon, color: midnight, size: 23),
+            ),
+            const SizedBox(height: 6),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: ink),
+              ),
+            ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// One piece being added: its photo or a picture of its kind, the price and how many.
@@ -428,37 +533,60 @@ class _ItemRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final f = found;
     Widget link(IconData icon, String text, VoidCallback onTap, {Color color = deepGold}) => InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(8),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 14, color: color),
-              const SizedBox(width: 3),
-              Text(text, style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 12)),
-            ]),
-          ),
-        );
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: color),
+            const SizedBox(width: 3),
+            Text(
+              text,
+              style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    );
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.fromLTRB(12, 12, 0, 8),
       decoration: softCard(),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        ItemPicture(item: f.item, photo: f.photo, size: 60, onTap: f.scanned ? null : onPhoto),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(f.item.name, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: ink)),
-            Text('${rupees(f.item.price)} each · ${f.item.category}', style: const TextStyle(color: muted, fontSize: 13)),
-            if (f.seen.isNotEmpty && !demo) Text(f.seen, style: const TextStyle(color: muted, fontSize: 12)),
-            Wrap(spacing: 10, children: [
-              link(f.unsure ? Icons.help_outline_rounded : Icons.swap_horiz_rounded, f.unsure ? 'Not sure. Change' : 'Change', onChange, color: f.unsure ? const Color(0xFFA85B00) : deepGold),
-              if (!f.scanned) link(Icons.add_a_photo_outlined, f.photo == null ? 'Add photo' : 'Change photo', onPhoto),
-            ]),
-          ]),
-        ),
-        CountStepper(count: f.count, onChanged: onCount),
-      ]),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ItemPicture(item: f.item, photo: f.photo, size: 60, onTap: f.scanned ? null : onPhoto),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  f.item.name,
+                  style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: ink),
+                ),
+                Text('${rupees(f.item.price)} each · ${f.item.category}', style: const TextStyle(color: muted, fontSize: 13)),
+                if (f.seen.isNotEmpty && !demo) Text(f.seen, style: const TextStyle(color: muted, fontSize: 12)),
+                Wrap(
+                  spacing: 10,
+                  children: [
+                    link(
+                      f.unsure ? Icons.help_outline_rounded : Icons.swap_horiz_rounded,
+                      f.unsure ? 'Not sure. Change' : 'Change',
+                      onChange,
+                      color: f.unsure ? const Color(0xFFA85B00) : deepGold,
+                    ),
+                    if (!f.scanned) link(Icons.add_a_photo_outlined, f.photo == null ? 'Add photo' : 'Change photo', onPhoto),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          CountStepper(count: f.count, onChanged: onCount),
+        ],
+      ),
     );
   }
 }
@@ -470,22 +598,36 @@ class _Tips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget tip(IconData icon, String text) => Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Row(children: [
-            Icon(icon, size: 18, color: deepGold),
-            const SizedBox(width: 10),
-            Expanded(child: Text(text, style: const TextStyle(color: ink, fontSize: 13.5))),
-          ]),
-        );
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: deepGold),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(text, style: const TextStyle(color: ink, fontSize: 13.5)),
+          ),
+        ],
+      ),
+    );
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: hairline)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('FOR A GOOD SCAN', style: TextStyle(color: muted, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1.6)),
-        tip(Icons.wb_sunny_outlined, 'Use good light, near a window if you can'),
-        tip(Icons.grid_view_rounded, "Spread the clothes out so they don't overlap"),
-        tip(Icons.crop_free_rounded, 'Fit them all in one photo, or take a few'),
-      ]),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'FOR A GOOD SCAN',
+            style: TextStyle(color: muted, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1.6),
+          ),
+          tip(Icons.wb_sunny_outlined, 'Use good light, near a window if you can'),
+          tip(Icons.grid_view_rounded, "Spread the clothes out so they don't overlap"),
+          tip(Icons.crop_free_rounded, 'Fit them all in one photo, or take a few'),
+        ],
+      ),
     );
   }
 }
@@ -497,21 +639,35 @@ class _Note extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 14),
-        child: Row(children: [
-          Container(width: 3, height: 34, decoration: BoxDecoration(color: champagne, borderRadius: BorderRadius.circular(2))),
-          const SizedBox(width: 12),
-          Icon(icon, size: 20, color: deepGold),
-          const SizedBox(width: 10),
-          Expanded(child: Text(text, style: const TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w600, height: 1.3))),
-        ]),
-      );
+    padding: const EdgeInsets.only(top: 14),
+    child: Row(
+      children: [
+        Container(
+          width: 3,
+          height: 34,
+          decoration: BoxDecoration(color: champagne, borderRadius: BorderRadius.circular(2)),
+        ),
+        const SizedBox(width: 12),
+        Icon(icon, size: 20, color: deepGold),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w600, height: 1.3),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// The price list for one service, with a picture for each kind of clothing, to pick from by hand.
 Future<CatalogItem?> pickCatalogItem(BuildContext context, {required Cart cart, required String service}) {
   final catalog = cart.catalog!;
-  final all = [for (final i in catalog.items) if (i.service == service) i];
+  final all = [
+    for (final i in catalog.items)
+      if (i.service == service) i,
+  ];
   final categories = {for (final i in all) i.category}.toList();
   var query = '';
   String? category;
@@ -521,79 +677,113 @@ Future<CatalogItem?> pickCatalogItem(BuildContext context, {required Cart cart, 
     useSafeArea: true,
     showDragHandle: true,
     backgroundColor: Colors.white,
-    builder: (context) => StatefulBuilder(builder: (context, setSheet) {
-      final items = [
-        for (final i in all)
-          if ((category == null || i.category == category) && i.name.toLowerCase().contains(query.toLowerCase())) i,
-      ];
-      return Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-        child: SizedBox(
-          height: MediaQuery.sizeOf(context).height * .78,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Enter manually', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ink)),
-                Text('$service · tap a piece to add it', style: const TextStyle(color: muted, fontSize: 13)),
-                const SizedBox(height: 12),
-                TextField(
-                  decoration: const InputDecoration(hintText: 'Search clothes', prefixIcon: Icon(Icons.search_rounded)),
-                  onChanged: (v) => setSheet(() => query = v.trim()),
-                ),
-              ]),
-            ),
-            if (categories.length > 1)
-              SizedBox(
-                height: 40,
-                child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 20), children: [
-                  for (final c in [null, ...categories])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(c ?? 'All'),
-                        selected: category == c,
-                        showCheckmark: false,
-                        selectedColor: midnight,
-                        labelStyle: TextStyle(color: category == c ? Colors.white : ink, fontWeight: FontWeight.w600),
-                        onSelected: (_) => setSheet(() => category = c),
+    builder: (context) => StatefulBuilder(
+      builder: (context, setSheet) {
+        final items = [
+          for (final i in all)
+            if ((category == null || i.category == category) && i.name.toLowerCase().contains(query.toLowerCase())) i,
+        ];
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+          child: SizedBox(
+            height: MediaQuery.sizeOf(context).height * .78,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Enter manually',
+                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ink),
                       ),
+                      Text('$service · tap a piece to add it', style: const TextStyle(color: muted, fontSize: 13)),
+                      const SizedBox(height: 12),
+                      TextField(
+                        decoration: const InputDecoration(hintText: 'Search clothes', prefixIcon: Icon(Icons.search_rounded)),
+                        onChanged: (v) => setSheet(() => query = v.trim()),
+                      ),
+                    ],
+                  ),
+                ),
+                if (categories.length > 1)
+                  SizedBox(
+                    height: 40,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      children: [
+                        for (final c in [null, ...categories])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              label: Text(c ?? 'All'),
+                              selected: category == c,
+                              showCheckmark: false,
+                              selectedColor: midnight,
+                              labelStyle: TextStyle(color: category == c ? Colors.white : ink, fontWeight: FontWeight.w600),
+                              onSelected: (_) => setSheet(() => category = c),
+                            ),
+                          ),
+                      ],
                     ),
-                ]),
-              ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: items.isEmpty
-                  ? const EmptyNote(icon: Icons.search_off_rounded, title: 'Nothing matches')
-                  : GridView.builder(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: .78),
-                      itemCount: items.length,
-                      itemBuilder: (context, i) => Pressable(
-                        onTap: () => Navigator.pop(context, items[i]),
-                        child: Container(
-                          padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
-                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: hairline)),
-                          child: Column(children: [
-                            Expanded(
-                              child: Container(
-                                width: double.infinity,
-                                decoration: BoxDecoration(color: ivory, borderRadius: BorderRadius.circular(14)),
-                                alignment: Alignment.center,
-                                child: ArtImage(Art.forItem(items[i].name), size: 44),
+                  ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: items.isEmpty
+                      ? const EmptyNote(icon: Icons.search_off_rounded, title: 'Nothing matches')
+                      : GridView.builder(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 3,
+                            mainAxisSpacing: 12,
+                            crossAxisSpacing: 12,
+                            childAspectRatio: .78,
+                          ),
+                          itemCount: items.length,
+                          itemBuilder: (context, i) => Pressable(
+                            onTap: () => Navigator.pop(context, items[i]),
+                            child: Container(
+                              padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: hairline),
+                              ),
+                              child: Column(
+                                children: [
+                                  Expanded(
+                                    child: Container(
+                                      width: double.infinity,
+                                      decoration: BoxDecoration(color: ivory, borderRadius: BorderRadius.circular(14)),
+                                      alignment: Alignment.center,
+                                      child: ArtImage(Art.forItem(items[i].name), size: 44),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    items[i].name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: ink),
+                                  ),
+                                  Text(
+                                    rupees(items[i].price),
+                                    style: const TextStyle(color: deepGold, fontWeight: FontWeight.w700, fontSize: 13),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 8),
-                            Text(items[i].name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: ink)),
-                            Text(rupees(items[i].price), style: const TextStyle(color: deepGold, fontWeight: FontWeight.w700, fontSize: 13)),
-                          ]),
+                          ),
                         ),
-                      ),
-                    ),
+                ),
+              ],
             ),
-          ]),
-        ),
-      );
-    }),
+          ),
+        );
+      },
+    ),
   );
 }

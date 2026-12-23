@@ -21,6 +21,8 @@ namespace ELaundry.Web.Data
         public double DeliveryFee { get; set; }
         /// <summary>Platform's share of the clothes amount, fixed when a laundry accepts the order.</summary>
         public double MarginPercent { get; set; }
+        /// <summary>What the laundry pays for this order on top of the customer's platform fee, fixed when it accepts the order.</summary>
+        public double VendorFee { get; set; }
 
         public Address? Address { get; set; }
 

@@ -55,6 +55,8 @@ namespace ELaundry.Web.Mobile
         [Required, Range(0, 1000)] public int? PlatformFee { get; set; }
         [Required, Range(0, 5000)] public int? DeliveryFee { get; set; }
         [Required, Range(0, 50)] public double? MarginPercent { get; set; }
+        /// <summary>The laundry's fee per order. Null keeps the current one.</summary>
+        [Range(0, 1000)] public int? VendorFee { get; set; }
     }
 
     public class ClientRequest
@@ -81,7 +83,7 @@ namespace ELaundry.Web.Mobile
         public async Task<IActionResult> Settings()
         {
             var s = await _db.CurrentSettings(_options);
-            return Ok(new { s.PlatformFee, s.DeliveryFee, s.MarginPercent, s.UpdatedOn });
+            return Ok(new { s.PlatformFee, s.DeliveryFee, s.MarginPercent, s.VendorFee, s.UpdatedOn });
         }
 
         [HttpPost("settings")]
@@ -92,6 +94,7 @@ namespace ELaundry.Web.Mobile
             s.PlatformFee = input.PlatformFee!.Value;
             s.DeliveryFee = input.DeliveryFee!.Value;
             s.MarginPercent = input.MarginPercent!.Value;
+            if (input.VendorFee is int vendorFee) s.VendorFee = vendorFee;
             s.UpdatedOn = DateTime.Now;
             s.UpdatedBy = User.FindFirstValue(ClaimTypes.NameIdentifier);
             await _db.SaveChangesAsync();

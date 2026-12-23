@@ -41,7 +41,11 @@ namespace ELaundry.Web.Data
         /// <summary>A withdrawal the admin turned down, back in the wallet.</summary>
         WithdrawalReturned,
         /// <summary>Coins a customer used on a cash order: eLaundrySewa's discount, paid to the laundry.</summary>
-        CoinsRepaid
+        CoinsRepaid,
+        /// <summary>The laundry's own fee for an order it took, on top of the customer's platform fee.</summary>
+        LaundryFee,
+        /// <summary>The platform's margin on a cash order: the customer paid the laundry, so it comes from the wallet.</summary>
+        MarginTaken
     }
 
     public enum WithdrawalStatus { Requested, Paid, Rejected }

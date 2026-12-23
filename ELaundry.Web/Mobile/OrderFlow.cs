@@ -37,17 +37,18 @@ namespace ELaundry.Web.Mobile
             return true;
         }
 
-        /// <summary>Gives the job to the laundry and takes the platform fee from its wallet.</summary>
+        /// <summary>Gives the job to the laundry and takes what it owes for the order from its wallet.</summary>
         public static async Task<(AcceptResult Result, WalletState? Wallet)> Accept(ApplicationDbContext db, MobileOptions options, Guid id, string userId, double marginPercent)
         {
             await using var tx = await db.Database.BeginTransactionAsync();
             var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id);
             if (order == null) return (AcceptResult.Taken, null);
-            var (paid, wallet) = await VendorWallet.Charge(db, options, userId, id, VendorWallet.FeeFor(order));
+            var vendorFee = (await db.CurrentSettings(options)).VendorFee;
+            var (paid, wallet) = await VendorWallet.Charge(db, options, userId, id, VendorWallet.ChargesFor(order, vendorFee, marginPercent));
             if (!paid) return (AcceptResult.WalletLow, wallet);
             var now = DateTime.Now;
             var changed = await db.Database.ExecuteSqlInterpolatedAsync(
-                $@"UPDATE Orders SET ServicerId = {userId}, MarginPercent = {marginPercent}, OrderStatus = {(int)OrderStatus.ForPickup}, LastUpdatedOn = {now}
+                $@"UPDATE Orders SET ServicerId = {userId}, MarginPercent = {marginPercent}, VendorFee = {vendorFee}, OrderStatus = {(int)OrderStatus.ForPickup}, LastUpdatedOn = {now}
                    WHERE Id = {id} AND ServicerId IS NULL AND AddressId IS NOT NULL AND (ShopId IS NULL OR ShopId = {userId})
                      AND OrderStatus IN ({(int)OrderStatus.Confirmed}, {(int)OrderStatus.ForPickup})");
             if (changed == 0) return (AcceptResult.Taken, null); // nothing saved: the fee is not taken
@@ -65,16 +66,19 @@ namespace ELaundry.Web.Mobile
 
     public enum AcceptResult { Accepted, Taken, WalletLow }
 
-    /// <summary>How an order's total is shared: the laundry keeps the rest after the platform fee and margin.</summary>
-    public record OrderMoney(double Clothes, double Margin, double Earnings)
+    /// <summary>How an order's total is shared: the laundry keeps the rest after the platform fee, its own fee and the margin.</summary>
+    public record OrderMoney(double Clothes, double Margin, double VendorFee, double Earnings)
     {
         /// <param name="amount">The total before any coin discount.</param>
-        public static OrderMoney Of(double amount, double platformFee, double deliveryFee, double marginPercent)
+        /// <param name="vendorFee">The laundry's own fee for the order, on top of the customer's platform fee.</param>
+        public static OrderMoney Of(double amount, double platformFee, double deliveryFee, double marginPercent, double vendorFee)
         {
             var clothes = amount - platformFee - deliveryFee;
             var margin = Math.Round(clothes * marginPercent / 100, 2);
-            return new OrderMoney(clothes, margin, Math.Round(amount - platformFee - margin, 2));
+            return new OrderMoney(clothes, margin, vendorFee, Math.Round(amount - platformFee - margin - vendorFee, 2));
         }
+
+        public static OrderMoney Of(Orders o) => Of(o.Amount + o.Discount, o.PlatformFee, o.DeliveryFee, o.MarginPercent, o.VendorFee);
     }
 
     public enum Viewer { Customer, AssignedServicer, Browsing }
@@ -104,6 +108,7 @@ namespace ELaundry.Web.Mobile
                 ["preferences"] = (o.Preferences ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries),
                 ["instructions"] = o.Instructions,
                 ["shop"] = o.ShopName,
+                ["shopId"] = o.ShopId,
                 ["atCounter"] = o.AtCounter,
                 ["donatePieces"] = o.DonatePieces,
                 ["donatedPieces"] = o.DonatedPieces,
@@ -122,9 +127,10 @@ namespace ELaundry.Web.Mobile
             }
             if (viewer == Viewer.AssignedServicer)
             {
-                var money = OrderMoney.Of(o.Amount + o.Discount, o.PlatformFee, o.DeliveryFee, o.MarginPercent);
+                var money = OrderMoney.Of(o);
                 view["clothes"] = money.Clothes;
                 view["margin"] = money.Margin;
+                view["vendorFee"] = money.VendorFee;
                 view["earnings"] = money.Earnings;
             }
             if (viewer == Viewer.Customer)

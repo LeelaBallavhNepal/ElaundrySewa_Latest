@@ -155,6 +155,16 @@ namespace ELaundry.Web.Mobile
             return Ok(await OrderPlacement.AddAddress(_db, UserId, input));
         }
 
+        /// <summary>Changes an address. Past orders keep pointing at the old one, so it is archived and the edit saved as new.</summary>
+        [HttpPost("addresses/{id}")]
+        public async Task<IActionResult> EditAddress(Guid id, AddressRequest input)
+        {
+            var address = await _db.Address.SingleOrDefaultAsync(a => a.Id == id && a.User.Id == UserId && !a.IsArchived);
+            if (address == null) return NotFound(new { message = "This address was removed." });
+            address.IsArchived = true;
+            return Ok(await OrderPlacement.AddAddress(_db, UserId, input));
+        }
+
         [HttpDelete("addresses/{id}")]
         public async Task<IActionResult> RemoveAddress(Guid id)
         {

@@ -70,9 +70,15 @@ namespace ELaundry.Web.Mobile
             var todayReport = (Dictionary<string, object?>)await Reports.Build(Db, now, now, ReportFor.Laundry, UserId);
             var wallet = await VendorWallet.State(Db, Options, UserId);
             var rewards = await Rewards.Settings(Db);
+            // The order most past its promised time, for the alert at the top.
+            var mostLate = await open.Where(o => o.DeliveryTo < now).OrderBy(o => o.DeliveryTo).Select(o => new { o.Id, o.DeliveryTo }).FirstOrDefaultAsync();
+            var finishedToday = await Db.OrderEvents.Where(e => e.Status == OrderStatus.Completed && e.At >= now.Date)
+                .Join(mine, e => e.OrderId, o => o.Id, (e, o) => o.Id).Distinct().CountAsync();
             return Ok(new
             {
                 name = shop.Name, logo = Shops.LogoUrl(shop.LaundryId, shop.LogoVersion), open = shop.IsOpen,
+                area = shop.Area, finishedToday,
+                lateOrder = mostLate == null ? null : new { number = OrderView.Number(mostLate.Id), hours = (int)Math.Max(1, (now - mostLate.DeliveryTo!.Value).TotalHours) },
                 newOrders = wallet.CanTakeOrders ? await Dashboards.Available(Db, UserId).CountAsync() : 0,
                 wallet = new
                 {

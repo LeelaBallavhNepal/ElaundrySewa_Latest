@@ -1,6 +1,7 @@
 import 'package:elaundry_sewa/art.dart';
 import 'package:elaundry_sewa/job_alerts.dart';
 import 'package:elaundry_sewa/models.dart';
+import 'package:elaundry_sewa/photos.dart';
 import 'package:elaundry_sewa/screens/cart.dart';
 import 'package:elaundry_sewa/screens/price_scan.dart';
 import 'package:elaundry_sewa/screens/problems.dart';
@@ -76,12 +77,15 @@ void main() {
   });
 
   testWidgets('fees accept whole rupees and a margin of at most 50%', (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      theme: appTheme(),
-      home: const Scaffold(body: FeesForm({'platformFee': 3.0, 'deliveryFee': 100.0, 'marginPercent': 0.0})),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(),
+        home: const Scaffold(body: FeesForm({'platformFee': 3.0, 'deliveryFee': 100.0, 'marginPercent': 0.0})),
+      ),
+    );
     await tester.enterText(find.byType(TextFormField).at(0), '2.5');
-    await tester.enterText(find.byType(TextFormField).at(2), '60');
+    expect(find.text('Laundry fee per order'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).at(3), '60');
     await tester.tap(find.text('Save'));
     await tester.pump();
     expect(find.text('Enter whole rupees, from 0 to 1000'), findsOneWidget);
@@ -89,10 +93,14 @@ void main() {
   });
 
   testWidgets('the report chart shows the value of the tapped bar', (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      theme: appTheme(),
-      home: Scaffold(body: ReportChart(title: 'Sales', byDay: true, points: [(DateTime(2026, 1, 1), 100, 1), (DateTime(2026, 1, 2), 563, 2)])),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(),
+        home: Scaffold(
+          body: ReportChart(title: 'Sales', byDay: true, points: [(DateTime(2026, 1, 1), 100, 1), (DateTime(2026, 1, 2), 563, 2)]),
+        ),
+      ),
+    );
     final bars = find.descendant(of: find.byType(ReportChart), matching: find.byType(GestureDetector)).first;
     await tester.tapAt(tester.getTopRight(bars) + const Offset(-20, 60));
     await tester.pump();
@@ -100,10 +108,19 @@ void main() {
   });
 
   Json order({required String status, bool atCounter = false, int tags = 0}) => {
-        'id': 'x', 'number': 'ELS-ABC123', 'status': status, 'amount': 363, 'paymentMethod': 'Cash', 'pieces': tags, 'items': [], 'preferences': [],
-        'atCounter': atCounter,
-        'tags': [for (var i = 1; i <= tags; i++) {'code': 'ABCDEFG$i', 'number': i, 'item': 'शर्ट Shirt', 'scanned': false}],
-      };
+    'id': 'x',
+    'number': 'ELS-ABC123',
+    'status': status,
+    'amount': 363,
+    'paymentMethod': 'Cash',
+    'pieces': tags,
+    'items': [],
+    'preferences': [],
+    'atCounter': atCounter,
+    'tags': [
+      for (var i = 1; i <= tags; i++) {'code': 'ABCDEFG$i', 'number': i, 'item': 'शर्ट Shirt', 'scanned': false},
+    ],
+  };
 
   test('a counter order is collected at the laundry, not delivered', () {
     final ready = Order.fromJson(order(status: 'Ready', atCounter: true));
@@ -123,7 +140,12 @@ void main() {
 
   testWidgets('an item needs a name, price, service and category', (tester) async {
     final shop = MyShop.fromJson({'id': 'x', 'name': 'Shop', 'open': true, 'items': []});
-    await tester.pumpWidget(MaterialApp(theme: appTheme(), home: ItemForm(shop: shop)));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(),
+        home: ItemForm(shop: shop),
+      ),
+    );
     await tester.ensureVisible(find.text('Save'));
     await tester.tap(find.text('Save'));
     await tester.pump();
@@ -145,26 +167,39 @@ void main() {
     final cart = Cart()
       ..add(shirt, 1, photo: '/not/on/this/phone.jpg')
       ..add(saree, 1);
-    await tester.pumpWidget(MaterialApp(theme: appTheme(), home: Scaffold(body: SingleChildScrollView(child: CartLines(cart)))));
-    expect(find.byType(ItemPicture), findsNWidgets(2));
-    expect(find.byWidgetPredicate((w) => w is ArtImage && w.art == Art.sari), findsOneWidget, reason: 'the saree has no photo, so it shows a saree picture');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(),
+        home: Scaffold(body: SingleChildScrollView(child: CartLines(cart))),
+      ),
+    );
+    expect(find.byType(ItemPicture), findsOneWidget, reason: 'the shirt has its own photo');
+    expect(find.byWidgetPredicate((w) => w is ItemPhoto && w.name == 'Saree'), findsOneWidget, reason: 'the saree has no photo, so it shows a saree picture');
     expect(find.bySemanticsLabel('Add a photo of Saree'), findsOneWidget);
     expect(ItemPicture.iconFor(const CatalogItem(id: 'b', name: 'Bedsheet', category: 'Household', price: 80, service: 'Wash & clean')), Icons.bed_outlined);
   });
 
   Json times({bool open = true}) => {
-        'pickup': [{'from': '2026-01-02T08:00:00', 'to': '2026-01-02T11:00:00'}],
-        'delivery': [{'from': '2026-01-04T14:00:00', 'to': '2026-01-04T17:00:00'}],
-        'now': open ? {'from': '2026-01-02T09:40:00', 'to': '2026-01-02T10:40:00'} : null,
-        'nowHours': {'from': 7, 'until': 19, 'minutes': 60},
-      };
+    'pickup': [
+      {'from': '2026-01-02T08:00:00', 'to': '2026-01-02T11:00:00'},
+    ],
+    'delivery': [
+      {'from': '2026-01-04T14:00:00', 'to': '2026-01-04T17:00:00'},
+    ],
+    'now': open ? {'from': '2026-01-02T09:40:00', 'to': '2026-01-02T10:40:00'} : null,
+    'nowHours': {'from': 7, 'until': 19, 'minutes': 60},
+  };
 
   testWidgets('book now is offered only in its hours', (tester) async {
     bool? chosen;
-    Future<void> show(Json t, {bool now = false}) => tester.pumpWidget(MaterialApp(
-          theme: appTheme(),
-          home: Scaffold(body: PickupModePicker(times: Times.fromJson(t), now: now, onChanged: (v) => chosen = v)),
-        ));
+    Future<void> show(Json t, {bool now = false}) => tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(),
+        home: Scaffold(
+          body: PickupModePicker(times: Times.fromJson(t), now: now, onChanged: (v) => chosen = v),
+        ),
+      ),
+    );
     await show(times(open: false));
     expect(find.text('Book now is open from 7 AM to 7 PM. Choose a pickup time for now.'), findsOneWidget);
     await tester.tap(find.text('Book now'));
@@ -180,15 +215,27 @@ void main() {
   test('a book now order shows when it will be picked up', () {
     final o = Order.fromJson({...order(status: 'Confirmed'), 'pickupNow': true, 'pickupFrom': '2026-01-02T09:40:00', 'pickupTo': '2026-01-02T10:40:00'});
     expect(o.pickupText, 'Now, by 10:40 AM');
-    expect(Order.fromJson({...order(status: 'Confirmed'), 'pickupFrom': '2026-01-02T08:00:00', 'pickupTo': '2026-01-02T11:00:00'}).pickupText, 'Fri 2 Jan, 8 AM – 11 AM');
+    expect(
+      Order.fromJson({...order(status: 'Confirmed'), 'pickupFrom': '2026-01-02T08:00:00', 'pickupTo': '2026-01-02T11:00:00'}).pickupText,
+      'Fri 2 Jan, 8 AM – 11 AM',
+    );
   });
 
   test('new order alerts announce only orders that arrive after the first look', () async {
     Json job(String id, {bool now = false}) => {'id': id, 'number': 'ELS-$id', 'area': 'Gangtok 737101', 'pickupNow': now};
     final answers = [
-      {'count': 1, 'latest': [job('A')]},
-      {'count': 1, 'latest': [job('A')]},
-      {'count': 3, 'latest': [job('C', now: true), job('B'), job('A')]},
+      {
+        'count': 1,
+        'latest': [job('A')],
+      },
+      {
+        'count': 1,
+        'latest': [job('A')],
+      },
+      {
+        'count': 3,
+        'latest': [job('C', now: true), job('B'), job('A')],
+      },
     ];
     final alerts = JobAlerts(fetch: () async => answers.removeAt(0));
     final heard = <List<String>>[];
@@ -197,7 +244,9 @@ void main() {
       await alerts.check();
     }
     await Future<void>.delayed(Duration.zero);
-    expect(heard, [['ELS-C · pickup now', 'ELS-B · Gangtok 737101']]);
+    expect(heard, [
+      ['ELS-C · pickup now', 'ELS-B · Gangtok 737101'],
+    ]);
     expect((alerts.count, alerts.fresh.length), (3, 2));
     alerts.markSeen();
     expect(alerts.fresh, isEmpty);
@@ -205,24 +254,33 @@ void main() {
   });
 
   testWidgets('prices read from a photo are checked before they are saved', (tester) async {
-    final shop = MyShop.fromJson({'id': 'x', 'name': 'Shop', 'open': true, 'items': [{'id': 's', 'name': 'Shirt', 'category': 'Men', 'price': 45, 'service': 'Wash & clean'}]});
+    final shop = MyShop.fromJson({
+      'id': 'x',
+      'name': 'Shop',
+      'open': true,
+      'items': [
+        {'id': 's', 'name': 'Shirt', 'category': 'Men', 'price': 45, 'service': 'Wash & clean'},
+      ],
+    });
     Json? sent;
     tester.view.physicalSize = const Size(1200, 4000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(
-      theme: appTheme(),
-      home: PriceScanScreen(
-        shop: shop,
-        service: 'Wash & clean',
-        rows: [
-          PriceRow.fromJson({'name': 'Shirt', 'category': 'Men', 'price': 50, 'confidence': 'high', 'matchId': 's', 'currentPrice': 45}),
-          PriceRow.fromJson({'name': 'Saree', 'category': 'Women', 'price': 150, 'confidence': 'low'}),
-          PriceRow.fromJson({'name': 'Blanket', 'category': 'Household', 'price': null, 'confidence': 'low'}),
-        ],
-        send: (body) async => sent = body,
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(),
+        home: PriceScanScreen(
+          shop: shop,
+          service: 'Wash & clean',
+          rows: [
+            PriceRow.fromJson({'name': 'Shirt', 'category': 'Men', 'price': 50, 'confidence': 'high', 'matchId': 's', 'currentPrice': 45}),
+            PriceRow.fromJson({'name': 'Saree', 'category': 'Women', 'price': 150, 'confidence': 'low'}),
+            PriceRow.fromJson({'name': 'Blanket', 'category': 'Household', 'price': null, 'confidence': 'low'}),
+          ],
+          send: (body) async => sent = body,
+        ),
       ),
-    ));
+    );
     expect(find.text('Changes your price from ₹45 to ₹50'), findsOneWidget);
     expect(find.text('Hard to read. Please check this one.'), findsNWidgets(2));
     expect(find.text('Save 2 prices'), findsOneWidget, reason: 'a line without a price starts unticked');
@@ -239,7 +297,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(sent, {
       'service': 'Wash & clean',
-      'items': [{'name': 'Shirt', 'category': 'Men', 'price': 50.0}],
+      'items': [
+        {'name': 'Shirt', 'category': 'Men', 'price': 50.0},
+      ],
     });
   });
 
@@ -259,7 +319,12 @@ void main() {
         'deliveryFee': 20,
         'turnaroundHours': 48,
       });
-    await tester.pumpWidget(MaterialApp(theme: appTheme(), home: ScanScreen(cart: cart, service: 'Wash & clean')));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(),
+        home: ScanScreen(cart: cart, service: 'Wash & clean'),
+      ),
+    );
     expect(find.text('Scan with camera'), findsOneWidget);
     expect(find.text('Upload from gallery'), findsOneWidget);
     await tester.tap(find.text('Enter manually'));
@@ -280,10 +345,16 @@ void main() {
 
   testWidgets('old clothes can be added to a pickup as a donation, up to 30', (tester) async {
     var pieces = 0;
-    Future<void> show() => tester.pumpWidget(MaterialApp(
-          theme: appTheme(),
-          home: Scaffold(body: StatefulBuilder(builder: (context, setState) => DonateCard(pieces: pieces, coinsPerPiece: 10, onChanged: (n) => setState(() => pieces = n)))),
-        ));
+    Future<void> show() => tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(),
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => DonateCard(pieces: pieces, coinsPerPiece: 10, onChanged: (n) => setState(() => pieces = n)),
+          ),
+        ),
+      ),
+    );
     await show();
     expect(find.text('Pieces to donate'), findsNothing, reason: 'off until they turn it on');
     await tester.tap(find.byType(Switch));
@@ -309,6 +380,7 @@ void main() {
       final w = DonationNote(o).build(_FakeContext()) as Container;
       return ((w.child as Row).children.last as Expanded).child is Text ? (((w.child as Row).children.last as Expanded).child as Text).data! : '';
     }
+
     expect(note({'donatePieces': 4}), 'Donating 4 old pieces, collected with the pickup');
     expect(note({'donatePieces': 4, 'donatedPieces': 3, 'donationCoins': 30}), 'Donated 3 old pieces · +30 coins. Thank you!');
     expect(note({'donatePieces': 1, 'donatedPieces': 0}), 'No donated clothes were collected');
@@ -320,22 +392,46 @@ void main() {
     expect(entry('Referral').label, 'A friend you invited got their first order');
     expect(entry('Joined').label, "Welcome bonus for joining with a friend's code");
     Json r(bool on) => {
-          'code': 'K7MQ2X', 'on': on, 'referrerCoins': 100, 'friendCoins': 50, 'joined': 0, 'ordered': 0, 'earned': 0,
-          'invitedBy': null, 'canUseCode': true,
-        };
+      'code': 'K7MQ2X',
+      'on': on,
+      'referrerCoins': 100,
+      'friendCoins': 50,
+      'joined': 0,
+      'ordered': 0,
+      'earned': 0,
+      'invitedBy': null,
+      'canUseCode': true,
+    };
     expect(Referral.fromJson(r(true)).message, contains('code K7MQ2X and get 50 coins'));
     expect(Referral.fromJson(r(false)).message, allOf(contains('K7MQ2X'), isNot(contains('coins'))), reason: 'no coins promised while paused');
   });
 
   Json problem({String status = 'Open', String? resolution, List<Json> messages = const []}) => {
-        'id': 'p1', 'orderId': 'o1', 'order': 'ELS-ABC123', 'shop': 'Test Laundry', 'type': 'Damaged', 'typeName': 'Damaged',
-        'status': status, 'note': 'The left sleeve came back torn.', 'items': ['Shirt'], 'resolution': resolution,
-        'createdAt': '2026-12-22T09:00:00', 'updatedAt': '2026-12-22T09:30:00Z', 'photos': <String>[], 'messages': messages,
-        'customer': null,
-      };
+    'id': 'p1',
+    'orderId': 'o1',
+    'order': 'ELS-ABC123',
+    'shop': 'Test Laundry',
+    'type': 'Damaged',
+    'typeName': 'Damaged',
+    'status': status,
+    'note': 'The left sleeve came back torn.',
+    'items': ['Shirt'],
+    'resolution': resolution,
+    'createdAt': '2026-12-22T09:00:00',
+    'updatedAt': '2026-12-22T09:30:00Z',
+    'photos': <String>[],
+    'messages': messages,
+    'customer': null,
+  };
 
   test('problem reports read server times as UTC and name their statuses', () {
-    final r = ProblemReport.fromJson(problem(messages: [{'role': 'laundry', 'text': 'Sorry!', 'at': '2026-12-22T09:15:00'}]));
+    final r = ProblemReport.fromJson(
+      problem(
+        messages: [
+          {'role': 'laundry', 'text': 'Sorry!', 'at': '2026-12-22T09:15:00'},
+        ],
+      ),
+    );
     expect(r.createdAt, DateTime.utc(2026, 12, 22, 9).toLocal());
     expect(r.updatedAt, DateTime.utc(2026, 12, 22, 9, 30).toLocal());
     expect(r.messages.single.at, DateTime.utc(2026, 12, 22, 9, 15).toLocal());
@@ -346,7 +442,12 @@ void main() {
 
   testWidgets('reporting a problem needs a type and a note, and offers the order items', (tester) async {
     final o = Order.fromJson(order(status: 'Completed'));
-    await tester.pumpWidget(MaterialApp(theme: appTheme(), home: ReportProblemScreen(order: o)));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(),
+        home: ReportProblemScreen(order: o),
+      ),
+    );
     for (final (_, label, _) in problemTypes) {
       expect(find.text(label), findsOneWidget);
     }
@@ -368,10 +469,20 @@ void main() {
       ..devicePixelRatio = 1.5;
     addTearDown(tester.view.reset);
     final r = ProblemReport.fromJson(problem());
-    await tester.pumpWidget(MaterialApp(theme: appTheme(), home: ProblemScreen(report: r)));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(),
+        home: ProblemScreen(report: r),
+      ),
+    );
     expect(find.text('Resolve'), findsNothing);
     expect(find.text('Write a reply'), findsOneWidget);
-    await tester.pumpWidget(MaterialApp(theme: appTheme(), home: ProblemScreen(report: r, staffBase: 'shop/problems')));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(),
+        home: ProblemScreen(report: r, staffBase: 'shop/problems'),
+      ),
+    );
     expect(find.text('Mark in review'), findsOneWidget);
     await tester.ensureVisible(find.text('Resolve'));
     await tester.tap(find.text('Resolve'));
@@ -385,7 +496,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Resolve this report'), findsNothing, reason: 'Back closes the dialog without a change');
     final closed = ProblemReport.fromJson(problem(status: 'Resolved', resolution: 'Mended and ₹50 refunded at the shop.'));
-    await tester.pumpWidget(MaterialApp(theme: appTheme(), home: ProblemScreen(key: const ValueKey('closed'), report: closed, staffBase: 'admin/problems')));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(),
+        home: ProblemScreen(key: const ValueKey('closed'), report: closed, staffBase: 'admin/problems'),
+      ),
+    );
     expect(find.text('Reopen'), findsOneWidget);
     expect(find.text('Mended and ₹50 refunded at the shop.'), findsOneWidget);
   });

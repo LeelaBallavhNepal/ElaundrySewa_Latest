@@ -28,21 +28,24 @@ namespace ELaundry.Web.Mobile
             var done = scope.Where(o => o.OrderStatus == OrderStatus.Completed);
             // Fees laundries already paid from their wallet, so they no longer owe them.
             var feesPaid = audience == ReportFor.Customer ? new Dictionary<Guid, decimal>() : await db.WalletEntries
-                .Where(e => e.Kind == WalletKind.OrderFee && e.OrderId != null && done.Select(o => (Guid?)o.Id).Contains(e.OrderId))
-                .ToDictionaryAsync(e => e.OrderId!.Value, e => -e.Amount);
+                .Where(e => (e.Kind == WalletKind.OrderFee || e.Kind == WalletKind.LaundryFee || e.Kind == WalletKind.MarginTaken || e.Kind == WalletKind.FeeReturned
+                        || e.Kind == WalletKind.CoinsRepaid)
+                    && e.OrderId != null && done.Select(o => (Guid?)o.Id).Contains(e.OrderId))
+                .GroupBy(e => e.OrderId!.Value).Select(g => new { g.Key, Paid = -g.Sum(e => e.Amount) })
+                .ToDictionaryAsync(g => g.Key, g => g.Paid);
             var orders = (await done.Select(o => new
             {
-                o.Id, Day = o.LastUpdatedOn, o.Amount, o.Discount, o.PlatformFee, o.DeliveryFee, o.MarginPercent, o.ServicerId,
+                o.Id, Day = o.LastUpdatedOn, o.Amount, o.Discount, o.PlatformFee, o.DeliveryFee, o.MarginPercent, o.VendorFee, o.ServicerId,
                 CustomerId = o.User.Id, Customer = o.User.FirstName + " " + o.User.LastName,
                 // App orders are paid to the laundry in cash; website orders are paid online to the platform.
                 Cash = o.PaymentMethod != null && o.PaymentMethod != AppPayments.Online,
                 Items = o.Items.Select(i => new { Name = i.ItemName ?? i.ItemType, i.ItemCount, i.ItemPrice }).ToList(),
             }).ToListAsync()).Select(o =>
             {
-                var m = OrderMoney.Of(o.Amount + o.Discount, o.PlatformFee, o.DeliveryFee, o.MarginPercent);
+                var m = OrderMoney.Of(o.Amount + o.Discount, o.PlatformFee, o.DeliveryFee, o.MarginPercent, o.VendorFee);
                 return new
                 {
-                    o.Day, o.Amount, o.Discount, o.PlatformFee, o.DeliveryFee, o.ServicerId, o.CustomerId, o.Customer, o.Items, m.Clothes, m.Margin, m.Earnings,
+                    o.Day, o.Amount, o.Discount, o.PlatformFee, o.DeliveryFee, o.VendorFee, o.ServicerId, o.CustomerId, o.Customer, o.Items, m.Clothes, m.Margin, m.Earnings,
                     // Positive: the laundry owes the platform. Negative: the platform owes the laundry.
                     Due = o.ServicerId == null ? 0 : Math.Round((o.Cash ? o.Amount : 0) - m.Earnings - (double)feesPaid.GetValueOrDefault(o.Id), 2),
                 };
@@ -81,12 +84,13 @@ namespace ELaundry.Web.Mobile
             report["clothes"] = R(orders.Sum(o => o.Clothes));
             report["deliveryFees"] = R(orders.Sum(o => o.DeliveryFee));
             report["platformFees"] = R(orders.Sum(o => o.PlatformFee));
+            report["vendorFees"] = R(orders.Sum(o => o.VendorFee));
             report["margin"] = R(orders.Sum(o => o.Margin));
             report["earnings"] = R(orders.Sum(o => o.Earnings));
             report["due"] = R(orders.Sum(o => o.Due));
             if (audience == ReportFor.Laundry) return report;
 
-            report["income"] = R(orders.Sum(o => o.PlatformFee + o.Margin - o.Discount));
+            report["income"] = R(orders.Sum(o => o.PlatformFee + o.VendorFee + o.Margin - o.Discount));
             var names = await db.Users.AsNoTracking().Where(u => orders.Select(o => o.ServicerId).Distinct().Contains(u.Id))
                 .Select(u => new { u.Id, Name = db.Shops.Where(s => s.LaundryId == u.Id).Select(s => s.Name).FirstOrDefault() ?? u.FirstName + " " + u.LastName })
                 .ToDictionaryAsync(u => u.Id, u => u.Name);

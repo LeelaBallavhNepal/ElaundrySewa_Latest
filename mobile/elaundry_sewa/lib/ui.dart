@@ -1,5 +1,8 @@
 import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:flutter/services.dart' show HapticFeedback, SystemUiOverlayStyle;
+
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -8,11 +11,21 @@ import 'art.dart';
 import 'models.dart';
 import 'photos.dart';
 
-// The eLaundry Sewa palette: deep teal, cream and gold (the redesign reference). "midnight" is the deep brand colour.
+// The eLaundry Sewa palette (premium redesign): midnight navy, deep teal, champagne gold and pearl white.
+// "midnight" is the deep teal-navy of cards, selected tabs and toggles, as measured on the reference boards.
 const midnight = Color(0xFF0B3C42);
 const ivory = Color(0xFFFBF8F1);
 const champagne = Color(0xFFE3AE45);
 const deepGold = Color(0xFF9A6A1C);
+
+/// Midnight navy: the dark end of headers, and words on gold.
+const navy = Color(0xFF101E38);
+
+/// Deep teal: links, icons and the light end of headers.
+const deepTeal = Color(0xFF126D68);
+
+/// The champagne of the brand board, for soft gold fills.
+const champagneSoft = Color(0xFFE3C58A);
 
 /// Buttons, links and selected things.
 const brandBlue = midnight;
@@ -30,8 +43,42 @@ const coinGold = deepGold;
 const brandFont = 'PlusJakartaSans';
 
 /// The light grey behind pages, and the hairlines between things.
-const pageGrey = Color(0xFFF6F4EF);
-const hairline = Color(0xFFE8E4DA);
+const pageGrey = Color(0xFFF3F6FA);
+const hairline = Color(0xFFE3E8EF);
+
+/// The gold of primary buttons: darker on the left, catching the light on the right.
+const goldGradient = LinearGradient(colors: [Color(0xFFD3A65A), Color(0xFFE2BD78), Color(0xFFF1D9A6)], stops: [0, .55, 1]);
+
+/// Headers: midnight navy into deep teal.
+const headerGradient = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [navy, Color(0xFF0B3A4C), Color(0xFF0E5560)]);
+
+/// Paints a filled button in the gold gradient, with a shine on the top half; disabled buttons stay plain.
+Widget goldButtonBackground(BuildContext context, Set<WidgetState> states, Widget? child) {
+  if (states.contains(WidgetState.disabled)) return child!;
+  final radius = BorderRadius.circular(14);
+  return DecoratedBox(
+    decoration: BoxDecoration(
+      borderRadius: radius,
+      gradient: goldGradient,
+      border: Border.all(color: const Color(0xFFF4E2BC)),
+    ),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.white.withValues(alpha: .3), Colors.white.withValues(alpha: 0)],
+          stops: const [0, .55],
+        ),
+      ),
+      child: child,
+    ),
+  );
+}
+
+/// For a filled button that keeps its own colour instead of the gold.
+Widget plainButtonBackground(BuildContext context, Set<WidgetState> states, Widget? child) => child!;
 
 ThemeData appTheme() {
   final scheme = ColorScheme.fromSeed(
@@ -43,7 +90,7 @@ ThemeData appTheme() {
     secondaryContainer: const Color(0xFFF1E6CF),
     onSecondaryContainer: midnight,
   );
-  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
+  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
   return ThemeData(
     colorScheme: scheme,
     fontFamily: brandFont,
@@ -60,12 +107,19 @@ ThemeData appTheme() {
       color: Colors.white,
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: hairline)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: hairline),
+      ),
     ),
+    // Primary buttons are champagne gold with navy words, as on the brand board.
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(64, 50),
         shape: shape,
+        backgroundColor: const Color(0xFFE2BD78),
+        foregroundColor: navy,
+        backgroundBuilder: goldButtonBackground,
         textStyle: const TextStyle(fontFamily: brandFont, fontSize: 15.5, fontWeight: FontWeight.w700),
       ),
     ),
@@ -78,13 +132,24 @@ ThemeData appTheme() {
         textStyle: const TextStyle(fontFamily: brandFont, fontSize: 15.5, fontWeight: FontWeight.w700),
       ),
     ),
-    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: deepGold, textStyle: const TextStyle(fontFamily: brandFont, fontWeight: FontWeight.w700))),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: const Color(0xFFA8741F),
+        textStyle: const TextStyle(fontFamily: brandFont, fontWeight: FontWeight.w700),
+      ),
+    ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: Colors.white,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFCFD5DE))),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: midnight, width: 1.6)),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFCFD6DF)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: midnight, width: 1.6),
+      ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: Colors.white,
@@ -100,12 +165,16 @@ ThemeData appTheme() {
           fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
         ),
       ),
-      iconTheme: WidgetStateProperty.resolveWith(
-        (states) => IconThemeData(color: states.contains(WidgetState.selected) ? midnight : muted),
-      ),
+      iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(color: states.contains(WidgetState.selected) ? midnight : muted)),
     ),
-    chipTheme: const ChipThemeData(shape: StadiumBorder(side: BorderSide(color: hairline)), backgroundColor: Colors.white),
-    snackBarTheme: const SnackBarThemeData(backgroundColor: midnight, contentTextStyle: TextStyle(fontFamily: brandFont, color: Colors.white)),
+    chipTheme: const ChipThemeData(
+      shape: StadiumBorder(side: BorderSide(color: hairline)),
+      backgroundColor: Colors.white,
+    ),
+    snackBarTheme: const SnackBarThemeData(
+      backgroundColor: midnight,
+      contentTextStyle: TextStyle(fontFamily: brandFont, color: Colors.white),
+    ),
     bottomSheetTheme: const BottomSheetThemeData(backgroundColor: Colors.white, surfaceTintColor: Colors.transparent),
     dialogTheme: const DialogThemeData(backgroundColor: Colors.white, surfaceTintColor: Colors.transparent),
     progressIndicatorTheme: const ProgressIndicatorThemeData(color: deepGold),
@@ -180,13 +249,16 @@ class BrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        label: 'eLaundry Sewa',
-        image: true,
-        child: CustomPaint(size: Size.square(size), painter: BrandMarkPainter(colour: onDark ? ivory : midnight)),
-      );
+    label: 'eLaundry Sewa',
+    image: true,
+    child: CustomPaint(
+      size: Size.square(size),
+      painter: BrandMarkPainter(colour: onDark ? ivory : midnight),
+    ),
+  );
 }
 
-/// The mark with its gold wave washing in and out: the app's own loading sign.
+/// The mark inside a turning gold ring, its gold wave washing in and out: the app's own loading sign.
 class BrandSpinner extends StatefulWidget {
   const BrandSpinner({super.key, this.size = 56, this.onDark = false});
   final double size;
@@ -197,56 +269,99 @@ class BrandSpinner extends StatefulWidget {
 }
 
 class _BrandSpinnerState extends State<BrandSpinner> with SingleTickerProviderStateMixin {
-  late final _wave = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
+  late final _turn = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat();
 
   @override
   void dispose() {
-    _wave.dispose();
+    _turn.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        label: 'Loading',
+  Widget build(BuildContext context) {
+    final mark = widget.size * .64;
+    return Semantics(
+      label: 'Loading',
+      child: SizedBox.square(
+        dimension: widget.size,
         child: AnimatedBuilder(
-          animation: _wave,
-          builder: (context, _) => CustomPaint(
-            size: Size.square(widget.size),
-            painter: BrandMarkPainter(colour: widget.onDark ? ivory : midnight, wave: Curves.easeInOut.transform(_wave.value)),
+          animation: _turn,
+          builder: (context, _) => Stack(
+            alignment: Alignment.center,
+            children: [
+              CustomPaint(
+                size: Size.square(widget.size),
+                painter: SpinnerRingPainter(
+                  turn: _turn.value,
+                  track: widget.onDark ? const Color(0x1FFFFFFF) : midnight.withValues(alpha: .09),
+                  gold: widget.onDark ? champagneSoft : const Color(0xFFD3A65A),
+                  stroke: math.max(2, widget.size * .055),
+                ),
+              ),
+              // The mark sits a little below the middle of its square, so it is nudged up.
+              Transform.translate(
+                offset: Offset(0, -.015 * mark),
+                child: CustomPaint(
+                  size: Size.square(mark),
+                  painter: BrandMarkPainter(colour: widget.onDark ? ivory : midnight, wave: .35 + .65 * (.5 - .5 * math.cos(2 * math.pi * _turn.value))),
+                ),
+              ),
+            ],
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
-/// The full-screen loader while the app starts: midnight, the moving mark, the name and a line about the service.
-class BrandLoader extends StatelessWidget {
-  const BrandLoader({super.key});
+/// A faint circle with a gold arc running round it, its tail fading out, which grows and shrinks as it turns.
+/// [turn] counts whole turns.
+class SpinnerRingPainter extends CustomPainter {
+  const SpinnerRingPainter({required this.turn, required this.track, required this.gold, this.stroke = 3});
+  final double turn, stroke;
+  final Color track, gold;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: midnight,
-        body: Container(
-          decoration: const BoxDecoration(
-            gradient: RadialGradient(center: Alignment(0, -.2), radius: 1.1, colors: [Color(0xFF0F4E55), midnight]),
-          ),
-          child: SafeArea(
-            child: Column(children: [
-              const Spacer(flex: 3),
-              const Center(child: BrandSpinner(size: 120, onDark: true)),
-              const SizedBox(height: 28),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 64),
-                child: Image.asset('assets/logo-on-dark.png', height: 34, excludeFromSemantics: true),
-              ),
-              const SizedBox(height: 12),
-              const Text('Doorstep laundry, done right', style: TextStyle(color: Color(0xCCF8F4EC), fontSize: 15, letterSpacing: .3)),
-              const Spacer(flex: 4),
-              Container(width: 36, height: 3, decoration: BoxDecoration(color: champagne, borderRadius: BorderRadius.circular(2))),
-              const SizedBox(height: 32),
-            ]),
-          ),
-        ),
-      );
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromCircle(center: size.center(Offset.zero), radius: size.shortestSide / 2 - stroke / 2);
+    canvas.drawCircle(
+      rect.center,
+      rect.width / 2,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..color = track,
+    );
+    final sweep = math.pi * (.45 + .55 * (.5 - .5 * math.cos(2 * math.pi * turn)));
+    final start = 2 * math.pi * turn - math.pi / 2;
+    canvas.drawArc(
+      rect,
+      start,
+      sweep,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round
+        ..shader = SweepGradient(
+          colors: [gold.withValues(alpha: 0), gold],
+          stops: [0, sweep / (2 * math.pi)],
+          transform: GradientRotation(start),
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(SpinnerRingPainter old) => old.turn != turn || old.track != track || old.gold != gold || old.stroke != stroke;
+}
+
+/// The loader in the middle of a page while its content loads.
+class PageLoader extends StatelessWidget {
+  const PageLoader({super.key, this.size = 60});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Center(child: BrandSpinner(size: size));
 }
 
 /// A grey block that stands in for content while it loads.
@@ -257,21 +372,25 @@ class Skeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: width,
-        height: height,
-        decoration: BoxDecoration(color: const Color(0xFFE6E9EE), borderRadius: BorderRadius.circular(radius)),
-      );
+    width: width,
+    height: height,
+    decoration: BoxDecoration(color: const Color(0xFFE6E9EE), borderRadius: BorderRadius.circular(radius)),
+  );
 }
 
-/// A white card with a soft shadow and no border, for the calmer customer pages.
+/// Frosted white glass: nearly white, a bright translucent rim and a soft navy shadow. The card of every page.
 BoxDecoration softCard({double radius = 18}) => BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(radius),
-      boxShadow: const [
-        BoxShadow(color: Color(0x0F0B3C42), blurRadius: 18, offset: Offset(0, 6)),
-        BoxShadow(color: Color(0x0A0B3C42), blurRadius: 3, offset: Offset(0, 1)),
-      ],
-    );
+  gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Colors.white, Color(0xF7FBFCFE)]),
+  borderRadius: BorderRadius.circular(radius),
+  border: Border.all(color: const Color(0xFFE8EDF3)),
+  boxShadow: const [
+    BoxShadow(color: Color(0x12101E38), blurRadius: 20, offset: Offset(0, 8)),
+    BoxShadow(color: Color(0x08101E38), blurRadius: 3, offset: Offset(0, 1)),
+  ],
+);
+
+/// The same glass, by its design-system name.
+BoxDecoration glassCard({double radius = 20}) => softCard(radius: radius);
 
 /// Shrinks a little while pressed, so taps feel physical.
 class Pressable extends StatefulWidget {
@@ -292,13 +411,18 @@ class _PressableState extends State<Pressable> {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => _set(true),
-        onTapUp: (_) => _set(false),
-        onTapCancel: () => _set(false),
-        onTap: widget.onTap,
-        child: AnimatedScale(scale: _down ? .97 : 1, duration: const Duration(milliseconds: 120), curve: Curves.easeOut, child: widget.child),
-      );
+    behavior: HitTestBehavior.opaque,
+    onTapDown: (_) => _set(true),
+    onTapUp: (_) => _set(false),
+    onTapCancel: () => _set(false),
+    onTap: widget.onTap == null
+        ? null
+        : () {
+            HapticFeedback.selectionClick();
+            widget.onTap!();
+          },
+    child: AnimatedScale(scale: _down ? .97 : 1, duration: const Duration(milliseconds: 120), curve: Curves.easeOut, child: widget.child),
+  );
 }
 
 void showMessage(BuildContext context, String message) {
@@ -361,7 +485,9 @@ class ShopLogo extends StatelessWidget {
       borderRadius: BorderRadius.circular(size * .22),
       child: SizedBox.square(
         dimension: size,
-        child: path == null ? blank : Image.network('$apiBaseUrl/api/mobile/$path', fit: BoxFit.cover, excludeFromSemantics: true, errorBuilder: (_, _, _) => blank),
+        child: path == null
+            ? blank
+            : Image.network('$apiBaseUrl/api/mobile/$path', fit: BoxFit.cover, excludeFromSemantics: true, errorBuilder: (_, _, _) => blank),
       ),
     );
   }
@@ -404,14 +530,19 @@ class _BusyButtonState extends State<BusyButton> {
     return SizedBox(
       width: double.infinity,
       child: FilledButton(
-        style: widget.tonal ? FilledButton.styleFrom(backgroundColor: brandTeal.withValues(alpha: .14), foregroundColor: brandBlue) : null,
+        style: widget.tonal
+            ? FilledButton.styleFrom(backgroundColor: const Color(0xFFF1E6CF), foregroundColor: navy, backgroundBuilder: plainButtonBackground)
+            : null,
         onPressed: _busy || widget.onPressed == null ? null : _run,
         child: _busy
             ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
-            : Row(mainAxisSize: MainAxisSize.min, children: [
-                if (widget.icon != null) ...[Icon(widget.icon, size: 20), const SizedBox(width: 8)],
-                Flexible(child: Text(widget.label, overflow: TextOverflow.ellipsis)),
-              ]),
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.icon != null) ...[Icon(widget.icon, size: 20), const SizedBox(width: 8)],
+                  Flexible(child: Text(widget.label, overflow: TextOverflow.ellipsis)),
+                ],
+              ),
       ),
     );
   }
@@ -424,10 +555,10 @@ class ErrorNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => EmptyNote(
-        icon: Icons.cloud_off_rounded,
-        title: message,
-        action: OutlinedButton(onPressed: onRetry, child: const Text('Try again')),
-      );
+    icon: Icons.cloud_off_rounded,
+    title: message,
+    action: OutlinedButton(onPressed: onRetry, child: const Text('Try again')),
+  );
 }
 
 class EmptyNote extends StatelessWidget {
@@ -442,16 +573,27 @@ class EmptyNote extends StatelessWidget {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 52, color: brandTeal),
-          const SizedBox(height: 14),
-          Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: ink)),
-          if (detail != null) ...[
-            const SizedBox(height: 6),
-            Text(detail!, textAlign: TextAlign.center, style: const TextStyle(color: muted)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 52, color: brandTeal),
+            const SizedBox(height: 14),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: ink),
+            ),
+            if (detail != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                detail!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: muted),
+              ),
+            ],
+            if (action != null) ...[const SizedBox(height: 18), action!],
           ],
-          if (action != null) ...[const SizedBox(height: 18), action!],
-        ]),
+        ),
       ),
     );
   }
@@ -500,7 +642,7 @@ class _LoadedListState<T> extends State<LoadedList<T>> {
   Widget build(BuildContext context) {
     if (_error != null) return ErrorNote(message: _error!, onRetry: _load);
     final items = _items;
-    if (items == null) return const Center(child: BrandSpinner(size: 52));
+    if (items == null) return const PageLoader();
     return RefreshIndicator(
       onRefresh: _load,
       child: items.isEmpty
@@ -527,11 +669,12 @@ class Stars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        label: '$count of 5 stars',
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          for (var i = 1; i <= 5; i++) Icon(i <= count ? Icons.star_rounded : Icons.star_outline_rounded, size: size, color: coinGold),
-        ]),
-      );
+    label: '$count of 5 stars',
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [for (var i = 1; i <= 5; i++) Icon(i <= count ? Icons.star_rounded : Icons.star_outline_rounded, size: size, color: coinGold)],
+    ),
+  );
 }
 
 /// An offer's picture, or an icon when it has none.
@@ -543,7 +686,11 @@ class OfferPicture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final blank = Container(color: brandTeal.withValues(alpha: .12), alignment: Alignment.center, child: Icon(icon, color: brandTeal, size: 36));
+    final blank = Container(
+      color: brandTeal.withValues(alpha: .12),
+      alignment: Alignment.center,
+      child: Icon(icon, color: brandTeal, size: 36),
+    );
     return offer.picture == null
         ? blank
         : Image.network('$apiBaseUrl/api/mobile/${offer.picture}', fit: fit, excludeFromSemantics: true, errorBuilder: (_, _, _) => blank);
@@ -557,19 +704,25 @@ class CountStepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      IconButton(
-        tooltip: count == 1 ? 'Remove' : 'One less',
-        icon: Icon(count == 1 ? Icons.delete_outline_rounded : Icons.remove_circle_outline_rounded),
-        onPressed: () => onChanged(count - 1),
-      ),
-      SizedBox(width: 24, child: Text('$count', textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
-      IconButton(
-        tooltip: 'One more',
-        icon: const Icon(Icons.add_circle_outline_rounded),
-        onPressed: count >= 99 ? null : () => onChanged(count + 1),
-      ),
-    ]);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: count == 1 ? 'Remove' : 'One less',
+          icon: Icon(count == 1 ? Icons.delete_outline_rounded : Icons.remove_circle_outline_rounded),
+          onPressed: () => onChanged(count - 1),
+        ),
+        SizedBox(
+          width: 24,
+          child: Text(
+            '$count',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+        ),
+        IconButton(tooltip: 'One more', icon: const Icon(Icons.add_circle_outline_rounded), onPressed: count >= 99 ? null : () => onChanged(count + 1)),
+      ],
+    );
   }
 }
 
@@ -580,12 +733,19 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 12, bottom: 12),
-        child: Row(children: [
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -.3, color: ink))),
-          ?trailing,
-        ]),
-      );
+    padding: const EdgeInsets.only(top: 12, bottom: 12),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -.3, color: ink),
+          ),
+        ),
+        ?trailing,
+      ],
+    ),
+  );
 }
 
 class AmountRow extends StatelessWidget {
@@ -599,7 +759,12 @@ class AmountRow extends StatelessWidget {
     final style = TextStyle(fontSize: bold ? 17 : 14, fontWeight: bold ? FontWeight.w700 : FontWeight.w400, color: bold ? ink : muted);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(children: [Expanded(child: Text(label, style: style)), Text(rupees(amount), style: style)]),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: style)),
+          Text(rupees(amount), style: style),
+        ],
+      ),
     );
   }
 }
@@ -609,10 +774,86 @@ class PremiumBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(color: brandYellow.withValues(alpha: .45), borderRadius: BorderRadius.circular(20)),
-        child: const Text('Premium', style: TextStyle(color: ink, fontSize: 12, fontWeight: FontWeight.w700)),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(color: brandYellow.withValues(alpha: .45), borderRadius: BorderRadius.circular(20)),
+    child: const Text(
+      'Premium',
+      style: TextStyle(color: ink, fontSize: 12, fontWeight: FontWeight.w700),
+    ),
+  );
+}
+
+/// Where a job is, with one colour for each stage in every app: blue new, gold pickup, purple cleaning,
+/// green ready, teal out for delivery, red overdue or with a problem.
+enum JobStage {
+  newJob('New job', 'New', Color(0xFF3B82F6), Icons.fiber_new_rounded),
+  pickup('Pickup pending', 'Pickup', Color(0xFFC9913A), Icons.directions_bike_rounded),
+  cleaning('In cleaning', 'Cleaning', Color(0xFF8B5CF6), Icons.local_laundry_service_rounded),
+  ready('Ready for collection', 'Ready', Color(0xFF16A34A), Icons.inventory_2_rounded),
+  delivery('Out for delivery', 'Delivery', Color(0xFF0891B2), Icons.local_shipping_rounded),
+  overdue('Overdue', 'Overdue', Color(0xFFDC2626), Icons.error_outline_rounded),
+  done('Completed', 'Done', Color(0xFF3F8F6A), Icons.check_circle_rounded),
+  stopped('Cancelled', 'Cancelled', Color(0xFF8A94A6), Icons.block_rounded);
+
+  const JobStage(this.label, this.short, this.colour, this.icon);
+  final String label;
+
+  /// One word, for tight places such as the pipeline on Home.
+  final String short;
+  final Color colour;
+  final IconData icon;
+
+  /// The stage an order is in; with [late], an overdue job shows red ahead of its stage.
+  static JobStage of(Order o, {bool late = true}) {
+    if (late && o.overdue) return overdue;
+    return switch (o.status) {
+      'Confirmed' => newJob,
+      'ForPickup' => pickup,
+      'PickedUp' || 'Washing' => cleaning,
+      'Ready' => ready,
+      'InDelivery' => delivery,
+      'Completed' => done,
+      'Cancelled' || 'PaymentFailed' => stopped,
+      _ => newJob,
+    };
+  }
+}
+
+/// A small coloured chip, a dot and a word, in a stage colour.
+class StageChip extends StatelessWidget {
+  const StageChip({super.key, required this.label, required this.colour});
+  StageChip.of(JobStage stage, {super.key, String? label}) : label = label ?? stage.label, colour = stage.colour;
+  final String label;
+  final Color colour;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    decoration: BoxDecoration(
+      color: colour.withValues(alpha: .1),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: colour.withValues(alpha: .25)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(color: colour, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: Color.lerp(colour, Colors.black, .25), fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class StatusPill extends StatelessWidget {
@@ -621,15 +862,26 @@ class StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (order.status) { 'Completed' => const Color(0xFF1A8F4C), 'Cancelled' || 'PaymentFailed' => const Color(0xFFB3372F), 'Ready' || 'InDelivery' => const Color(0xFF2F6FDE), _ => deepGold };
+    // The customer's wording, in the stage's colour; red is kept for the laundry, which has to act on it.
+    final color = JobStage.of(order, late: false).colour;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(color: color.withValues(alpha: .08), borderRadius: BorderRadius.circular(20)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-        const SizedBox(width: 6),
-        Text(order.statusLabel, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
-      ]),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            order.statusLabel,
+            style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -643,24 +895,32 @@ class OrderCard extends StatelessWidget {
 
   /// A line icon for where the order is.
   static IconData iconFor(Order o) => switch (o.status) {
-        'Confirmed' => Icons.receipt_long_outlined,
-        'ForPickup' || 'InDelivery' => Icons.local_shipping_outlined,
-        'PickedUp' || 'Washing' => Icons.local_laundry_service_outlined,
-        'Ready' => Icons.inventory_2_outlined,
-        'Completed' => Icons.check_circle_outline_rounded,
-        _ => Icons.shopping_bag_outlined,
-      };
+    'Confirmed' => Icons.receipt_long_outlined,
+    'ForPickup' || 'InDelivery' => Icons.local_shipping_outlined,
+    'PickedUp' || 'Washing' => Icons.local_laundry_service_outlined,
+    'Ready' => Icons.inventory_2_outlined,
+    'Completed' => Icons.check_circle_outline_rounded,
+    _ => Icons.shopping_bag_outlined,
+  };
 
   @override
   Widget build(BuildContext context) {
     Widget fact(IconData icon, String text, {bool strong = false}) => Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, size: 16, color: strong ? deepGold : muted),
-            const SizedBox(width: 6),
-            Expanded(child: Text(text, style: TextStyle(color: strong ? deepGold : ink, fontWeight: strong ? FontWeight.w700 : FontWeight.w500, fontSize: 13.5))),
-          ]),
-        );
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 16, color: strong ? deepGold : muted),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(color: strong ? deepGold : ink, fontWeight: strong ? FontWeight.w700 : FontWeight.w500, fontSize: 13.5),
+            ),
+          ),
+        ],
+      ),
+    );
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: softCard(),
@@ -671,30 +931,54 @@ class OrderCard extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.all(14),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: const BoxDecoration(color: Color(0xFFF2F4F8), shape: BoxShape.circle),
-                  alignment: Alignment.center,
-                  child: Icon(iconFor(order), color: midnight, size: 22),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: const BoxDecoration(color: Color(0xFFF2F4F8), shape: BoxShape.circle),
+                      alignment: Alignment.center,
+                      child: Icon(iconFor(order), color: midnight, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            order.number,
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: ink),
+                          ),
+                          Text(
+                            [?subtitle, '${order.pieces} pieces'].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: muted, fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      rupees(order.amount),
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: ink),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(order.number, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: ink)),
-                    Text([?subtitle, '${order.pieces} pieces'].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: muted, fontSize: 13)),
-                  ]),
-                ),
-                Text(rupees(order.amount), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: ink)),
-              ]),
-              const SizedBox(height: 10),
-              StatusPill(order),
-              if (order.pickupText != null) fact(Icons.schedule_rounded, 'Pickup ${order.pickupNow ? order.pickupText!.toLowerCase() : order.pickupText}', strong: order.pickupNow && order.active),
-              if (order.delivery != null) fact(Icons.local_shipping_outlined, '${order.atCounter ? 'Ready' : 'Delivery'} ${order.delivery!.label}'),
-              if (footer != null) ...[const SizedBox(height: 12), footer!],
-            ]),
+                const SizedBox(height: 10),
+                StatusPill(order),
+                if (order.pickupText != null)
+                  fact(
+                    Icons.schedule_rounded,
+                    'Pickup ${order.pickupNow ? order.pickupText!.toLowerCase() : order.pickupText}',
+                    strong: order.pickupNow && order.active,
+                  ),
+                if (order.delivery != null) fact(Icons.local_shipping_outlined, '${order.atCounter ? 'Ready' : 'Delivery'} ${order.delivery!.label}'),
+                if (footer != null) ...[const SizedBox(height: 12), footer!],
+              ],
+            ),
           ),
         ),
       ),
@@ -713,50 +997,75 @@ class OrderContents extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: softCard(radius: 16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Items (${order.pieces})', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5, color: ink)),
-        const SizedBox(height: 6),
-        for (final (n, i) in order.items.indexed) ...[
-          if (n > 0) const Divider(height: 1, color: hairline),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Row(children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(color: const Color(0xFFF3F1EC), borderRadius: BorderRadius.circular(12)),
-                alignment: Alignment.center,
-                child: ArtImage(Art.forItem(i.name), size: 32),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(i.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: ink)),
-                  Text('${i.count} × ${rupees(i.price)}', style: const TextStyle(color: muted, fontSize: 12.5)),
-                  if (i.note?.isNotEmpty ?? false) Text('Note: ${i.note}', style: const TextStyle(color: Color(0xFF14636A), fontSize: 12.5, fontWeight: FontWeight.w600)),
-                ]),
-              ),
-              Text(rupees(i.price * i.count), style: const TextStyle(fontWeight: FontWeight.w700, color: ink)),
-            ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Items (${order.pieces})',
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5, color: ink),
           ),
+          const SizedBox(height: 6),
+          for (final (n, i) in order.items.indexed) ...[
+            if (n > 0) const Divider(height: 1, color: hairline),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(color: const Color(0xFFF3F1EC), borderRadius: BorderRadius.circular(12)),
+                    alignment: Alignment.center,
+                    child: ArtImage(Art.forItem(i.name), size: 32),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          i.name,
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: ink),
+                        ),
+                        Text('${i.count} × ${rupees(i.price)}', style: const TextStyle(color: muted, fontSize: 12.5)),
+                        if (i.note?.isNotEmpty ?? false)
+                          Text(
+                            'Note: ${i.note}',
+                            style: const TextStyle(color: Color(0xFF14636A), fontSize: 12.5, fontWeight: FontWeight.w600),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    rupees(i.price * i.count),
+                    style: const TextStyle(fontWeight: FontWeight.w700, color: ink),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const Divider(height: 20, color: hairline),
+          // Clothes + delivery + platform fee − coins = total, so the bill adds up line by line.
+          if ((order.deliveryFee ?? 0) > 0) AmountRow('Pickup and delivery', order.deliveryFee!),
+          if ((order.platformFee ?? 0) > 0) AmountRow('Platform fee', order.platformFee!),
+          if (order.discount > 0) AmountRow('Paid with coins', -order.discount),
+          AmountRow('Total (${order.payment.toLowerCase()})', order.amount, bold: true),
+          if (order.preferences.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [for (final p in order.preferences) Chip(label: Text(p), visualDensity: VisualDensity.compact)],
+            ),
+          ],
+          if (order.instructions != null) ...[
+            const SizedBox(height: 12),
+            const Text('Instructions', style: TextStyle(fontWeight: FontWeight.w700)),
+            Text(order.instructions!),
+          ],
+          if (order.donatePieces > 0 || (order.donatedPieces ?? 0) > 0) ...[const SizedBox(height: 12), DonationNote(order)],
         ],
-        const Divider(height: 20, color: hairline),
-        // Clothes + delivery + platform fee − coins = total, so the bill adds up line by line.
-        if ((order.deliveryFee ?? 0) > 0) AmountRow('Pickup and delivery', order.deliveryFee!),
-        if ((order.platformFee ?? 0) > 0) AmountRow('Platform fee', order.platformFee!),
-        if (order.discount > 0) AmountRow('Paid with coins', -order.discount),
-        AmountRow('Total (${order.payment.toLowerCase()})', order.amount, bold: true),
-        if (order.preferences.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Wrap(spacing: 8, runSpacing: 4, children: [for (final p in order.preferences) Chip(label: Text(p), visualDensity: VisualDensity.compact)]),
-        ],
-        if (order.instructions != null) ...[
-          const SizedBox(height: 12),
-          const Text('Instructions', style: TextStyle(fontWeight: FontWeight.w700)),
-          Text(order.instructions!),
-        ],
-        if (order.donatePieces > 0 || (order.donatedPieces ?? 0) > 0) ...[const SizedBox(height: 12), DonationNote(order)],
-      ]),
+      ),
     );
   }
 }
@@ -773,16 +1082,27 @@ class DonationNote extends StatelessWidget {
     final text = given == null
         ? 'Donating ${pieces(order.donatePieces)}, collected with the pickup'
         : given == 0
-            ? 'No donated clothes were collected'
-            : 'Donated ${pieces(given)}${order.donationCoins > 0 ? ' · +${order.donationCoins} coins' : ''}. Thank you!';
+        ? 'No donated clothes were collected'
+        : 'Donated ${pieces(given)}${order.donationCoins > 0 ? ' · +${order.donationCoins} coins' : ''}. Thank you!';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(color: const Color(0xFFEFF8F2), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFB7E2C6))),
-      child: Row(children: [
-        const Icon(Icons.volunteer_activism_rounded, color: Color(0xFF1A8F4C), size: 22),
-        const SizedBox(width: 10),
-        Expanded(child: Text(text, style: const TextStyle(color: Color(0xFF155F36), fontWeight: FontWeight.w600))),
-      ]),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEFF8F2),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFB7E2C6)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.volunteer_activism_rounded, color: Color(0xFF1A8F4C), size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(color: Color(0xFF155F36), fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -893,12 +1213,17 @@ class PillNavBar extends StatelessWidget {
                   excludeSemantics: true,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => onSelected(i),
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      onSelected(i);
+                    },
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 220),
                       curve: Curves.easeOut,
                       decoration: BoxDecoration(
-                        gradient: i == selected ? const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1A6B72), midnight]) : null,
+                        gradient: i == selected
+                            ? const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1A6B72), midnight])
+                            : null,
                         borderRadius: BorderRadius.circular(18),
                         boxShadow: i == selected ? const [BoxShadow(color: Color(0x400B3C42), blurRadius: 10, offset: Offset(0, 4))] : null,
                       ),
@@ -919,7 +1244,11 @@ class PillNavBar extends StatelessWidget {
                               child: Text(
                                 item.label,
                                 maxLines: 1,
-                                style: TextStyle(fontSize: 12, color: i == selected ? Colors.white : _navInk, fontWeight: i == selected ? FontWeight.w700 : FontWeight.w500),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: i == selected ? Colors.white : _navInk,
+                                  fontWeight: i == selected ? FontWeight.w700 : FontWeight.w500,
+                                ),
                               ),
                             ),
                           ),
@@ -952,15 +1281,18 @@ class PictureTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Pressable(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: softCard(radius: 16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            AspectRatio(
-              aspectRatio: 1.15,
-              child: LayoutBuilder(
-                builder: (context, box) => Stack(children: [
+    onTap: onTap,
+    child: Container(
+      padding: const EdgeInsets.all(8),
+      decoration: softCard(radius: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(
+            aspectRatio: 1.15,
+            child: LayoutBuilder(
+              builder: (context, box) => Stack(
+                children: [
                   Container(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(12),
@@ -979,19 +1311,29 @@ class PictureTile extends StatelessWidget {
                           color: midnight,
                           borderRadius: BorderRadius.only(topLeft: Radius.circular(12), bottomRight: Radius.circular(10)),
                         ),
-                        child: Text(badge!, style: const TextStyle(color: brandYellow, fontSize: 10.5, fontWeight: FontWeight.w800)),
+                        child: Text(
+                          badge!,
+                          style: const TextStyle(color: brandYellow, fontSize: 10.5, fontWeight: FontWeight.w800),
+                        ),
                       ),
                     ),
-                ]),
+                ],
               ),
             ),
-            const SizedBox(height: 8),
-            Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: ink, height: 1.2)),
-            ...lines,
-            if (action != null) ...[const SizedBox(height: 8), Center(child: action!)],
-          ]),
-        ),
-      );
+          ),
+          const SizedBox(height: 8),
+          Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: ink, height: 1.2),
+          ),
+          ...lines,
+          if (action != null) ...[const SizedBox(height: 8), Center(child: action!)],
+        ],
+      ),
+    ),
+  );
 }
 
 /// Tiles in even columns: three on a phone, more on a wider screen.
@@ -1001,12 +1343,18 @@ class TileGrid extends StatelessWidget {
   final double minTileWidth;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        const gap = 12.0;
-        final columns = ((box.maxWidth + gap) / (minTileWidth + gap)).floor().clamp(2, 6);
-        final width = (box.maxWidth - gap * (columns - 1)) / columns;
-        return Wrap(spacing: gap, runSpacing: 18, children: [for (final c in children) SizedBox(width: width, child: c)]);
-      });
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      const gap = 12.0;
+      final columns = ((box.maxWidth + gap) / (minTileWidth + gap)).floor().clamp(2, 6);
+      final width = (box.maxWidth - gap * (columns - 1)) / columns;
+      return Wrap(
+        spacing: gap,
+        runSpacing: 18,
+        children: [for (final c in children) SizedBox(width: width, child: c)],
+      );
+    },
+  );
 }
 
 /// A group heading over tiles, such as a category.
@@ -1017,12 +1365,19 @@ class GroupTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(0, 22, 0, 12),
-        child: Row(children: [
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: ink, letterSpacing: -.3))),
-          ?trailing,
-        ]),
-      );
+    padding: const EdgeInsets.fromLTRB(0, 22, 0, 12),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: ink, letterSpacing: -.3),
+          ),
+        ),
+        ?trailing,
+      ],
+    ),
+  );
 }
 
 /// Add on a tile: cream with a gold edge, turning into − count + once the item is in the cart.
@@ -1049,25 +1404,42 @@ class AddButton extends StatelessWidget {
       );
     }
     Widget step(IconData icon, String tip, int to, {bool filled = false}) => Material(
-          color: filled ? champagne : const Color(0xFFFDF6E4),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: const BorderSide(color: champagne)),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: () => onChanged(to),
-            child: Tooltip(message: tip, child: Padding(padding: const EdgeInsets.all(4), child: Icon(icon, size: 18, color: filled ? Colors.white : deepGold))),
+      color: filled ? champagne : const Color(0xFFFDF6E4),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: const BorderSide(color: champagne),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => onChanged(to),
+        child: Tooltip(
+          message: tip,
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Icon(icon, size: 18, color: filled ? Colors.white : deepGold),
           ),
-        );
+        ),
+      ),
+    );
     // Shrinks to fit a narrow tile.
     return FittedBox(
       fit: BoxFit.scaleDown,
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        step(Icons.remove_rounded, 'One less $label', count - 1),
-        SizedBox(
-          width: 32,
-          child: Text('$count', textAlign: TextAlign.center, semanticsLabel: '$count of $label', style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 15)),
-        ),
-        step(Icons.add_rounded, 'One more $label', count + 1, filled: true),
-      ]),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          step(Icons.remove_rounded, 'One less $label', count - 1),
+          SizedBox(
+            width: 32,
+            child: Text(
+              '$count',
+              textAlign: TextAlign.center,
+              semanticsLabel: '$count of $label',
+              style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 15),
+            ),
+          ),
+          step(Icons.add_rounded, 'One more $label', count + 1, filled: true),
+        ],
+      ),
     );
   }
 }
@@ -1081,19 +1453,25 @@ class GoldOutlineButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: const Color(0xFFFDF6E4),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: const BorderSide(color: champagne, width: 1.2)),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: onTap,
-          child: Container(
-            width: wide ? double.infinity : null,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-            alignment: wide ? Alignment.center : null,
-            child: Text(label, style: const TextStyle(color: Color(0xFF6B4A12), fontWeight: FontWeight.w700, fontSize: 13.5)),
-          ),
+    color: const Color(0xFFFDF6E4),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(10),
+      side: const BorderSide(color: champagne, width: 1.2),
+    ),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Container(
+        width: wide ? double.infinity : null,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+        alignment: wide ? Alignment.center : null,
+        child: Text(
+          label,
+          style: const TextStyle(color: Color(0xFF6B4A12), fontWeight: FontWeight.w700, fontSize: 13.5),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// A gold pill with dark text and an optional arrow, for the main action on a teal card ("Book pickup →").
@@ -1106,21 +1484,31 @@ class GoldPillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Pressable(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            gradient: const LinearGradient(colors: [Color(0xFFF7D78E), champagne]),
-            boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 3))],
+    onTap: onTap,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: const LinearGradient(colors: [Color(0xFFF7D78E), champagne]),
+        boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 3))],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[Icon(icon, size: 18, color: midnight), const SizedBox(width: 6)],
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: midnight, fontWeight: FontWeight.w800, fontSize: 14),
+            ),
           ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (icon != null) ...[Icon(icon, size: 18, color: midnight), const SizedBox(width: 6)],
-            Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: midnight, fontWeight: FontWeight.w800, fontSize: 14))),
-            if (arrow) ...[const SizedBox(width: 6), const Icon(Icons.arrow_forward_rounded, size: 18, color: midnight)],
-          ]),
-        ),
-      );
+          if (arrow) ...[const SizedBox(width: 6), const Icon(Icons.arrow_forward_rounded, size: 18, color: midnight)],
+        ],
+      ),
+    ),
+  );
 }
 
 /// The brand's teal, light at the top left: headers and feature cards.
@@ -1160,21 +1548,120 @@ class BrandBar extends StatelessWidget {
   final bool dark;
 
   @override
-  Widget build(BuildContext context) => Row(children: [
-        // The drop mark and the name in live text, which shortens to leave room for the buttons.
-        // The mark's picture has a clear margin, so it is drawn a little larger than it looks.
-        Image.asset(dark ? Photos.logoTeal : Photos.logoWhite, width: 46, height: 46, fit: BoxFit.contain, excludeFromSemantics: true),
-        const SizedBox(width: 2),
-        Expanded(
-          child: Text(
-            'eLaundry Sewa',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: dark ? midnight : Colors.white, fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -.2),
-          ),
+  Widget build(BuildContext context) => Row(
+    children: [
+      // The drop mark and the name in live text, which shortens to leave room for the buttons.
+      // The mark's picture has a clear margin, so it is drawn a little larger than it looks.
+      Image.asset(dark ? Photos.logoTeal : Photos.logoWhite, width: 46, height: 46, fit: BoxFit.contain, excludeFromSemantics: true),
+      const SizedBox(width: 2),
+      Expanded(
+        child: Text(
+          'eLaundry Sewa',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: dark ? midnight : Colors.white, fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -.2),
         ),
-        for (final a in actions) ...[const SizedBox(width: 10), a],
-      ]);
+      ),
+      for (final a in actions) ...[const SizedBox(width: 10), a],
+    ],
+  );
+}
+
+/// The partner and admin header on every page: the mark and "eLaundry Sewa" over [label], on navy that deepens into teal.
+/// With a [title], a pearl sheet rises under it carrying the page's name, and a back arrow when the page can go back.
+class PartnerAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const PartnerAppBar({super.key, this.title, this.label = 'Partner', this.actions = const []});
+  final String? title;
+  final String label;
+  final List<Widget> actions;
+
+  static const _bar = 62.0, _sheet = 54.0;
+
+  @override
+  Size get preferredSize => Size.fromHeight(_bar + (title == null ? 0 : _sheet));
+
+  @override
+  Widget build(BuildContext context) {
+    final back = title != null && (ModalRoute.of(context)?.canPop ?? false);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [navy, Color(0xFF0D2C44)]),
+        ),
+        padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+        child: Column(
+          children: [
+            SizedBox(
+              height: _bar,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 0, 6, 0),
+                child: Row(
+                  children: [
+                    Image.asset(Photos.logoWhite, width: 44, height: 44, fit: BoxFit.contain, excludeFromSemantics: true),
+                    const SizedBox(width: 2),
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'eLaundry Sewa',
+                              maxLines: 1,
+                              style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700, height: 1.1),
+                            ),
+                            Text(
+                              label,
+                              maxLines: 1,
+                              style: const TextStyle(color: Color(0xD9FFFFFF), fontSize: 15, fontWeight: FontWeight.w600, height: 1.15),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    IconTheme(
+                      data: const IconThemeData(color: Colors.white),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (title != null)
+              Container(
+                height: _sheet,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                ),
+                padding: EdgeInsets.fromLTRB(back ? 4 : 18, 6, 12, 0),
+                child: Row(
+                  children: [
+                    if (back)
+                      IconButton(
+                        tooltip: 'Back',
+                        icon: const Icon(Icons.arrow_back_rounded, color: ink),
+                        onPressed: () => Navigator.maybePop(context),
+                      ),
+                    Expanded(
+                      child: Text(
+                        title!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: ink, fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -.2),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// The coin balance as a gold pill, opening the rewards.
@@ -1185,26 +1672,32 @@ class CoinPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: '$balance coins, open rewards',
-        excludeSemantics: true,
-        child: Pressable(
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(5, 5, 12, 5),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              gradient: const LinearGradient(colors: [Color(0xFFFBE3A6), Color(0xFFEFC25E)]),
-              border: Border.all(color: const Color(0xFFD9A23C)),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Photo(Photos.coin, size: 24),
-              const SizedBox(width: 6),
-              Text('$balance', style: const TextStyle(color: Color(0xFF3D2A06), fontWeight: FontWeight.w800, fontSize: 14.5)),
-            ]),
-          ),
+    button: true,
+    label: '$balance coins, open rewards',
+    excludeSemantics: true,
+    child: Pressable(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(5, 5, 12, 5),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: const LinearGradient(colors: [Color(0xFFFBE3A6), Color(0xFFEFC25E)]),
+          border: Border.all(color: const Color(0xFFD9A23C)),
         ),
-      );
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Photo(Photos.coin, size: 24),
+            const SizedBox(width: 6),
+            Text(
+              '$balance',
+              style: const TextStyle(color: Color(0xFF3D2A06), fontWeight: FontWeight.w800, fontSize: 14.5),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// "See all" in the brand's teal, beside a section title.
@@ -1215,17 +1708,24 @@ class SeeAll extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TextButton(
-        onPressed: onTap,
-        style: TextButton.styleFrom(foregroundColor: const Color(0xFF14636A), visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 6)),
-        child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
-      );
+    onPressed: onTap,
+    style: TextButton.styleFrom(
+      foregroundColor: const Color(0xFF14636A),
+      visualDensity: VisualDensity.compact,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+    ),
+    child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+  );
 }
 
 /// A row on a white card: an icon or picture, a title and a line, and a chevron (or [trailing]).
 class MenuRow extends StatelessWidget {
-  const MenuRow({super.key, this.icon, this.art, required this.title, this.subtitle, this.onTap, this.trailing});
+  const MenuRow({super.key, this.icon, this.art, this.photo, required this.title, this.subtitle, this.onTap, this.trailing});
   final IconData? icon;
   final Art? art;
+
+  /// A picture from assets/ui, on a cream tile.
+  final String? photo;
   final String title;
   final String? subtitle;
   final VoidCallback? onTap;
@@ -1233,31 +1733,47 @@ class MenuRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(children: [
-            if (art != null)
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(color: const Color(0xFFFDF3DD), borderRadius: BorderRadius.circular(14)),
-                alignment: Alignment.center,
-                child: ArtImage(art!, size: 32),
-              )
-            else if (icon != null)
-              Icon(icon, color: const Color(0xFF14636A), size: 24),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: ink)),
-                if (subtitle != null) Text(subtitle!, style: const TextStyle(color: muted, fontSize: 12.5, height: 1.3)),
-              ]),
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Row(
+        children: [
+          if (photo != null)
+            Container(width: 52, height: 52, decoration: creamTile(radius: 14), alignment: Alignment.center, child: Photo(photo!, size: 44))
+          else if (art != null)
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(color: const Color(0xFFFDF3DD), borderRadius: BorderRadius.circular(14)),
+              alignment: Alignment.center,
+              child: ArtImage(art!, size: 32),
+            )
+          else if (icon != null)
+            // Rounded icons on a soft teal tile, as on the boards.
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: const Color(0xFFE8F2F1), borderRadius: BorderRadius.circular(12)),
+              child: Icon(icon, color: deepTeal, size: 22),
             ),
-            trailing ?? (onTap == null ? const SizedBox.shrink() : const Icon(Icons.chevron_right_rounded, color: ink)),
-          ]),
-        ),
-      );
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: ink),
+                ),
+                if (subtitle != null) Text(subtitle!, style: const TextStyle(color: muted, fontSize: 12.5, height: 1.3)),
+              ],
+            ),
+          ),
+          trailing ?? (onTap == null ? const SizedBox.shrink() : const Icon(Icons.chevron_right_rounded, color: ink)),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Rows on one white card with hairlines between them.
@@ -1267,20 +1783,22 @@ class MenuCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: softCard(radius: 16),
-        child: Column(children: [
-          for (final (i, c) in children.indexed) ...[if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: hairline), c],
-        ]),
-      );
+    clipBehavior: Clip.antiAlias,
+    decoration: softCard(radius: 16),
+    child: Column(
+      children: [
+        for (final (i, c) in children.indexed) ...[if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: hairline), c],
+      ],
+    ),
+  );
 }
 
 /// A warm cream tile for photos of clothes and services, as on the home page.
 BoxDecoration creamTile({double radius = 14}) => BoxDecoration(
-      borderRadius: BorderRadius.circular(radius),
-      gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFBF7F0), Color(0xFFF2EADC)]),
-      border: Border.all(color: const Color(0xFFEDE3D1)),
-    );
+  borderRadius: BorderRadius.circular(radius),
+  gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFBF7F0), Color(0xFFF2EADC)]),
+  border: Border.all(color: const Color(0xFFEDE3D1)),
+);
 
 /// Keeps a floating bar or button out of the way of the page: it slides away while they scroll down,
 /// and comes back when they scroll up or stop. With [revealAfter], it stays hidden near the top of the
@@ -1309,18 +1827,18 @@ class ScrollHider extends ValueNotifier<bool> {
   Widget listen(Widget page) => NotificationListener<UserScrollNotification>(onNotification: _onScroll, child: page);
 
   Widget hide(Widget bar) => ValueListenableBuilder(
-        valueListenable: this,
-        builder: (context, shown, child) => IgnorePointer(
-          ignoring: !shown,
-          child: AnimatedSlide(
-            offset: shown ? Offset.zero : const Offset(0, 1.6),
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            child: AnimatedOpacity(opacity: shown ? 1 : 0, duration: const Duration(milliseconds: 180), child: child),
-          ),
-        ),
-        child: bar,
-      );
+    valueListenable: this,
+    builder: (context, shown, child) => IgnorePointer(
+      ignoring: !shown,
+      child: AnimatedSlide(
+        offset: shown ? Offset.zero : const Offset(0, 1.6),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        child: AnimatedOpacity(opacity: shown ? 1 : 0, duration: const Duration(milliseconds: 180), child: child),
+      ),
+    ),
+    child: bar,
+  );
 }
 
 /// The main action of the welcome and sign-in pages: a wide gold bar with a soft shine and dark teal words.
@@ -1366,7 +1884,12 @@ class GoldButton extends StatelessWidget {
                 child: Center(
                   child: busy
                       ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: midnight))
-                      : Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: midnight, fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: .1)),
+                      : Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: midnight, fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: .1),
+                        ),
                 ),
               ),
             ),
@@ -1375,4 +1898,52 @@ class GoldButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Two or more choices as a pill: the chosen one filled in deep teal, as the board's Active / Past and Open / Finished.
+class TabSwitch extends StatelessWidget {
+  const TabSwitch({super.key, required this.labels, required this.selected, required this.onSelected});
+  final List<String> labels;
+  final int selected;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 46,
+    padding: const EdgeInsets.all(4),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(24),
+      border: Border.all(color: hairline),
+    ),
+    child: Row(
+      children: [
+        for (final (i, label) in labels.indexed)
+          Expanded(
+            child: Semantics(
+              button: true,
+              selected: i == selected,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onSelected(i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    gradient: i == selected ? const LinearGradient(colors: [Color(0xFF0E4F58), midnight]) : null,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: i == selected ? Colors.white : ink, fontWeight: i == selected ? FontWeight.w700 : FontWeight.w600, fontSize: 14.5),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }

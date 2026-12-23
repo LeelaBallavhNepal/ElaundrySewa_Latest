@@ -50,10 +50,11 @@ namespace ELaundry.Web.Mobile
             if (viewer != Viewer.Browsing) return Ok(orders.Select(o => OrderView.From(o, viewer)));
             // Show what the laundry would earn before it accepts.
             var margin = await MyMargin();
+            var vendorFee = (await _db.CurrentSettings(Options)).VendorFee;
             return Ok(orders.Select(o =>
             {
                 var view = OrderView.From(o, viewer);
-                view["earnings"] = OrderMoney.Of(o.Amount + o.Discount, o.PlatformFee, o.DeliveryFee, margin).Earnings;
+                view["earnings"] = OrderMoney.Of(o.Amount + o.Discount, o.PlatformFee, o.DeliveryFee, margin, vendorFee).Earnings;
                 return view;
             }));
         }

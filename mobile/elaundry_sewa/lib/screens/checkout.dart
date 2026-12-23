@@ -119,21 +119,23 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   Future<void> _send() async {
-    final order = Order.fromJson(await api.post('orders', {
-      'id': _orderId,
-      'shopId': cart.catalog!.shop.id,
-      'lines': cart.linesJson,
-      'addressId': _address!.id,
-      'pickupNow': _now,
-      'pickupFrom': _pickupSlot!.from.toIso8601String(),
-      'deliveryFrom': _delivery!.from.toIso8601String(),
-      'preferences': _preferences.toList(),
-      'instructions': _instructions.text.trim(),
-      'useCoins': _discount > 0,
-      'expectedTotal': cart.total - _discount,
-      'donatePieces': _donate,
-      'payOnline': _online,
-    }));
+    final order = Order.fromJson(
+      await api.post('orders', {
+        'id': _orderId,
+        'shopId': cart.catalog!.shop.id,
+        'lines': cart.linesJson,
+        'addressId': _address!.id,
+        'pickupNow': _now,
+        'pickupFrom': _pickupSlot!.from.toIso8601String(),
+        'deliveryFrom': _delivery!.from.toIso8601String(),
+        'preferences': _preferences.toList(),
+        'instructions': _instructions.text.trim(),
+        'useCoins': _discount > 0,
+        'expectedTotal': cart.total - _discount,
+        'donatePieces': _donate,
+        'payOnline': _online,
+      }),
+    );
     cart.clear();
     // The order waits as "payment pending" until Razorpay says it's paid; its page checks when the customer comes back.
     if (_online && mounted) await payOnline(context, order.id);
@@ -143,94 +145,109 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   @override
   Widget build(BuildContext context) {
     final addresses = _addresses;
-    final missing = _address == null ? 'Add an address' : _pickupSlot == null ? 'Choose a pickup time' : _delivery == null ? 'Choose a delivery time' : null;
+    final missing = _address == null
+        ? 'Add an address'
+        : _pickupSlot == null
+        ? 'Choose a pickup time'
+        : _delivery == null
+        ? 'Choose a delivery time'
+        : null;
     return Scaffold(
       appBar: AppBar(title: const Text('Schedule')),
       body: _error != null
           ? ErrorNote(message: _error!, onRetry: _load)
           : addresses == null
-              ? const Center(child: CircularProgressIndicator())
-              : ListView(padding: const EdgeInsets.all(16), children: [
-                  SectionTitle('Address', trailing: TextButton.icon(onPressed: _addAddress, icon: const Icon(Icons.add_rounded), label: const Text('New'))),
-                  if (addresses.isEmpty) const Text('Add the address where we should collect and return your clothes.', style: TextStyle(color: muted)),
-                  for (final a in addresses)
-                    Card(
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        onTap: () => setState(() => _address = a),
-                        leading: Icon(a == _address ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: brandBlue),
-                        title: Text(a.label, style: const TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: Text('${a.full}\n${a.phone}'),
-                        selected: a == _address,
-                      ),
+          ? const PageLoader()
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                SectionTitle(
+                  'Address',
+                  trailing: TextButton.icon(onPressed: _addAddress, icon: const Icon(Icons.add_rounded), label: const Text('New')),
+                ),
+                if (addresses.isEmpty) const Text('Add the address where we should collect and return your clothes.', style: TextStyle(color: muted)),
+                for (final a in addresses)
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      onTap: () => setState(() => _address = a),
+                      leading: Icon(a == _address ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: brandBlue),
+                      title: Text(a.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text('${a.full}\n${a.phone}'),
+                      selected: a == _address,
                     ),
-                  const SectionTitle('Pickup'),
-                  PickupModePicker(
-                    times: _times!,
-                    now: _now,
-                    onChanged: (now) => setState(() {
-                      _now = now;
+                  ),
+                const SectionTitle('Pickup'),
+                PickupModePicker(
+                  times: _times!,
+                  now: _now,
+                  onChanged: (now) => setState(() {
+                    _now = now;
+                    _delivery = null;
+                  }),
+                ),
+                if (!_now) ...[
+                  const SizedBox(height: 8),
+                  SlotPicker(
+                    slots: _pickups,
+                    selected: _pickup,
+                    onSelected: (s) => setState(() {
+                      _pickup = s;
                       _delivery = null;
                     }),
                   ),
-                  if (!_now) ...[
-                    const SizedBox(height: 8),
-                    SlotPicker(
-                      slots: _pickups,
-                      selected: _pickup,
-                      onSelected: (s) => setState(() {
-                        _pickup = s;
-                        _delivery = null;
-                      }),
-                    ),
-                  ],
-                  const SectionTitle('Delivery'),
-                  if (_pickupSlot == null)
-                    const Text('Choose a pickup time first.', style: TextStyle(color: muted))
-                  else
-                    SlotPicker(
-                      key: ValueKey((_now, _pickupSlot!.from)),
-                      slots: Slot.deliverable(_deliveries, _pickupSlot!, cart.catalog!.turnaround),
-                      selected: _delivery,
-                      onSelected: (s) => setState(() => _delivery = s),
-                    ),
-                  const SectionTitle('Care preferences'),
-                  PreferencePicker(options: cart.catalog!.preferences, selected: _preferences, onChanged: (p) => setState(() => _preferences = p)),
-                  const SectionTitle('Instructions'),
-                  TextField(
-                    controller: _instructions,
-                    maxLength: 500,
-                    minLines: 2,
-                    maxLines: 4,
-                    decoration: const InputDecoration(hintText: 'Gate code, when to call, anything we should take care with'),
+                ],
+                const SectionTitle('Delivery'),
+                if (_pickupSlot == null)
+                  const Text('Choose a pickup time first.', style: TextStyle(color: muted))
+                else
+                  SlotPicker(
+                    key: ValueKey((_now, _pickupSlot!.from)),
+                    slots: Slot.deliverable(_deliveries, _pickupSlot!, cart.catalog!.turnaround),
+                    selected: _delivery,
+                    onSelected: (s) => setState(() => _delivery = s),
                   ),
-                  DonateCard(
-                    pieces: _donate,
-                    coinsPerPiece: _wallet?.on ?? false ? _wallet!.coinsPerDonatedPiece : 0,
-                    onChanged: (n) => setState(() => _donate = n),
-                  ),
-                  const SizedBox(height: 8),
-                  if (_possible > 0)
-                    Card(
-                      clipBehavior: Clip.antiAlias,
-                      child: SwitchListTile(
-                        secondary: const Icon(Icons.monetization_on_rounded, color: coinGold),
-                        title: Text('Use ${_possible * _wallet!.coinsPerRupee} coins'),
-                        subtitle: Text('Save ${rupees(_possible)} on this order'),
-                        value: _useCoins,
-                        onChanged: (v) => setState(() => _useCoins = v),
-                      ),
+                const SectionTitle('Care preferences'),
+                PreferencePicker(options: cart.catalog!.preferences, selected: _preferences, onChanged: (p) => setState(() => _preferences = p)),
+                const SectionTitle('Instructions'),
+                TextField(
+                  controller: _instructions,
+                  maxLength: 500,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: const InputDecoration(hintText: 'Gate code, when to call, anything we should take care with'),
+                ),
+                DonateCard(
+                  pieces: _donate,
+                  coinsPerPiece: _wallet?.on ?? false ? _wallet!.coinsPerDonatedPiece : 0,
+                  onChanged: (n) => setState(() => _donate = n),
+                ),
+                const SizedBox(height: 8),
+                if (_possible > 0)
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: SwitchListTile(
+                      secondary: const Icon(Icons.monetization_on_rounded, color: coinGold),
+                      title: Text('Use ${_possible * _wallet!.coinsPerRupee} coins'),
+                      subtitle: Text('Save ${rupees(_possible)} on this order'),
+                      value: _useCoins,
+                      onChanged: (v) => setState(() => _useCoins = v),
                     ),
-                  CartSummary(cart, discount: _discount),
-                  const SectionTitle('Payment'),
-                  PaymentChoice(online: _online, onChanged: (v) => setState(() => _online = v)),
-                ]),
+                  ),
+                CartSummary(cart, discount: _discount),
+                const SectionTitle('Payment'),
+                PaymentChoice(online: _online, onChanged: (v) => setState(() => _online = v)),
+              ],
+            ),
       bottomNavigationBar: addresses == null || _error != null
           ? null
           : SafeArea(
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: BusyButton(label: missing ?? '${_online ? 'Pay' : 'Place order'} · ${rupees(cart.total - _discount)}', onPressed: missing == null ? _place : null),
+                child: BusyButton(
+                  label: missing ?? '${_online ? 'Pay' : 'Place order'} · ${rupees(cart.total - _discount)}',
+                  onPressed: missing == null ? _place : null,
+                ),
               ),
             ),
     );
@@ -251,44 +268,78 @@ class DonateCard extends StatelessWidget {
     final on = pieces > 0;
     return Card(
       color: on ? const Color(0xFFEFF8F2) : null,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: on ? const Color(0xFFB7E2C6) : hairline)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: on ? const Color(0xFFB7E2C6) : hairline),
+      ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            const Icon(Icons.volunteer_activism_rounded, color: green, size: 28),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Donate old clothes', style: TextStyle(fontWeight: FontWeight.w800, color: ink, fontSize: 15)),
-                Text(
-                  coinsPerPiece > 0
-                      ? 'We collect them with this pickup and pass them on to people who need them. Get $coinsPerPiece coins a piece.'
-                      : 'We collect them with this pickup and pass them on to people who need them.',
-                  style: const TextStyle(color: muted, fontSize: 12.5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.volunteer_activism_rounded, color: green, size: 28),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Donate old clothes',
+                        style: TextStyle(fontWeight: FontWeight.w800, color: ink, fontSize: 15),
+                      ),
+                      Text(
+                        coinsPerPiece > 0
+                            ? 'We collect them with this pickup and pass them on to people who need them. Get $coinsPerPiece coins a piece.'
+                            : 'We collect them with this pickup and pass them on to people who need them.',
+                        style: const TextStyle(color: muted, fontSize: 12.5),
+                      ),
+                    ],
+                  ),
                 ),
-              ]),
+                Switch(value: on, activeTrackColor: green, onChanged: (v) => onChanged(v ? 1 : 0)),
+              ],
             ),
-            Switch(value: on, activeTrackColor: green, onChanged: (v) => onChanged(v ? 1 : 0)),
-          ]),
-          if (on) ...[
-            const SizedBox(height: 6),
-            Row(children: [
-              const SizedBox(width: 40),
-              const Expanded(child: Text('Pieces to donate', style: TextStyle(color: ink, fontWeight: FontWeight.w600))),
-              IconButton.outlined(tooltip: 'One less', onPressed: () => onChanged(pieces - 1), icon: const Icon(Icons.remove_rounded, size: 18)),
-              SizedBox(width: 36, child: Text('$pieces', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: ink))),
-              IconButton.outlined(tooltip: 'One more', onPressed: pieces < most ? () => onChanged(pieces + 1) : null, icon: const Icon(Icons.add_rounded, size: 18)),
-            ]),
-            Padding(
-              padding: const EdgeInsets.only(left: 40, top: 2),
-              child: Text(
-                coinsPerPiece > 0 ? 'Keep them in a separate bag. You get ${pieces * coinsPerPiece} coins once the laundry collects them.' : 'Keep them in a separate bag for the laundry.',
-                style: const TextStyle(color: green, fontSize: 12.5, fontWeight: FontWeight.w600),
+            if (on) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  const SizedBox(width: 40),
+                  const Expanded(
+                    child: Text(
+                      'Pieces to donate',
+                      style: TextStyle(color: ink, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  IconButton.outlined(tooltip: 'One less', onPressed: () => onChanged(pieces - 1), icon: const Icon(Icons.remove_rounded, size: 18)),
+                  SizedBox(
+                    width: 36,
+                    child: Text(
+                      '$pieces',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: ink),
+                    ),
+                  ),
+                  IconButton.outlined(
+                    tooltip: 'One more',
+                    onPressed: pieces < most ? () => onChanged(pieces + 1) : null,
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                  ),
+                ],
               ),
-            ),
+              Padding(
+                padding: const EdgeInsets.only(left: 40, top: 2),
+                child: Text(
+                  coinsPerPiece > 0
+                      ? 'Keep them in a separate bag. You get ${pieces * coinsPerPiece} coins once the laundry collects them.'
+                      : 'Keep them in a separate bag for the laundry.',
+                  style: const TextStyle(color: green, fontSize: 12.5, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
           ],
-        ]),
+        ),
       ),
     );
   }
@@ -304,26 +355,29 @@ class PickupModePicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final open = times.now != null;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SegmentedButton<bool>(
-        expandedInsets: EdgeInsets.zero,
-        segments: [
-          ButtonSegment(value: true, icon: const Icon(Icons.bolt_rounded), label: const Text('Book now'), enabled: open),
-          const ButtonSegment(value: false, icon: Icon(Icons.event_outlined), label: Text('Schedule')),
-        ],
-        selected: {now},
-        onSelectionChanged: (s) => onChanged(s.first),
-      ),
-      const SizedBox(height: 8),
-      Text(
-        !open
-            ? 'Book now is open from ${times.nowHours}. Choose a pickup time for now.'
-            : now
-                ? 'We pick up within about ${times.nowMinutes} minutes, by ${DateFormat('h:mm a').format(times.now!.to)}.'
-                : 'Or book now, and we pick up within about ${times.nowMinutes} minutes.',
-        style: const TextStyle(color: muted),
-      ),
-    ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SegmentedButton<bool>(
+          expandedInsets: EdgeInsets.zero,
+          segments: [
+            ButtonSegment(value: true, icon: const Icon(Icons.bolt_rounded), label: const Text('Book now'), enabled: open),
+            const ButtonSegment(value: false, icon: Icon(Icons.event_outlined), label: Text('Schedule')),
+          ],
+          selected: {now},
+          onSelectionChanged: (s) => onChanged(s.first),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          !open
+              ? 'Book now is open from ${times.nowHours}. Choose a pickup time for now.'
+              : now
+              ? 'We pick up within about ${times.nowMinutes} minutes, by ${DateFormat('h:mm a').format(times.now!.to)}.'
+              : 'Or book now, and we pick up within about ${times.nowMinutes} minutes.',
+          style: const TextStyle(color: muted),
+        ),
+      ],
+    );
   }
 }
 
@@ -345,9 +399,11 @@ class PreferencePicker extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 4, children: [
-        for (final p in options) FilterChip(label: Text(p), selected: selected.contains(p), onSelected: (on) => _toggle(p, on)),
-      ]);
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 4,
+    children: [for (final p in options) FilterChip(label: Text(p), selected: selected.contains(p), onSelected: (on) => _toggle(p, on))],
+  );
 }
 
 class SlotPicker extends StatefulWidget {
@@ -367,35 +423,43 @@ class _SlotPickerState extends State<SlotPicker> {
   Widget build(BuildContext context) {
     if (widget.slots.isEmpty) return const Text('No times available.', style: TextStyle(color: muted));
     final days = {for (final s in widget.slots) s.day};
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SizedBox(
-        height: 48,
-        child: ListView(scrollDirection: Axis.horizontal, children: [
-          for (final d in days)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(label: Text(DateFormat('EEE d MMM').format(d)), selected: d == _day, onSelected: (_) => setState(() => _day = d)),
-            ),
-        ]),
-      ),
-      const SizedBox(height: 4),
-      Wrap(spacing: 8, runSpacing: 4, children: [
-        for (final s in widget.slots)
-          if (s.day == _day)
-            ChoiceChip(
-              label: Text(s.time),
-              selected: s.from == widget.selected?.from,
-              selectedColor: brandYellow,
-              onSelected: (_) => widget.onSelected(s),
-            ),
-      ]),
-    ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: 48,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              for (final d in days)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(label: Text(DateFormat('EEE d MMM').format(d)), selected: d == _day, onSelected: (_) => setState(() => _day = d)),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final s in widget.slots)
+              if (s.day == _day)
+                ChoiceChip(label: Text(s.time), selected: s.from == widget.selected?.from, selectedColor: brandYellow, onSelected: (_) => widget.onSelected(s)),
+          ],
+        ),
+      ],
+    );
   }
 }
 
 /// Pops the saved [Address].
 class AddressForm extends StatefulWidget {
-  const AddressForm({super.key});
+  const AddressForm({super.key, this.editing});
+
+  /// The address being changed; null for a new one.
+  final Address? editing;
 
   @override
   State<AddressForm> createState() => _AddressFormState();
@@ -404,10 +468,27 @@ class AddressForm extends StatefulWidget {
 class _AddressFormState extends State<AddressForm> {
   final _form = GlobalKey<FormState>();
   late final _fields = {
-    for (final key in ['street', 'landmark', 'city', 'state', 'pincode', 'contactPhone'])
-      key: TextEditingController(text: key == 'contactPhone' ? session.account?.phone : null),
+    for (final key in ['street', 'landmark', 'city', 'state', 'pincode', 'contactPhone']) key: TextEditingController(text: _start(key)),
   };
-  String _label = 'Home';
+  late String _label = switch (widget.editing?.label) {
+    null => 'Home',
+    final l when const {'Home', 'Work', 'Other'}.contains(l) => l,
+    _ => 'Other',
+  };
+
+  String? _start(String key) {
+    final a = widget.editing;
+    if (a == null) return key == 'contactPhone' ? session.account?.phone : null;
+    return switch (key) {
+      'street' => a.street,
+      'landmark' => a.landmark,
+      'city' => a.city,
+      'state' => a.state,
+      'pincode' => a.pincode,
+      _ => a.phone,
+    };
+  }
+
   bool _locating = false;
 
   @override
@@ -441,64 +522,68 @@ class _AddressFormState extends State<AddressForm> {
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
-    final address = Address.fromJson(await api.post('addresses', {
-      for (final MapEntry(:key, :value) in _fields.entries) key: value.text.trim(),
-      'label': _label,
-    }));
+    final address = Address.fromJson(
+      await api.post(widget.editing == null ? 'addresses' : 'addresses/${widget.editing!.id}', {
+        for (final MapEntry(:key, :value) in _fields.entries) key: value.text.trim(),
+        'label': _label,
+      }),
+    );
     if (mounted) Navigator.pop(context, address);
   }
 
   Widget _field(String key, String label, {bool optional = false, TextInputType? type, Iterable<String>? hints}) => Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: TextFormField(
-          controller: _fields[key],
-          decoration: InputDecoration(labelText: optional ? '$label (optional)' : label),
-          keyboardType: type,
-          autofillHints: hints,
-          textCapitalization: TextCapitalization.words,
-          textInputAction: TextInputAction.next,
-          validator: (v) => !optional && (v ?? '').trim().isEmpty ? 'Required' : null,
-        ),
-      );
+    padding: const EdgeInsets.only(bottom: 14),
+    child: TextFormField(
+      controller: _fields[key],
+      decoration: InputDecoration(labelText: optional ? '$label (optional)' : label),
+      keyboardType: type,
+      autofillHints: hints,
+      textCapitalization: TextCapitalization.words,
+      textInputAction: TextInputAction.next,
+      validator: (v) => !optional && (v ?? '').trim().isEmpty ? 'Required' : null,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('New address')),
+      appBar: AppBar(title: Text(widget.editing == null ? 'New address' : 'Edit address')),
       body: Form(
         key: _form,
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
-          child: Column(children: [
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'Home', label: Text('Home')),
-                ButtonSegment(value: 'Work', label: Text('Work')),
-                ButtonSegment(value: 'Other', label: Text('Other')),
-              ],
-              selected: {_label},
-              onSelectionChanged: (s) => setState(() => _label = s.first),
-            ),
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _locating ? null : _useLocation,
-                icon: _locating
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.my_location_rounded),
-                label: Text(_locating ? 'Finding you…' : 'Use my current location'),
+          child: Column(
+            children: [
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'Home', label: Text('Home')),
+                  ButtonSegment(value: 'Work', label: Text('Work')),
+                  ButtonSegment(value: 'Other', label: Text('Other')),
+                ],
+                selected: {_label},
+                onSelectionChanged: (s) => setState(() => _label = s.first),
               ),
-            ),
-            const SizedBox(height: 16),
-            _field('street', 'House no. and street', hints: const [AutofillHints.streetAddressLine1]),
-            _field('landmark', 'Landmark', optional: true),
-            _field('city', 'City', hints: const [AutofillHints.addressCity]),
-            _field('state', 'State', hints: const [AutofillHints.addressState]),
-            _field('pincode', 'PIN code', type: TextInputType.number, hints: const [AutofillHints.postalCode]),
-            _field('contactPhone', 'Phone for pickup', type: TextInputType.phone),
-            BusyButton(label: 'Save address', onPressed: _save),
-          ]),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _locating ? null : _useLocation,
+                  icon: _locating
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.my_location_rounded),
+                  label: Text(_locating ? 'Finding you…' : 'Use my current location'),
+                ),
+              ),
+              const SizedBox(height: 16),
+              _field('street', 'House no. and street', hints: const [AutofillHints.streetAddressLine1]),
+              _field('landmark', 'Landmark', optional: true),
+              _field('city', 'City', hints: const [AutofillHints.addressCity]),
+              _field('state', 'State', hints: const [AutofillHints.addressState]),
+              _field('pincode', 'PIN code', type: TextInputType.number, hints: const [AutofillHints.postalCode]),
+              _field('contactPhone', 'Phone for pickup', type: TextInputType.phone),
+              BusyButton(label: 'Save address', onPressed: _save),
+            ],
+          ),
         ),
       ),
     );
@@ -545,46 +630,65 @@ class PaymentChoice extends StatelessWidget {
                 border: Border.all(color: on ? const Color(0x40FFFFFF) : hairline),
                 boxShadow: on ? const [BoxShadow(color: Color(0x330B3C42), blurRadius: 14, offset: Offset(0, 6))] : null,
               ),
-              child: Row(children: [
-                Icon(icon, color: on ? brandYellow : midnight, size: 26),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(title, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: on ? Colors.white : ink)),
-                    const SizedBox(height: 2),
-                    Text(text, style: TextStyle(fontSize: 12.5, color: on ? const Color(0xCCFFFFFF) : muted)),
-                  ]),
-                ),
-                Icon(on ? Icons.check_circle_rounded : Icons.radio_button_off_rounded, color: on ? brandYellow : muted),
-              ]),
+              child: Row(
+                children: [
+                  Icon(icon, color: on ? brandYellow : midnight, size: 26),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: on ? Colors.white : ink),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(text, style: TextStyle(fontSize: 12.5, color: on ? const Color(0xCCFFFFFF) : muted)),
+                      ],
+                    ),
+                  ),
+                  Icon(on ? Icons.check_circle_rounded : Icons.radio_button_off_rounded, color: on ? brandYellow : muted),
+                ],
+              ),
             ),
           ),
         ),
       );
     }
 
-    return Column(children: [
-      option(false, Icons.payments_outlined, 'Cash on delivery', 'Pay when your clothes come back. We count them with you at pickup.'),
-      option(true, Icons.credit_card_rounded, 'Pay online', 'UPI, card or net banking on Razorpay. Test mode: no real money is taken.'),
-    ]);
+    return Column(
+      children: [
+        option(false, Icons.payments_outlined, 'Cash on delivery', 'Pay when your clothes come back. We count them with you at pickup.'),
+        option(true, Icons.credit_card_rounded, 'Pay online', 'UPI, card or net banking on Razorpay. Test mode: no real money is taken.'),
+      ],
+    );
   }
 }
 
 /// The address at a point, from OpenStreetMap, to fill the form. Null when it can't be found.
 Future<Map<String, String>?> addressAt(double lat, double lng) async {
   try {
-    final response = await http.get(
-      Uri.parse('https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&lat=$lat&lon=$lng'),
-      headers: {'User-Agent': 'eLaundrySewa app', 'Accept-Language': 'en'},
-    ).timeout(const Duration(seconds: 12));
+    final response = await http
+        .get(
+          Uri.parse('https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&lat=$lat&lon=$lng'),
+          headers: {'User-Agent': 'eLaundrySewa app', 'Accept-Language': 'en'},
+        )
+        .timeout(const Duration(seconds: 12));
     if (response.statusCode != 200) return null;
     final a = (jsonDecode(response.body) as Map<String, dynamic>)['address'] as Map<String, dynamic>?;
     if (a == null) return null;
-    String join(List<String> keys) => [for (final k in keys) if (a[k] is String) a[k] as String].join(', ');
+    String join(List<String> keys) => [
+      for (final k in keys)
+        if (a[k] is String) a[k] as String,
+    ].join(', ');
     return {
       'street': join(['house_number', 'building', 'road', 'neighbourhood', 'suburb']),
       'landmark': join(['amenity', 'shop']),
-      'city': join(['city']).isNotEmpty ? join(['city']) : join(['town']).isNotEmpty ? join(['town']) : join(['village', 'county']),
+      'city': join(['city']).isNotEmpty
+          ? join(['city'])
+          : join(['town']).isNotEmpty
+          ? join(['town'])
+          : join(['village', 'county']),
       'state': join(['state']),
       'pincode': join(['postcode']).replaceAll(' ', ''),
     };

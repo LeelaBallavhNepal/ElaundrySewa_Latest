@@ -3,6 +3,7 @@ import 'package:elaundry_sewa/prices.dart';
 import 'package:elaundry_sewa/screens/cart_bar.dart';
 import 'package:elaundry_sewa/screens/deals.dart';
 import 'package:elaundry_sewa/screens/landing.dart';
+import 'package:elaundry_sewa/splash.dart';
 import 'package:elaundry_sewa/state.dart';
 import 'package:elaundry_sewa/ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -24,6 +25,33 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.bySemanticsLabel('Loading'), findsOneWidget);
     expect(find.text('Doorstep laundry, done right'), findsOneWidget);
+  });
+
+  testWidgets('the splash covers the app until it has loaded and played its intro, then goes', (tester) async {
+    phone(tester);
+    Widget app(bool ready) => SplashGate(
+      ready: ready,
+      child: MaterialApp(home: Scaffold(body: Text(ready ? 'Home' : 'Starting'))),
+    );
+    await tester.pumpWidget(app(false));
+    expect(find.byType(BrandLoader), findsOneWidget);
+    expect(find.bySemanticsLabel('Loading'), findsOneWidget);
+    await tester.pumpWidget(app(true));
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(find.byType(BrandLoader), findsOneWidget, reason: 'it stays for the whole intro');
+    await tester.pump(const Duration(milliseconds: 1000));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(BrandLoader), findsNothing);
+    expect(find.text('Home'), findsOneWidget);
+  });
+
+  testWidgets('when the app cannot start it says why and can try again', (tester) async {
+    phone(tester);
+    var tries = 0;
+    await tester.pumpWidget(MaterialApp(theme: appTheme(), home: StartupProblem(message: "Can't reach eLaundrySewa.", onRetry: () => tries++)));
+    expect(find.text("Can't reach eLaundrySewa."), findsOneWidget);
+    await tester.tap(find.text('Try again'));
+    expect(tries, 1);
   });
 
   testWidgets('the landing page leads to sign up, sign in and partner sign up', (tester) async {

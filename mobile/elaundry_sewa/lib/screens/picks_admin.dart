@@ -65,7 +65,7 @@ class _PicksAdminScreenState extends State<PicksAdminScreen> {
       appBar: AppBar(title: const Text('Shopping picks and ads')),
       body: SafeArea(
         child: s == null
-            ? Center(child: _error == null ? const CircularProgressIndicator() : Text(_error!))
+            ? (_error == null ? const PageLoader() : Center(child: Text(_error!)))
             : ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 children: [

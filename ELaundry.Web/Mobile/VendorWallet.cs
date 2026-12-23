@@ -11,55 +11,83 @@ using static ELaundry.Web.Data.Enums;
 namespace ELaundry.Web.Mobile
 {
     /// <summary>What a laundry's wallet allows right now.</summary>
-    public record WalletState(bool On, decimal Balance, decimal Fee)
+    /// <param name="Fee">The least one order costs the laundry: the platform fee plus its own fee. A margin adds to it.</param>
+    /// <param name="Need">Set when an order was refused: what that order needed.</param>
+    public record WalletState(bool On, decimal Balance, decimal Fee, decimal? Need = null)
     {
         /// <summary>A laundry gets new orders only while it can pay the fee for one.</summary>
         public bool CanTakeOrders => !On || Balance >= Fee;
         public int? OrdersLeft => On && Fee > 0 ? (int)Math.Floor(Balance / Fee) : null;
-        public string LowMessage => $"Your fee wallet has {Rupees(Balance)}. Each order costs {Rupees(Fee)}. Top up or use your coins to get new orders.";
+        public string LowMessage => Need is decimal need && need > Fee
+            ? $"Your fee wallet has {Rupees(Balance)}. This order needs {Rupees(need)} (fees and margin). Top up or use your coins to take it."
+            : $"Your fee wallet has {Rupees(Balance)}. Each order costs {Rupees(Fee)}. Top up or use your coins to get new orders.";
         public static string Rupees(decimal v) => "₹" + v.ToString(v == Math.Floor(v) ? "0" : "0.00");
     }
 
+    /// <summary>One amount an order takes from the wallet. <paramref name="Key"/> + the order id is the entry's id.</summary>
+    public record WalletCharge(string Key, decimal Amount, WalletKind Kind);
+
     /// <summary>
-    /// The laundry's prepaid wallet for the platform fee. App orders are paid to the laundry in cash, fee included,
-    /// so the fee is taken from the wallet when the laundry takes the order. Orders paid online already went to the
-    /// platform, so they cost the wallet nothing.
+    /// The laundry's prepaid wallet. A cash order is paid to the laundry, so what it owes for the order comes from the
+    /// wallet when it takes the order: the customer's platform fee, its own laundry fee and the platform's margin.
+    /// Orders paid online already went to the platform, which keeps those before paying the laundry its share.
     /// </summary>
     public static class VendorWallet
     {
+        /// <summary>The wallet entries an order can make, and the ids of their returns.</summary>
+        private static readonly (string Key, string Back)[] OrderCharges = [("fee", "feeback"), ("vfee", "vfeeback"), ("margin", "marginback")];
+
         public static async Task<VendorWalletSettings> Settings(ApplicationDbContext db) =>
             await db.VendorWalletSettings.AsNoTracking().SingleOrDefaultAsync() ?? new VendorWalletSettings();
 
         public static async Task<decimal> Balance(ApplicationDbContext db, string laundryId) =>
             await db.WalletEntries.Where(e => e.LaundryId == laundryId).SumAsync(e => (decimal?)e.Amount) ?? 0;
 
-        public static async Task<WalletState> State(ApplicationDbContext db, MobileOptions options, string laundryId) =>
-            new((await Settings(db)).IsOn, await Balance(db, laundryId), (decimal)(await db.CurrentSettings(options)).PlatformFee);
+        public static async Task<WalletState> State(ApplicationDbContext db, MobileOptions options, string laundryId)
+        {
+            var fees = await db.CurrentSettings(options);
+            return new((await Settings(db)).IsOn, await Balance(db, laundryId), (decimal)(fees.PlatformFee + fees.VendorFee));
+        }
 
-        /// <summary>The fee this order costs the laundry: app orders only, which are paid to the laundry in cash.</summary>
-        public static decimal FeeFor(Orders order) => AppPayments.IsCash(order.PaymentMethod) ? (decimal)order.PlatformFee : 0;
+        /// <summary>What a cash order costs the laundry's wallet. Online orders cost it nothing.</summary>
+        public static WalletCharge[] ChargesFor(Orders order, double vendorFee, double marginPercent)
+        {
+            if (!AppPayments.IsCash(order.PaymentMethod)) return [];
+            var margin = OrderMoney.Of(order.Amount + order.Discount, order.PlatformFee, order.DeliveryFee, marginPercent, vendorFee).Margin;
+            return
+            [
+                new("fee", (decimal)order.PlatformFee, WalletKind.OrderFee),
+                new("vfee", (decimal)vendorFee, WalletKind.LaundryFee),
+                new("margin", (decimal)margin, WalletKind.MarginTaken),
+            ];
+        }
 
         /// <summary>
-        /// Takes the fee for an order if the wallet can pay it, under the same lock as coins so two orders at once can't
+        /// Takes what an order costs if the wallet can pay it all, under the same lock as coins so two orders at once can't
         /// both use the last rupees. Needs an open transaction; the caller saves. False means the wallet is too low.
         /// </summary>
-        public static async Task<(bool Ok, WalletState State)> Charge(ApplicationDbContext db, MobileOptions options, string laundryId, Guid orderId, decimal fee)
+        public static async Task<(bool Ok, WalletState State)> Charge(ApplicationDbContext db, MobileOptions options, string laundryId, Guid orderId, IReadOnlyList<WalletCharge> charges)
         {
             var settings = await Settings(db);
             if (!settings.IsOn) return (true, new WalletState(false, 0, 0));
             await Rewards.Lock(db, laundryId);
             var state = await State(db, options, laundryId);
-            if (state.Balance < Math.Max(fee, state.Fee)) return (false, state);
-            if (fee > 0) Add(db, $"fee:{orderId}", laundryId, -fee, WalletKind.OrderFee, orderId);
+            var total = charges.Sum(c => Math.Max(0, c.Amount));
+            if (state.Balance < Math.Max(total, state.Fee)) return (false, state with { Need = total });
+            foreach (var c in charges.Where(c => c.Amount > 0))
+                Add(db, $"{c.Key}:{orderId}", laundryId, -Math.Round(c.Amount, 2), c.Kind, orderId);
             return (true, state);
         }
 
-        /// <summary>Gives the fee back once when an order the laundry took is cancelled. The caller saves.</summary>
+        /// <summary>Gives back, once, what the wallet paid for an order the laundry took and that was then cancelled. The caller saves.</summary>
         public static async Task ReturnFee(ApplicationDbContext db, Guid orderId)
         {
-            var fee = await db.WalletEntries.AsNoTracking().SingleOrDefaultAsync(e => e.Id == $"fee:{orderId}");
-            if (fee != null && !await db.WalletEntries.AnyAsync(e => e.Id == $"feeback:{orderId}"))
-                Add(db, $"feeback:{orderId}", fee.LaundryId, -fee.Amount, WalletKind.FeeReturned, orderId);
+            foreach (var (key, back) in OrderCharges)
+            {
+                var paid = await db.WalletEntries.AsNoTracking().SingleOrDefaultAsync(e => e.Id == $"{key}:{orderId}");
+                if (paid != null && !await db.WalletEntries.AnyAsync(e => e.Id == $"{back}:{orderId}"))
+                    Add(db, $"{back}:{orderId}", paid.LaundryId, -paid.Amount, WalletKind.FeeReturned, orderId);
+            }
         }
 
         /// <summary>
@@ -146,7 +174,8 @@ namespace ELaundry.Web.Mobile
                 month = new
                 {
                     earnedOnline = thisMonth.GetValueOrDefault(WalletKind.OnlineEarning),
-                    fees = -(thisMonth.GetValueOrDefault(WalletKind.OrderFee) + thisMonth.GetValueOrDefault(WalletKind.FeeReturned)),
+                    fees = -(thisMonth.GetValueOrDefault(WalletKind.OrderFee) + thisMonth.GetValueOrDefault(WalletKind.LaundryFee) + thisMonth.GetValueOrDefault(WalletKind.MarginTaken)
+                        + thisMonth.GetValueOrDefault(WalletKind.FeeReturned)),
                     withdrawn = -(thisMonth.GetValueOrDefault(WalletKind.Withdrawal) + thisMonth.GetValueOrDefault(WalletKind.WithdrawalReturned)),
                 },
                 balance = state.Balance,
@@ -427,7 +456,7 @@ namespace ELaundry.Web.Mobile
                 fee = (await _db.CurrentSettings(_options)).PlatformFee,
                 // Money laundries have paid in and not used yet.
                 held = await _db.WalletEntries.SumAsync(e => (decimal?)e.Amount) ?? 0,
-                feesThisMonth = -(await _db.WalletEntries.Where(e => e.At >= month && (e.Kind == WalletKind.OrderFee || e.Kind == WalletKind.FeeReturned))
+                feesThisMonth = -(await _db.WalletEntries.Where(e => e.At >= month && (e.Kind == WalletKind.OrderFee || e.Kind == WalletKind.LaundryFee || e.Kind == WalletKind.MarginTaken || e.Kind == WalletKind.FeeReturned))
                     .SumAsync(e => (decimal?)e.Amount) ?? 0),
                 routeOn = RouteTransfers.IsOn(_config),
             });
@@ -597,7 +626,7 @@ namespace ELaundry.Web.Mobile
             var paymentId = await db.OrderDetail.Where(d => d.OrderDetailId == id && d.IsSuccess && d.PaymentId != null)
                 .OrderByDescending(d => d.CreatedDate).Select(d => d.PaymentId).FirstOrDefaultAsync();
             if (paymentId == null || await db.RouteTransfers.AnyAsync(t => t.OrderId == orderId)) return;
-            var share = OrderMoney.Of(order.Amount + order.Discount, order.PlatformFee, order.DeliveryFee, order.MarginPercent).Earnings;
+            var share = OrderMoney.Of(order).Earnings;
             if (share <= 0) return;
             // Without a Route account the share goes into the laundry's wallet, to withdraw to its bank or UPI.
             if (await db.Shops.Where(s => s.LaundryId == order.ServicerId).Select(s => s.RouteAccountId).SingleOrDefaultAsync() == null)

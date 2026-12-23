@@ -14,6 +14,8 @@ namespace ELaundry.Web.Mobile
     {
         public double PlatformFee { get; set; } = 3;
         public double DeliveryFee { get; set; } = 100;
+        /// <summary>Rupees each laundry pays per order, on top of the customer's platform fee. 0 means off.</summary>
+        public double VendorFee { get; set; }
         public int TurnaroundHours { get; set; } = 48;
         public bool AutoConfirmEmail { get; set; }
         /// <summary>"Book now" asks for a pickup within this many minutes.</summary>
@@ -27,7 +29,7 @@ namespace ELaundry.Web.Mobile
     {
         public static async Task<PlatformSettings> CurrentSettings(this ApplicationDbContext db, MobileOptions defaults) =>
             await db.PlatformSettings.AsNoTracking().SingleOrDefaultAsync()
-            ?? new PlatformSettings { PlatformFee = defaults.PlatformFee, DeliveryFee = defaults.DeliveryFee };
+            ?? new PlatformSettings { PlatformFee = defaults.PlatformFee, DeliveryFee = defaults.DeliveryFee, VendorFee = defaults.VendorFee };
     }
 
     public static class MobileSetup

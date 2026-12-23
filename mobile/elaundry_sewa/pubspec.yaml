@@ -78,6 +78,7 @@ flutter:
   assets:
     - assets/logo.png
     - assets/logo-on-dark.png
+    - assets/wordmark-on-dark.png
     - assets/art/
     - assets/ui/branding/
     - assets/ui/garments/

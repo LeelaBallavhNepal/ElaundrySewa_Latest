@@ -10,6 +10,8 @@ namespace ELaundry.Web.Data
         public double DeliveryFee { get; set; }
         /// <summary>Optional share of the clothes amount kept by the platform. 0 means off.</summary>
         public double MarginPercent { get; set; }
+        /// <summary>Rupees the laundry pays for each order it takes, on top of the customer's platform fee. 0 means off.</summary>
+        public double VendorFee { get; set; }
         public DateTime? UpdatedOn { get; set; }
         [MaxLength(450)]
         public string? UpdatedBy { get; set; }

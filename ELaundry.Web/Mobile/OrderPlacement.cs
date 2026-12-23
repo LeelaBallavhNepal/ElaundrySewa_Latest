@@ -99,7 +99,7 @@ namespace ELaundry.Web.Mobile
         }
 
         /// <summary>Clothes handed in at the shop: the laundry already has them, and the customer collects them there.</summary>
-        public static async Task<Placed> PlaceAtCounter(ApplicationDbContext db, MobileOptions options, CounterOrderRequest input, string customerId, string laundryId, double marginPercent)
+        public static async Task<Placed> PlaceAtCounter(ApplicationDbContext db, MobileOptions options, CounterOrderRequest input, string customerId, string laundryId)
         {
             if (input.Id == Guid.Empty) return new Placed(Error: "The order id is missing.");
             var ready = ReadySlots().SingleOrDefault(s => s.From == input.ReadyFrom);
@@ -110,8 +110,10 @@ namespace ELaundry.Web.Mobile
             if (problem != null) return problem;
             if (Differs(input.ExpectedTotal, amount)) return PricesChanged;
 
-            // Counter orders are paid in cash at the shop too, so the fee comes from the wallet.
-            var (paid, wallet) = await VendorWallet.Charge(db, options, laundryId, input.Id, (decimal)fees.PlatformFee);
+            // Counter orders are paid in cash at the shop too, so the fees come from the wallet. No margin: a walk-in is
+            // the laundry's own customer, not one the app brought.
+            var (paid, wallet) = await VendorWallet.Charge(db, options, laundryId, input.Id,
+                [new("fee", (decimal)fees.PlatformFee, WalletKind.OrderFee), new("vfee", (decimal)fees.VendorFee, WalletKind.LaundryFee)]);
             if (!paid) return new Placed(Error: wallet.LowMessage, Status: 409, Code: "wallet-low");
 
             var now = DateTime.Now;
@@ -126,7 +128,7 @@ namespace ELaundry.Web.Mobile
                 Items = items,
                 Amount = amount,
                 PlatformFee = fees.PlatformFee,
-                MarginPercent = marginPercent,
+                VendorFee = fees.VendorFee,
                 OrderedOn = now,
                 LastUpdatedOn = now,
                 OrderStatus = OrderStatus.PickedUp,

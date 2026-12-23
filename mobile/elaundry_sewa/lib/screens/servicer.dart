@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../job_alerts.dart';
@@ -11,6 +12,7 @@ import '../models.dart';
 import '../push.dart';
 import '../state.dart';
 import '../ui.dart';
+import 'my_orders.dart' show OrderStages, OrderThumb;
 import 'account.dart';
 import 'counter.dart';
 import 'dashboard.dart';
@@ -37,7 +39,7 @@ class _ServicerHomeState extends State<ServicerHome> {
   final _fab = ScrollHider();
   bool _alerting = false;
   final _subs = <StreamSubscription<dynamic>>[];
-  static const _titles = ['Home', 'New jobs', 'My jobs', 'My shop'];
+  static const _titles = ['Home', 'New jobs', 'My jobs', 'My shop', 'Account'];
 
   /// New orders are noticed while the app is open, and pushed to the phone when it is closed.
   void _startAlerts() {
@@ -45,9 +47,11 @@ class _ServicerHomeState extends State<ServicerHome> {
     _alerting = true;
     _subs
       ..add(jobAlerts.arrived.listen(_arrived))
-      ..add(jobAlerts.openNewRequests.listen((_) {
-        if (mounted) _show(1);
-      }))
+      ..add(
+        jobAlerts.openNewRequests.listen((_) {
+          if (mounted) _show(1);
+        }),
+      )
       ..add(notes.opens.listen(_openNote));
     jobAlerts.start();
     notes.start();
@@ -96,11 +100,13 @@ class _ServicerHomeState extends State<ServicerHome> {
     final more = jobs.length > 1 ? ' and ${jobs.length - 1} more' : '';
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text('New order ${jobs.first.summary}$more'),
-        duration: const Duration(seconds: 8),
-        action: SnackBarAction(label: 'View', onPressed: () => _show(1)),
-      ));
+      ..showSnackBar(
+        SnackBar(
+          content: Text('New order ${jobs.first.summary}$more'),
+          duration: const Duration(seconds: 8),
+          action: SnackBarAction(label: 'View', onPressed: () => _show(1)),
+        ),
+      );
   }
 
   Future<void> _open(Order job, VoidCallback reload) async {
@@ -156,88 +162,100 @@ class _ServicerHomeState extends State<ServicerHome> {
     if (!session.account!.approved) return const _WaitingForApproval();
     if (!_alerting) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _startAlerts() : null);
     return Scaffold(
-      appBar: _tab == 4 ? null : AppBar(
-              // The dashboard's coloured zone starts under the title.
-              backgroundColor: _tab == 0 ? dashTop : null,
-              foregroundColor: _tab == 0 ? Colors.white : null,
-              titleTextStyle: _tab == 0 ? const TextStyle(fontFamily: brandFont, color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700) : null,
-              title: Text(_titles[_tab]),
-              actions: [
-                if (_tab == 2) IconButton(tooltip: 'Find a piece by its tag', icon: const Icon(Icons.qr_code_scanner_rounded), onPressed: _findByTag),
-                IconButton(
-                  tooltip: 'Reported problems',
-                  icon: const Icon(Icons.report_problem_outlined),
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProblemsListScreen(base: 'shop/problems'))),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 10),
-                  child: Transform.scale(
-                    scale: .85,
-                    child: NotificationBell(light: _tab == 0, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen(laundry: true)))),
-                  ),
-                ),
-              ],
+      appBar: PartnerAppBar(
+        title: _tab == 0 ? null : _titles[_tab],
+        actions: [
+          if (_tab == 2) IconButton(tooltip: 'Find a piece by its tag', icon: const Icon(Icons.qr_code_scanner_rounded), onPressed: _findByTag),
+          IconButton(
+            tooltip: 'Reported problems',
+            icon: const Icon(Icons.report_problem_outlined),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProblemsListScreen(base: 'shop/problems'))),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Transform.scale(
+              scale: .85,
+              child: NotificationBell(
+                light: true,
+                plain: true,
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen(laundry: true))),
+              ),
             ),
-      floatingActionButton: _tab != 1 && _tab != 2 ? null : _fab.hide(FloatingActionButton.extended(onPressed: _walkIn, icon: const Icon(Icons.add_rounded), label: const Text('Walk-in order'))),
+          ),
+        ],
+      ),
+      floatingActionButton: _tab != 1 && _tab != 2
+          ? null
+          : _fab.hide(FloatingActionButton.extended(onPressed: _walkIn, icon: const Icon(Icons.add_rounded), label: const Text('Walk-in order'))),
       body: SafeArea(
         child: _fab.listen(switch (_tab) {
           0 => LaundryDashboard(
-              key: ValueKey(_loads),
-              openNew: () => _show(1),
-              openJobs: () => setState(() {
-                _tab = 2;
-                _finished = false;
-              }),
-              openShop: () => setState(() => _tab = 3),
-              walkIn: _walkIn,
-              scanTag: _findByTag,
-            ),
+            key: ValueKey(_loads),
+            openNew: () => _show(1),
+            openJobs: () => setState(() {
+              _tab = 2;
+              _finished = false;
+            }),
+            openShop: () => setState(() => _tab = 3),
+            walkIn: _walkIn,
+            scanTag: _findByTag,
+          ),
           3 => const ShopView(),
           4 => const AccountView(),
-          _ => Column(children: [
-            if (_tab == 1) LowWalletNotice(key: ValueKey(_loads)),
-            if (_tab == 2)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: SegmentedButton<bool>(
-                  expandedInsets: EdgeInsets.zero,
-                  segments: const [ButtonSegment(value: false, label: Text('Open')), ButtonSegment(value: true, label: Text('Finished'))],
-                  selected: {_finished},
-                  onSelectionChanged: (s) => setState(() => _finished = s.first),
+          _ => Column(
+            children: [
+              if (_tab == 1) LowWalletNotice(key: ValueKey(_loads)),
+              if (_tab == 2)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: TabSwitch(labels: const ['Open', 'Finished'], selected: _finished ? 1 : 0, onSelected: (i) => setState(() => _finished = i == 1)),
+                ),
+              Expanded(
+                child: LoadedList<Order>(
+                  key: ValueKey((_tab, _finished, _loads)),
+                  load: () => api.jobs(
+                    _tab == 1
+                        ? 'available'
+                        : _finished
+                        ? 'done'
+                        : 'mine',
+                  ),
+                  empty: EmptyNote(
+                    icon: Icons.local_laundry_service_outlined,
+                    title: _tab == 1
+                        ? 'No new jobs right now'
+                        : _finished
+                        ? 'No finished jobs yet'
+                        : 'You have no open jobs',
+                    detail: _tab == 1 ? 'New orders show up here by themselves.' : 'Pull down to refresh.',
+                  ),
+                  itemBuilder: (context, job, reload) => _tab == 1
+                      ? JobCard(
+                          job: job,
+                          fresh: true,
+                          footer: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              BusyButton(label: 'Accept job', icon: Icons.check_circle_outline_rounded, onPressed: () => _accept(job)),
+                              if (job.canDecline)
+                                Center(
+                                  child: TextButton(onPressed: () => _decline(job, reload), child: const Text('Decline')),
+                                ),
+                            ],
+                          ),
+                        )
+                      : JobCard(job: job, onTap: () => _open(job, reload)),
                 ),
               ),
-            Expanded(
-              child: LoadedList<Order>(
-                key: ValueKey((_tab, _finished, _loads)),
-                load: () => api.jobs(_tab == 1 ? 'available' : _finished ? 'done' : 'mine'),
-                empty: EmptyNote(
-                  icon: Icons.local_laundry_service_outlined,
-                  title: _tab == 1 ? 'No new jobs right now' : _finished ? 'No finished jobs yet' : 'You have no open jobs',
-                  detail: _tab == 1 ? 'New orders show up here by themselves.' : 'Pull down to refresh.',
-                ),
-                itemBuilder: (context, job, reload) => _tab == 1
-                    ? OrderCard(
-                        order: job,
-                        subtitle: job.area,
-                        onTap: null,
-                        footer: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('You earn ${rupees(job.earnings ?? 0)}', style: const TextStyle(color: ink, fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 10),
-                          BusyButton(label: 'Accept job', onPressed: () => _accept(job)),
-                          if (job.canDecline) Center(child: TextButton(onPressed: () => _decline(job, reload), child: const Text('Decline'))),
-                        ]),
-                      )
-                    : OrderCard(order: job, subtitle: job.customer, onTap: () => _open(job, reload)),
-              ),
-            ),
-          ]),
+            ],
+          ),
         }),
       ),
       bottomNavigationBar: ListenableBuilder(
         listenable: jobAlerts,
         builder: (context, _) => PillNavBar(
           selected: _tab,
-          background: _tab == 0 ? Colors.white : pageGrey,
+          background: pageGrey,
           dark: true,
           onSelected: _show,
           items: [
@@ -263,10 +281,12 @@ class _WaitingForApproval extends StatelessWidget {
         icon: Icons.hourglass_top_rounded,
         title: 'Waiting for approval',
         detail: 'We check every servicer before they can see customer orders.',
-        action: Column(children: [
-          BusyButton(label: 'Check again', onPressed: session.refresh),
-          TextButton(onPressed: session.signOut, child: const Text('Sign out')),
-        ]),
+        action: Column(
+          children: [
+            BusyButton(label: 'Check again', onPressed: session.refresh),
+            TextButton(onPressed: session.signOut, child: const Text('Sign out')),
+          ],
+        ),
       ),
     );
   }
@@ -303,7 +323,12 @@ class _JobScreenState extends State<JobScreen> {
     try {
       final invoice = await api.get('shop/orders/${_job.id}/invoice');
       if (mounted) {
-        await Navigator.push(context, MaterialPageRoute(builder: (_) => MessageScreen(title: 'Invoice ${invoice['number']}', message: invoice['message'])));
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => MessageScreen(title: 'Invoice ${invoice['number']}', message: invoice['message']),
+          ),
+        );
       }
     } on ApiException catch (e) {
       if (mounted) showMessage(context, e.message);
@@ -346,17 +371,28 @@ class _JobScreenState extends State<JobScreen> {
       );
       if (counted != true || !mounted) return;
       if (_job.donatePieces > 0) {
-        donated = await showDialog<int>(context: context, builder: (_) => _DonatedDialog(promised: _job.donatePieces));
+        donated = await showDialog<int>(
+          context: context,
+          builder: (_) => _DonatedDialog(promised: _job.donatePieces),
+        );
         if (donated == null) return;
       }
     } else if (_job.status == 'PickedUp' && _job.tags.isEmpty) {
       // Every piece gets a QR tag before it goes in the wash; the server refuses otherwise.
       return _needTags();
     } else if (_job.status == 'InDelivery') {
-      pin = await showDialog<String>(context: context, builder: (_) => _PinDialog(amount: _job.amount));
+      pin = await showDialog<String>(
+        context: context,
+        builder: (_) => _PinDialog(amount: _job.amount),
+      );
       if (pin == null) return;
     } else if (_job.atCounter && _job.status == 'Ready') {
-      final paid = await confirm(context, title: 'Collect ${rupees(_job.amount)}', text: 'Take the payment, then hand over all ${_job.pieces} pieces.', action: 'Handed over');
+      final paid = await confirm(
+        context,
+        title: 'Collect ${rupees(_job.amount)}',
+        text: 'Take the payment, then hand over all ${_job.pieces} pieces.',
+        action: 'Handed over',
+      );
       if (!paid) return;
     }
     Future<Order> send({bool skipScan = false}) async =>
@@ -386,86 +422,170 @@ class _JobScreenState extends State<JobScreen> {
 
   /// On a pickup or delivery trip: share the rider's place with the customer, or show that it is shared.
   Widget _trip(Order job) => ListenableBuilder(
-        listenable: liveShare,
-        builder: (context, _) {
-          final on = liveShare.sharing(job.id);
-          final pickup = job.status == 'ForPickup';
-          return Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-            decoration: BoxDecoration(
-              color: on ? const Color(0xFFEAF7EF) : Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: on ? const Color(0xFFB7E2C6) : hairline),
-            ),
-            child: Row(children: [
-              Icon(on ? Icons.share_location_rounded : Icons.two_wheeler_rounded, color: on ? const Color(0xFF1A8F4C) : deepGold, size: 28),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(on ? 'Sharing live location' : pickup ? 'Leaving for the pickup?' : 'Share your trip', style: const TextStyle(fontWeight: FontWeight.w800, color: ink, fontSize: 15)),
+    listenable: liveShare,
+    builder: (context, _) {
+      final on = liveShare.sharing(job.id);
+      final pickup = job.status == 'ForPickup';
+      return Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+        decoration: BoxDecoration(
+          color: on ? const Color(0xFFEAF7EF) : Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: on ? const Color(0xFFB7E2C6) : hairline),
+        ),
+        child: Row(
+          children: [
+            Icon(on ? Icons.share_location_rounded : Icons.two_wheeler_rounded, color: on ? const Color(0xFF1A8F4C) : deepGold, size: 28),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    on ? '${job.customer ?? 'The customer'} can follow you on the map until you ${pickup ? 'pick up' : 'deliver'}.' : 'The customer sees you on a map while this ${pickup ? 'pickup' : 'delivery'} lasts, and nothing after.',
+                    on
+                        ? 'Sharing live location'
+                        : pickup
+                        ? 'Leaving for the pickup?'
+                        : 'Share your trip',
+                    style: const TextStyle(fontWeight: FontWeight.w800, color: ink, fontSize: 15),
+                  ),
+                  Text(
+                    on
+                        ? '${job.customer ?? 'The customer'} can follow you on the map until you ${pickup ? 'pick up' : 'deliver'}.'
+                        : 'The customer sees you on a map while this ${pickup ? 'pickup' : 'delivery'} lasts, and nothing after.',
                     style: const TextStyle(color: muted, fontSize: 12.5),
                   ),
-                ]),
+                ],
               ),
-              const SizedBox(width: 8),
-              on
-                  ? TextButton(onPressed: liveShare.stop, child: const Text('Stop'))
-                  : FilledButton(
-                      style: FilledButton.styleFrom(minimumSize: const Size(64, 40), padding: const EdgeInsets.symmetric(horizontal: 14)),
-                      onPressed: () => _share(announce: pickup),
-                      child: Text(pickup ? "I'm on my way" : 'Share'),
-                    ),
-            ]),
-          );
-        },
+            ),
+            const SizedBox(width: 8),
+            on
+                ? TextButton(onPressed: liveShare.stop, child: const Text('Stop'))
+                : FilledButton(
+                    style: FilledButton.styleFrom(minimumSize: const Size(64, 40), padding: const EdgeInsets.symmetric(horizontal: 14)),
+                    onPressed: () => _share(announce: pickup),
+                    child: Text(pickup ? "I'm on my way" : 'Share'),
+                  ),
+          ],
+        ),
       );
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
     final job = _job;
     final action = job.nextAction;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(job.number),
+      appBar: PartnerAppBar(
+        title: '#${job.number}',
         actions: [if (job.atCounter) IconButton(tooltip: 'Invoice', icon: const Icon(Icons.receipt_long_outlined), onPressed: _invoice)],
       ),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Align(alignment: Alignment.centerLeft, child: StatusPill(job)),
-        const SizedBox(height: 12),
-        if (!job.atCounter && (job.status == 'ForPickup' || job.status == 'InDelivery')) _trip(job),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(job.customer ?? '', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 6),
-              SelectableText(job.phone ?? '', style: const TextStyle(color: brandBlue, fontWeight: FontWeight.w600)),
-              if (job.address != null) ...[const SizedBox(height: 6), SelectableText(job.address!.full)],
-              if (job.delivery != null) ...[
-                const Divider(height: 24),
-                if (job.pickup != null) Text('Pickup: ${job.pickupText}', style: TextStyle(fontWeight: job.pickupNow ? FontWeight.w700 : null)),
-                Text('${job.atCounter ? 'Ready' : 'Delivery'}: ${job.delivery!.label}'),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (!job.atCounter && (job.status == 'ForPickup' || job.status == 'InDelivery')) _trip(job),
+          // Who and when, with the garments' picture and the stage in its colour.
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: glassCard(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    OrderThumb(job, size: 76),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: StageChip.of(JobStage.of(job), label: job.overdue ? null : job.statusLabel),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              const Icon(Icons.person_outline_rounded, size: 18, color: muted),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  job.customer ?? '',
+                                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: ink),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (job.phone?.isNotEmpty ?? false)
+                            InkWell(
+                              onTap: () => launchUrl(Uri(scheme: 'tel', path: job.phone!.replaceAll(' ', ''))),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 3),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.call_outlined, size: 18, color: muted),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      job.phone!,
+                                      style: const TextStyle(color: deepTeal, fontWeight: FontWeight.w700),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (job.address != null) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.place_outlined, size: 18, color: muted),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: SelectableText(job.address!.full, style: const TextStyle(color: Color(0xFF3B4656), height: 1.35)),
+                      ),
+                    ],
+                  ),
+                ],
+                if (job.delivery != null) ...[
+                  const Divider(height: 22, color: hairline),
+                  if (job.pickup != null)
+                    Text(
+                      'Pickup: ${job.pickupText}',
+                      style: TextStyle(color: ink, fontWeight: job.pickupNow ? FontWeight.w800 : FontWeight.w600),
+                    ),
+                  Text(
+                    '${job.atCounter ? 'Ready' : 'Delivery'}: ${job.delivery!.label}',
+                    style: const TextStyle(color: ink, fontWeight: FontWeight.w600),
+                  ),
+                ],
+                if (job.active) ...[const SizedBox(height: 14), OrderStages(job)],
               ],
-            ]),
-          ),
-        ),
-        if (job.active || job.tags.isNotEmpty) TagsCard(job: job, onChanged: (j) => setState(() => _job = j)),
-        OrderContents(job),
-        if (job.earnings != null && job.status != 'Cancelled')
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: JobMoney(job),
             ),
           ),
-        if (job.status != 'Cancelled') OrderTimeline(job),
-      ]),
+          const SizedBox(height: 4),
+          if (job.active || job.tags.isNotEmpty) TagsCard(job: job, onChanged: (j) => setState(() => _job = j)),
+          OrderContents(job),
+          if (job.earnings != null && job.status != 'Cancelled')
+            Container(margin: const EdgeInsets.symmetric(vertical: 4), padding: const EdgeInsets.all(16), decoration: glassCard(), child: JobMoney(job)),
+          if (job.status != 'Cancelled') OrderTimeline(job),
+        ],
+      ),
       bottomNavigationBar: action == null
           ? null
-          : SafeArea(child: Padding(padding: const EdgeInsets.all(16), child: BusyButton(label: action, onPressed: _advance))),
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: BusyButton(label: action, onPressed: _advance),
+              ),
+            ),
     );
   }
 }
@@ -484,25 +604,38 @@ class _DonatedDialogState extends State<_DonatedDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        icon: const Icon(Icons.volunteer_activism_rounded, color: Color(0xFF1A8F4C), size: 32),
-        title: const Text('Donated clothes'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(
-            'The customer is donating ${widget.promised} old ${widget.promised == 1 ? 'piece' : 'pieces'}. Keep them apart from the order and count what you take.',
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 16),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+    icon: const Icon(Icons.volunteer_activism_rounded, color: Color(0xFF1A8F4C), size: 32),
+    title: const Text('Donated clothes'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'The customer is donating ${widget.promised} old ${widget.promised == 1 ? 'piece' : 'pieces'}. Keep them apart from the order and count what you take.',
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 16),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
             IconButton.outlined(tooltip: 'One less', onPressed: _count > 0 ? () => setState(() => _count--) : null, icon: const Icon(Icons.remove_rounded)),
-            SizedBox(width: 56, child: Text('$_count', textAlign: TextAlign.center, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800))),
+            SizedBox(
+              width: 56,
+              child: Text(
+                '$_count',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+              ),
+            ),
             IconButton.outlined(tooltip: 'One more', onPressed: _count < 100 ? () => setState(() => _count++) : null, icon: const Icon(Icons.add_rounded)),
-          ]),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Back')),
-          FilledButton(onPressed: () => Navigator.pop(context, _count), child: Text(_count == 0 ? 'None taken' : 'Took $_count')),
-        ],
-      );
+          ],
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Back')),
+      FilledButton(onPressed: () => Navigator.pop(context, _count), child: Text(_count == 0 ? 'None taken' : 'Took $_count')),
+    ],
+  );
 }
 
 class _PinDialog extends StatefulWidget {
@@ -524,24 +657,25 @@ class _PinDialogState extends State<_PinDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text('Collect ${rupees(widget.amount)}'),
-        content: TextField(
-          controller: _pin,
-          autofocus: true,
-          maxLength: 4,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: "Customer's delivery PIN"),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Back')),
-          TextButton(onPressed: () => Navigator.pop(context, _pin.text.trim()), child: const Text('Delivered')),
-        ],
-      );
+    title: Text('Collect ${rupees(widget.amount)}'),
+    content: TextField(
+      controller: _pin,
+      autofocus: true,
+      maxLength: 4,
+      keyboardType: TextInputType.number,
+      decoration: const InputDecoration(labelText: "Customer's delivery PIN"),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Back')),
+      TextButton(onPressed: () => Navigator.pop(context, _pin.text.trim()), child: const Text('Delivered')),
+    ],
+  );
 }
 
 /// What the laundry earns from a job, and how the money reaches it. The figures add up line by line:
-/// clothes + delivery − margin = earnings. The platform fee is the customer's, so it isn't taken from the earnings
-/// here; on a cash order it comes from the wallet, and the coins the customer used are paid back into it.
+/// clothes + delivery − margin − laundry fee = earnings. The platform fee is the customer's, so it isn't taken from the
+/// earnings here. On a cash order the platform fee, laundry fee and margin come from the wallet, and the coins the
+/// customer used are paid back into it.
 class JobMoney extends StatelessWidget {
   const JobMoney(this.job, {super.key});
   final Order job;
@@ -551,28 +685,145 @@ class JobMoney extends StatelessWidget {
     // Website orders and app orders paid online came to eLaundrySewa; the rest are paid to the laundry in cash.
     final cash = job.payment != 'Paid online' && job.payment != 'Website order';
     final fee = job.platformFee ?? 0;
+    final vendorFee = job.vendorFee ?? 0, margin = job.margin ?? 0;
     const note = TextStyle(color: muted, fontSize: 12.5, height: 1.35);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Your money', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-      const SizedBox(height: 8),
-      AmountRow('Clothes', job.clothes ?? job.earnings!),
-      if ((job.deliveryFee ?? 0) > 0) AmountRow('Pickup and delivery', job.deliveryFee!),
-      if ((job.margin ?? 0) > 0) AmountRow('eLaundrySewa margin', -job.margin!),
-      AmountRow('You earn', job.earnings!, bold: true),
-      const Divider(height: 24),
-      if (cash) ...[
-        AmountRow('Collect from the customer', job.amount),
-        if (fee > 0) AmountRow('Platform fee, from your wallet', -fee),
-        if (job.discount > 0) AmountRow('Coins the customer used, into your wallet', job.discount),
-        const SizedBox(height: 4),
-        Text(
-          job.discount > 0
-              ? 'The customer pays ${rupees(job.amount)} in cash. Their ${rupees(job.discount)} in coins is our discount: we add it to your wallet after delivery.'
-              : 'The customer pays ${rupees(job.amount)} in cash.',
-          style: note,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Your money', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+        const SizedBox(height: 8),
+        AmountRow('Clothes', job.clothes ?? job.earnings!),
+        if ((job.deliveryFee ?? 0) > 0) AmountRow('Pickup and delivery', job.deliveryFee!),
+        if (margin > 0) AmountRow('eLaundrySewa margin', -margin),
+        if (vendorFee > 0) AmountRow('Laundry fee', -vendorFee),
+        AmountRow('You earn', job.earnings!, bold: true),
+        const Divider(height: 24),
+        if (cash) ...[
+          AmountRow('Collect from the customer', job.amount),
+          if (fee > 0) AmountRow('Platform fee, from your wallet', -fee),
+          if (vendorFee > 0) AmountRow('Laundry fee, from your wallet', -vendorFee),
+          if (margin > 0) AmountRow('Margin, from your wallet', -margin),
+          if (job.discount > 0) AmountRow('Coins the customer used, into your wallet', job.discount),
+          const SizedBox(height: 4),
+          Text(
+            job.discount > 0
+                ? 'The customer pays ${rupees(job.amount)} in cash. Their ${rupees(job.discount)} in coins is our discount: we add it to your wallet after delivery.'
+                : 'The customer pays ${rupees(job.amount)} in cash.',
+            style: note,
+          ),
+        ] else
+          Text('Paid online. After delivery we add ${rupees(job.earnings!)} to your wallet, and you can withdraw it to your bank or UPI.', style: note),
+      ],
+    );
+  }
+}
+
+/// A job as a card: the garments' picture, the number and its stage in that stage's colour, what the laundry earns,
+/// and when it is picked up and due back. New jobs show where they are, ready to accept underneath.
+class JobCard extends StatelessWidget {
+  const JobCard({super.key, required this.job, this.onTap, this.footer, this.fresh = false});
+  final Order job;
+  final VoidCallback? onTap;
+  final Widget? footer;
+
+  /// Not accepted yet: marked New, with the area instead of the delivery time.
+  final bool fresh;
+
+  Widget _line(IconData icon, String text, {bool done = false}) => Padding(
+    padding: const EdgeInsets.only(top: 4),
+    child: Row(
+      children: [
+        Icon(icon, size: 16, color: muted),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Color(0xFF3B4656), fontSize: 12.5),
+          ),
         ),
-      ] else
-        Text('Paid online. After delivery we add ${rupees(job.earnings!)} to your wallet, and you can withdraw it to your bank or UPI.', style: note),
-    ]);
+        if (done) ...[const SizedBox(width: 4), const Icon(Icons.check_rounded, size: 16, color: Color(0xFF16A34A))],
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final stage = fresh ? JobStage.newJob : JobStage.of(job);
+    final pickedUp = job.history.containsKey('PickedUp');
+    final card = Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+      decoration: glassCard(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              OrderThumb(job, size: 82),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '#${job.number}',
+                              maxLines: 1,
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: ink),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        StageChip.of(stage, label: fresh ? 'New' : null),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Text(
+                          rupees(job.earnings ?? job.amount),
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: ink),
+                        ),
+                        const Text('  |  ', style: TextStyle(color: hairline)),
+                        Flexible(
+                          child: Text(
+                            '${job.pieces} ${job.pieces == 1 ? 'garment' : 'garments'}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Color(0xFF3B4656), fontSize: 13),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (fresh && job.area.isNotEmpty) _line(Icons.place_outlined, job.area),
+                    if (job.atCounter)
+                      _line(Icons.storefront_outlined, 'Walk-in${job.customer == null ? '' : ' · ${job.customer}'}')
+                    else if (job.pickupText case final pickup?)
+                      _line(Icons.event_outlined, 'Pickup: $pickup', done: pickedUp),
+                    if (!fresh && job.delivery != null)
+                      _line(Icons.local_shipping_outlined, '${job.atCounter ? 'Ready by' : 'Delivery'}: ${job.delivery!.label}'),
+                  ],
+                ),
+              ),
+              if (onTap != null)
+                const Padding(
+                  padding: EdgeInsets.only(top: 30),
+                  child: Icon(Icons.chevron_right_rounded, color: ink),
+                ),
+            ],
+          ),
+          if (footer != null) ...[const SizedBox(height: 12), footer!],
+        ],
+      ),
+    );
+    return onTap == null ? card : Pressable(onTap: onTap, child: card);
   }
 }

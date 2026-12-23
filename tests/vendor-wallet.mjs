@@ -1,4 +1,4 @@
-// Checks the laundries' fee wallet, coins turned into wallet money, top-ups and Razorpay Route transfers.
+// Checks the laundries' fee wallet (platform fee, laundry fee and margin), coins turned into wallet money, top-ups and Razorpay Route transfers.
 // Usage: dotnet build ELaundry.Web, then node tests/vendor-wallet.mjs <adminEmail> <adminPassword> [--keep]
 // Starts its own copy of the site on port 5376 with a pretend Razorpay on 5377, so no real payment service is used.
 // Creates throwaway @example.test accounts. Wallet, fee and reward settings are put back at the end.
@@ -113,7 +113,7 @@ try {
   const [rina, wash, other] = [await signUp('Rina'), await signUp('Wash', true), await signUp('Other', true)];
   for (const l of [wash, other]) {
     l.id = (await ok('GET', `admin/clients?type=laundry&search=${l.email}`, admin))[0].id;
-    await ok('POST', `admin/clients/${l.id}`, { ...admin, body: { active: true, premium: true, marginPercent: 10 } });
+    await ok('POST', `admin/clients/${l.id}`, { ...admin, body: { active: true, premium: true, marginPercent: l === wash ? 0 : 10 } });
   }
   const shopId = (await ok('POST', 'shop', { token: wash.token, body: { name: `Wallet Wash ${run}`, area: 'Testville', phone: '9800000000', open: true } })).id;
   const visible = async () => (await ok('GET', `shops?search=${run}`, rina)).some(s => s.id === shopId);
@@ -125,7 +125,7 @@ try {
   await refused(403, 'POST', 'admin/wallet/settings', { ...wash, body: rules });
   for (const bad of [{ coinsPerRupee: 0 }, { maxCoinRupeesPerDay: -1 }, { minTopUp: 0 }, { minTopUp: 600, maxTopUp: 500 }, { on: null }])
     await refused(400, 'POST', 'admin/wallet/settings', { ...admin, body: { ...rules, ...bad } });
-  await ok('POST', 'admin/settings', { ...admin, body: { platformFee: 3, deliveryFee: 100, marginPercent: 0 } });
+  await ok('POST', 'admin/settings', { ...admin, body: { platformFee: 3, deliveryFee: 100, marginPercent: 0, vendorFee: 0 } });
   const saved = await ok('POST', 'admin/wallet/settings', { ...admin, body: rules });
   assert.equal(saved.on, true); assert.equal(saved.fee, 3);
   step('wallet settings: limits, admin only');
@@ -285,6 +285,45 @@ try {
   assert.equal((await ok('GET', 'shop/wallet', wash)).balance, second.balance, 'sent through Route, so not into the wallet too');
   step('paid online: no wallet fee, the laundry share goes to its linked account once');
 
+  // A laundry fee and a margin: on a cash order they come from the wallet with the platform fee; walk-ins pay no margin
+  await ok('POST', 'admin/settings', { ...admin, body: { platformFee: 3, deliveryFee: 100, marginPercent: 0, vendorFee: 2 } });
+  assert.equal((await ok('GET', 'admin/settings', admin)).vendorFee, 2);
+  await ok('POST', `admin/clients/${wash.id}`, { ...admin, body: { active: true, premium: true, marginPercent: 10 } });
+  await ok('POST', 'admin/wallet/settings', { ...admin, body: rules });
+  const toHundred = 100 - (await ok('GET', 'shop/wallet', wash)).balance;
+  if (toHundred !== 0) await ok('POST', 'admin/wallet/adjust', { ...admin, body: { laundryId: wash.id, amount: toHundred, note: 'test' } });
+  const cashOrder = await place();
+  await ok('POST', `jobs/${cashOrder.id}/accept`, wash);
+  const cashJob = await ok('GET', `jobs/${cashOrder.id}`, wash);
+  assert(Math.abs(cashJob.margin - cashJob.clothes * 0.1) < 0.01, JSON.stringify(cashJob));
+  assert.equal(cashJob.vendorFee, 2);
+  assert(Math.abs(cashJob.earnings - (cashJob.amount - 3 - cashJob.margin - 2)) < 0.01);
+  w = await ok('GET', 'shop/wallet', wash);
+  assert.deepEqual(w.entries.filter(e => e.order === cashJob.number).map(e => [e.kind, e.amount]).sort(),
+    [['LaundryFee', -2], ['MarginTaken', -cashJob.margin], ['OrderFee', -3]]);
+  assert(Math.abs(w.balance - (100 - 5 - cashJob.margin)) < 0.01);
+  step('cash order: platform fee, laundry fee and margin come from the wallet');
+
+  await ok('POST', `orders/${cashOrder.id}/cancel`, rina);
+  w = await ok('GET', 'shop/wallet', wash);
+  assert.equal(w.balance, 100); assert.equal(w.entries.filter(e => e.order === cashJob.number && e.kind === 'FeeReturned').length, 3);
+  step('a cancelled cash order gives all three back');
+
+  await ok('POST', 'admin/wallet/adjust', { ...admin, body: { laundryId: wash.id, amount: -94, note: 'test' } });
+  const tooBig = await place();
+  const notEnough = await refused(409, 'POST', `jobs/${tooBig.id}/accept`, wash);
+  assert.equal(notEnough.code, 'wallet-low'); assert.match(notEnough.message, /₹6\b.*needs ₹/);
+  assert.equal((await ok('GET', 'shop/wallet', wash)).balance, 6, 'a refused accept takes nothing');
+  step('the margin has to fit in the wallet too');
+
+  const walkInMargin = { ...wash, body: { id: randomUUID(), firstName: 'Walk', lastName: 'Margin', phone: '96' + String(run).slice(-8), lines: [{ priceId: shirt.id, count: 1 }], readyFrom: (await ok('GET', 'shop/slots', wash))[0].from } };
+  await ok('POST', 'shop/orders', walkInMargin);
+  const walkInNumber = 'ELS-' + walkInMargin.body.id.replace(/-/g, '').slice(0, 6).toUpperCase();
+  w = await ok('GET', 'shop/wallet', wash);
+  assert.deepEqual(w.entries.filter(e => e.order === walkInNumber).map(e => [e.kind, e.amount]).sort(), [['LaundryFee', -2], ['OrderFee', -3]]);
+  assert.equal(w.balance, 1);
+  step('walk-in: the platform fee and laundry fee, no margin');
+
   // Off again: everyone gets orders
   await ok('POST', 'admin/wallet/adjust', { ...admin, body: { laundryId: other.id, amount: -1, note: 'test' } });
   await ok('POST', 'admin/wallet/settings', { ...admin, body: { ...rules, on: false } });
@@ -299,7 +338,7 @@ try {
 finally {
   if (admin && before) {
     await call('POST', 'admin/wallet/settings', { ...admin, body: { on: before.wallet.on, coinsPerRupee: before.wallet.coinsPerRupee, maxCoinRupeesPerDay: before.wallet.maxCoinRupeesPerDay, minTopUp: before.wallet.minTopUp, maxTopUp: before.wallet.maxTopUp } });
-    await call('POST', 'admin/settings', { ...admin, body: { platformFee: before.fees.platformFee, deliveryFee: before.fees.deliveryFee, marginPercent: before.fees.marginPercent } });
+    await call('POST', 'admin/settings', { ...admin, body: { platformFee: before.fees.platformFee, deliveryFee: before.fees.deliveryFee, marginPercent: before.fees.marginPercent, vendorFee: before.fees.vendorFee ?? 0 } });
     await call('POST', 'admin/rewards', { ...admin, body: before.rewards });
   }
   if (!process.argv.includes('--keep')) stop();

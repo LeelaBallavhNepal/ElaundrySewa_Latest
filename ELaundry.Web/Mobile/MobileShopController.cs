@@ -379,7 +379,7 @@ namespace ELaundry.Web.Mobile
                 customerId = created.Id;
             }
 
-            var placed = await OrderPlacement.PlaceAtCounter(Db, Options, input, customerId, UserId, await MyMargin());
+            var placed = await OrderPlacement.PlaceAtCounter(Db, Options, input, customerId, UserId);
             if (placed.Error != null) return StatusCode(placed.Status, new { message = placed.Error, code = placed.Code });
             await tx.CommitAsync();
 

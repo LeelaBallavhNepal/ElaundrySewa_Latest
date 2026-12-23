@@ -31,12 +31,36 @@ abstract final class Photos {
   static const play = '$_ui/extras/play-button.png';
   static const friends = '$_ui/extras/referral-group.png';
   static const bag = '$_ui/extras/laundry-delivery-bag.png';
+  static const discountTag = '$_ui/extras/discount-tag.png';
+  static const medal = '$_ui/extras/reward-medallion.png';
+  static const scanner = '$_ui/extras/handheld-scanner.png';
+  static const labelPrinter = '$_ui/extras/thermal-label-printer.png';
+  static const damagedShirt = '$_ui/extras/damaged-shirt.png';
+  static const register = '$_ui/extras/cash-register.png';
+  static const parcel = '$_ui/rewards-and-operations/parcel.png';
+  static const pin = '$_ui/rewards-and-operations/map-location-pin.png';
+  static const qrTag = '$_ui/rewards-and-operations/garment-qr-tag.png';
+  static const hanger = '$_ui/rewards-and-operations/garment-hanger.png';
+  static const detergent = '$_ui/rewards-and-operations/detergent-bottle.png';
+  static const emptyBasket = '$_ui/heroes/empty-laundry-basket.png';
+  static const reportGraphic = '$_ui/heroes/premium-report-graphic.png';
 
   static String garment(String name) => '$_ui/garments/$name.png';
 
   /// The clothes most people send, in the order the home page shows them.
   static final everyday = [
-    for (final g in ['white-shirt', 'navy-tshirt', 'traditional-saree', 'blue-jeans', 'mustard-kurta', 'navy-blazer', 'pink-blouse', 'black-formal-trousers', 'white-bedsheets', 'blue-curtains'])
+    for (final g in [
+      'white-shirt',
+      'navy-tshirt',
+      'traditional-saree',
+      'blue-jeans',
+      'mustard-kurta',
+      'navy-blazer',
+      'pink-blouse',
+      'black-formal-trousers',
+      'white-bedsheets',
+      'blue-curtains',
+    ])
       garment(g),
   ];
 
@@ -117,7 +141,7 @@ class ItemPhoto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => switch (Photos.forItem(name)) {
-        final path? => Photo(path, size: size),
-        null => ArtImage(Art.forItem(name), size: size * .8),
-      };
+    final path? => Photo(path, size: size),
+    null => ArtImage(Art.forItem(name), size: size * .8),
+  };
 }

@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../art.dart';
 import '../state.dart';
 import '../ui.dart';
-import 'deals.dart';
 
 /// What Premium gives. Only list what the app and server really do.
 /// Add a line here when a new Premium benefit is built, for example free delivery or extra coins.
@@ -43,7 +42,12 @@ class PremiumScreen extends StatelessWidget {
       ),
       body: DecoratedBox(
         decoration: const BoxDecoration(
-          gradient: RadialGradient(center: Alignment(0, -1.1), radius: 1.3, colors: [Color(0xFF2D4C93), Color(0xFF111B36), Color(0xFF070B16)], stops: [0, .45, 1]),
+          gradient: RadialGradient(
+            center: Alignment(0, -1.1),
+            radius: 1.3,
+            colors: [Color(0xFF2D4C93), Color(0xFF111B36), Color(0xFF070B16)],
+            stops: [0, .45, 1],
+          ),
         ),
         child: ListView(
           padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 64, 20, 32),
@@ -56,7 +60,11 @@ class PremiumScreen extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(24),
                 border: Border.all(color: Colors.white.withValues(alpha: .12)),
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white.withValues(alpha: .07), Colors.white.withValues(alpha: .02)]),
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.white.withValues(alpha: .07), Colors.white.withValues(alpha: .02)],
+                ),
               ),
               child: Column(
                 children: [

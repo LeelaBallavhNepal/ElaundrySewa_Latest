@@ -337,7 +337,7 @@ class _StoreScreenState extends State<StoreScreen> {
           body: _error != null
               ? ErrorNote(message: _error!, onRetry: _load)
               : catalog == null
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const PageLoader()
                   : _body(catalog),
           bottomNavigationBar: mine ? CartBarSlot(onTap: widget.openCart) : null,
         );

@@ -60,7 +60,7 @@ class _DonationsAdminScreenState extends State<DonationsAdminScreen> {
       body: _error != null
           ? ErrorNote(message: _error!, onRetry: _load)
           : d == null
-              ? const Center(child: CircularProgressIndicator())
+              ? const PageLoader()
               : RefreshIndicator(
                   onRefresh: _load,
                   child: ListView(padding: const EdgeInsets.all(16), children: [

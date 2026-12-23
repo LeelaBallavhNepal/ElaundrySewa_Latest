@@ -7,8 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../ads.dart';
 import '../api.dart';
-import '../art.dart';
 import '../models.dart';
+import '../photos.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'friend_games.dart';
@@ -68,90 +68,239 @@ class _WalletScreenState extends State<WalletScreen> {
   Widget build(BuildContext context) {
     final w = _wallet;
     return Scaffold(
-      appBar: AppBar(title: const Text('Coins and rewards')),
+      backgroundColor: pageGrey,
+      appBar: AppBar(title: const Text('Coins & rewards'), backgroundColor: pageGrey),
       body: _error != null
           ? ErrorNote(message: _error!, onRetry: _load)
           : w == null
-              ? const Center(child: CircularProgressIndicator())
-              : RefreshIndicator(
-                  onRefresh: _load,
-                  child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(16), children: [
-                    TealCard(
-                      padding: const EdgeInsets.fromLTRB(20, 18, 12, 18),
-                      child: Row(children: [
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            const Text('Your coins balance', style: TextStyle(color: Color(0xD9FFFFFF), fontSize: 14)),
-                            const SizedBox(height: 4),
-                            Text.rich(
-                              TextSpan(children: [
-                                TextSpan(text: '${w.balance}', style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w800, letterSpacing: -1)),
-                                const TextSpan(text: '  coins', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-                              ]),
-                              style: const TextStyle(color: Colors.white),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Worth up to ${rupees(w.balance ~/ w.coinsPerRupee)} on orders',
-                              style: const TextStyle(color: brandYellow, fontWeight: FontWeight.w600, fontSize: 13.5),
-                            ),
-                          ]),
-                        ),
-                        // A pile of coins.
-                        const SizedBox(
-                          width: 104,
-                          height: 92,
-                          child: Stack(children: [
-                            Positioned(left: 0, bottom: 0, child: ArtImage(Art.coin, size: 58)),
-                            Positioned(right: 0, bottom: 4, child: ArtImage(Art.coin, size: 54)),
-                            Positioned(left: 26, top: 0, child: ArtImage(Art.coin, size: 62)),
-                          ]),
-                        ),
-                      ]),
-                    ),
-                    const SizedBox(height: 8),
-                    if (!w.on)
-                      const Padding(padding: EdgeInsets.all(12), child: Text('Rewards are paused right now. Your coins are safe.', style: TextStyle(color: muted)))
-                    else ...[
-                      const SectionTitle('Earn more coins'),
-                      MenuCard(children: [
+          ? const PageLoader()
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+                children: [
+                  CoinBalanceCard(w),
+                  const SizedBox(height: 4),
+                  if (!w.on)
+                    const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Text('Rewards are paused right now. Your coins are safe.', style: TextStyle(color: muted)),
+                    )
+                  else ...[
+                    const SectionTitle('Earn more coins'),
+                    MenuCard(
+                      children: [
                         MenuRow(
-                          art: Art.die,
+                          photo: Photos.wheel,
                           title: 'Spin the wheel',
-                          subtitle: w.canSpin ? 'Win up to ${w.wheel.fold(0, (m, s) => s.coins > m ? s.coins : m)} coins daily' : 'Come back tomorrow for the next spin',
+                          subtitle: w.canSpin
+                              ? 'Spin daily and win up to ${w.wheel.fold(0, (m, s) => s.coins > m ? s.coins : m)} coins'
+                              : 'Come back tomorrow for the next spin',
                           onTap: w.canSpin ? () => _open(SpinScreen(w.wheel)) : null,
                         ),
                         MenuRow(
-                          art: Art.tv,
+                          photo: Photos.play,
                           title: 'Watch an ad',
-                          subtitle: w.adsLeft > 0 ? 'Earn ${w.coinsPerAd} coins per ad, ${w.adsLeft} left today' : 'No more ads today',
+                          subtitle: w.adsLeft > 0 ? 'Watch a short video and get ${w.coinsPerAd} coins, ${w.adsLeft} left today' : 'No more ads today',
                           onTap: w.adsLeft > 0 ? () => _open(const AdScreen()) : null,
                         ),
-                        if (w.coinsPer100Rupees > 0) MenuRow(art: Art.basket, title: 'Place an order', subtitle: 'Earn ${w.coinsPer100Rupees} coins on every ₹100, when delivered'),
+                        if (w.coinsPer100Rupees > 0)
+                          MenuRow(photo: Photos.bag, title: 'Place an order', subtitle: 'Get ${w.coinsPer100Rupees} coins on every ₹100, when delivered'),
                         if (w.coinsPerDonatedPiece > 0)
                           MenuRow(
-                            art: Art.sari,
+                            photo: Photos.donationBox,
                             title: 'Donate old clothes',
                             subtitle: '${w.coinsPerDonatedPiece} coins a piece, with any pickup${w.donated > 0 ? ' · ${w.donated} donated so far' : ''}',
                           ),
                         if (w.referrerCoins > 0)
-                          MenuRow(art: Art.gift, title: 'Invite friends', subtitle: 'Earn ${w.referrerCoins} coins for each friend, after their first order', onTap: () => _open(const ReferScreen())),
-                      ]),
-                      const SectionTitle('Use coins'),
-                      Text('Turn on "Use coins" when you schedule an order. Coins can pay for up to ${w.maxDiscountPercent}% of the cleaning price.', style: const TextStyle(color: muted)),
-                    ],
-                    const FriendsGamesList(),
-                    const SectionTitle('History'),
-                    if (w.entries.isEmpty) const Text('No coins yet.', style: TextStyle(color: muted)),
-                    for (final e in w.entries)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(e.label),
-                        subtitle: Text(DateFormat('d MMM, h:mm a').format(e.at)),
-                        trailing: Text('${e.coins > 0 ? '+' : ''}${e.coins}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: e.coins > 0 ? const Color(0xFF1B7F4B) : ink)),
+                          MenuRow(
+                            photo: Photos.friends,
+                            title: 'Invite friends',
+                            subtitle: 'Invite a friend and earn ${w.referrerCoins} coins when they place their first order',
+                            onTap: () => _open(const ReferScreen()),
+                          ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  MenuCard(
+                    children: [
+                      MenuRow(
+                        photo: Photos.coins,
+                        title: 'Redeem your coins',
+                        subtitle:
+                            '${w.coinsPerRupee} coins = ₹1 (e.g. ${w.balance > 0 ? w.balance : 100} coins = ${coinValue(w.balance > 0 ? w.balance : 100, w.coinsPerRupee)}). '
+                            'Turn on "Use coins" at checkout, for up to ${w.maxDiscountPercent}% of the cleaning price.',
                       ),
-                  ]),
+                      MenuRow(icon: Icons.history_rounded, title: 'Reward history', onTap: () => _open(CoinHistoryScreen(w))),
+                    ],
+                  ),
+                  const FriendsGamesList(),
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+/// Coins in rupees, to the paisa: 251 coins at 10 a rupee are ₹25.10.
+String coinValue(int coins, int perRupee) => '₹${(coins / perRupee).toStringAsFixed(2)}';
+
+/// The balance on the brand's teal, with what it is worth and the rate, and a stack of gold coins.
+class CoinBalanceCard extends StatelessWidget {
+  const CoinBalanceCard(this.w, {super.key});
+  final Wallet w;
+
+  @override
+  Widget build(BuildContext context) => TealCard(
+    padding: const EdgeInsets.fromLTRB(20, 18, 8, 18),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Your coins balance', style: TextStyle(color: Color(0xD9FFFFFF), fontSize: 15)),
+              const SizedBox(height: 2),
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: '${w.balance}',
+                      style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w800, letterSpacing: -1),
+                    ),
+                    const TextSpan(
+                      text: ' coins',
+                      style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -.6),
+                    ),
+                  ],
                 ),
+                style: const TextStyle(color: brandYellow),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Worth ${coinValue(w.balance, w.coinsPerRupee)}  (${w.coinsPerRupee} coins = ₹1)',
+                style: const TextStyle(color: Color(0xE6FFFFFF), fontWeight: FontWeight.w600, fontSize: 13.5),
+              ),
+            ],
+          ),
+        ),
+        const Photo(Photos.coins, size: 108),
+      ],
+    ),
+  );
+}
+
+/// Every coin in and out: totals earned and redeemed, then each change, newest first.
+class CoinHistoryScreen extends StatelessWidget {
+  const CoinHistoryScreen(this.w, {super.key});
+  final Wallet w;
+
+  static (IconData, Color) _look(CoinEntry e) => switch (e.kind) {
+    'OrderReward' => (Icons.star_rounded, const Color(0xFFD29C3E)),
+    'Referral' || 'Joined' => (Icons.card_giftcard_rounded, const Color(0xFFE0526B)),
+    'Spent' || 'Converted' => (Icons.autorenew_rounded, const Color(0xFFE07A2E)),
+    'Spin' => (Icons.casino_outlined, const Color(0xFF8B5CF6)),
+    'Ad' => (Icons.play_circle_outline_rounded, const Color(0xFF0891B2)),
+    'Donation' => (Icons.volunteer_activism_outlined, const Color(0xFF16A34A)),
+    _ => (Icons.undo_rounded, muted),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final earned = w.entries.where((e) => e.coins > 0).fold(0, (n, e) => n + e.coins);
+    final redeemed = w.entries.where((e) => e.coins < 0).fold(0, (n, e) => n - e.coins);
+    Widget total(String label, String value, IconData icon, Color colour) => Expanded(
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(color: colour.withValues(alpha: .12), shape: BoxShape.circle),
+            child: Icon(icon, color: colour, size: 22),
+          ),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(color: ink, fontWeight: FontWeight.w600, fontSize: 13.5),
+                ),
+                Text(
+                  value,
+                  style: TextStyle(color: colour, fontWeight: FontWeight.w800, fontSize: 16),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    return Scaffold(
+      backgroundColor: pageGrey,
+      appBar: AppBar(title: const Text('Coins & rewards history'), backgroundColor: pageGrey),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+        children: [
+          CoinBalanceCard(w),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            decoration: glassCard(radius: 18),
+            child: IntrinsicHeight(
+              child: Row(
+                children: [
+                  total('Earned', '+$earned coins', Icons.arrow_upward_rounded, const Color(0xFF16A34A)),
+                  const VerticalDivider(width: 20, color: hairline),
+                  total('Redeemed', '-$redeemed coins', Icons.arrow_downward_rounded, const Color(0xFFDC2626)),
+                ],
+              ),
+            ),
+          ),
+          const SectionTitle('Transaction history'),
+          if (w.entries.isEmpty)
+            const EmptyNote(icon: Icons.monetization_on_outlined, title: 'No coins yet', detail: 'Spin the wheel, watch an ad or place an order to earn some.')
+          else
+            MenuCard(
+              children: [
+                for (final e in w.entries)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(color: _look(e).$2.withValues(alpha: .12), shape: BoxShape.circle),
+                          child: Icon(_look(e).$1, color: _look(e).$2, size: 22),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                e.label,
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: ink),
+                              ),
+                              Text(DateFormat('d MMM, h:mm a').format(e.at), style: const TextStyle(color: muted, fontSize: 12.5)),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          '${e.coins > 0 ? '+' : ''}${e.coins}',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: e.coins > 0 ? const Color(0xFF16A34A) : const Color(0xFFDC2626)),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+        ],
+      ),
     );
   }
 }
@@ -205,50 +354,62 @@ class _SpinScreenState extends State<SpinScreen> with SingleTickerProviderStateM
   }
 
   String get _headline => switch (_won) {
-        null => 'One free spin every day',
-        WheelSlice(kind: 'coins', :final coins) => 'You won $coins coins!',
-        WheelSlice(kind: 'deal') when _deal != null => 'You found a deal!',
-        _ => 'Sorry, better luck next time!',
-      };
+    null => 'One free spin every day',
+    WheelSlice(kind: 'coins', :final coins) => 'You won $coins coins!',
+    WheelSlice(kind: 'deal') when _deal != null => 'You found a deal!',
+    _ => 'Sorry, better luck next time!',
+  };
 
   String get _detail => switch (_won) {
-        null => 'Win coins or a shopping deal. Coins take money off your laundry.',
-        WheelSlice(kind: 'coins') => 'They are in your wallet now.',
-        WheelSlice(kind: 'deal') when _deal != null => 'A pick for you. Come back tomorrow for another spin.',
-        _ => 'Come back tomorrow for another spin.',
-      };
+    null => 'Win coins or a shopping deal. Coins take money off your laundry.',
+    WheelSlice(kind: 'coins') => 'They are in your wallet now.',
+    WheelSlice(kind: 'deal') when _deal != null => 'A pick for you. Come back tomorrow for another spin.',
+    _ => 'Come back tomorrow for another spin.',
+  };
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        extendBodyBehindAppBar: true,
-        backgroundColor: midnight,
-        appBar: AppBar(
-          title: const Text('Spin the wheel'),
-          backgroundColor: Colors.transparent,
-          foregroundColor: Colors.white,
-          surfaceTintColor: Colors.transparent,
-        ),
-        body: DecoratedBox(
-          // Navy, lit from the top in gold, as in the logo.
-          decoration: const BoxDecoration(
-            gradient: RadialGradient(center: Alignment(0, -1.1), radius: 1.3, colors: [Color(0xFF34507F), Color(0xFF0F4E55), midnight], stops: [0, .45, 1]),
-          ),
-          child: SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-                child: Column(children: [
-                  Semantics(
-                    label: 'Prize wheel: ${widget.wheel.map((s) => s.kind == 'coins' ? '${s.coins} coins' : s.kind == 'deal' ? 'a deal' : 'no prize').join(', ')}',
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 340),
-                      child: AspectRatio(
-                        aspectRatio: 1,
-                        child: Stack(alignment: Alignment.topCenter, children: [
+    extendBodyBehindAppBar: true,
+    backgroundColor: midnight,
+    appBar: AppBar(
+      title: const Text('Spin the wheel'),
+      backgroundColor: Colors.transparent,
+      foregroundColor: Colors.white,
+      titleTextStyle: const TextStyle(fontFamily: brandFont, color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -.3),
+      surfaceTintColor: Colors.transparent,
+    ),
+    body: DecoratedBox(
+      // Navy, lit from the top in gold, as in the logo.
+      decoration: const BoxDecoration(
+        gradient: RadialGradient(center: Alignment(0, -1.1), radius: 1.3, colors: [Color(0xFF34507F), Color(0xFF0F4E55), midnight], stops: [0, .45, 1]),
+      ),
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+            child: Column(
+              children: [
+                Semantics(
+                  label:
+                      'Prize wheel: ${widget.wheel.map((s) => s.kind == 'coins'
+                          ? '${s.coins} coins'
+                          : s.kind == 'deal'
+                          ? 'a deal'
+                          : 'no prize').join(', ')}',
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 340),
+                    child: AspectRatio(
+                      aspectRatio: 1,
+                      child: Stack(
+                        alignment: Alignment.topCenter,
+                        children: [
                           // A soft gold glow behind the wheel.
                           Positioned.fill(
                             child: DecoratedBox(
-                              decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: champagne.withValues(alpha: .35), blurRadius: 40, spreadRadius: 2)]),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                boxShadow: [BoxShadow(color: champagne.withValues(alpha: .35), blurRadius: 40, spreadRadius: 2)],
+                              ),
                             ),
                           ),
                           Padding(
@@ -259,20 +420,35 @@ class _SpinScreenState extends State<SpinScreen> with SingleTickerProviderStateM
                               child: CustomPaint(size: Size.infinite, painter: SpinWheel(widget.wheel)),
                             ),
                           ),
-                          const Icon(Icons.arrow_drop_down_rounded, size: 68, color: brandYellow, shadows: [Shadow(color: Color(0x80000000), blurRadius: 6)]),
-                        ]),
+                          const Icon(
+                            Icons.arrow_drop_down_rounded,
+                            size: 68,
+                            color: brandYellow,
+                            shadows: [Shadow(color: Color(0x80000000), blurRadius: 6)],
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 26),
-                  _GlassCard(
-                    child: Column(children: [
+                ),
+                const SizedBox(height: 26),
+                _GlassCard(
+                  child: Column(
+                    children: [
                       Semantics(
                         liveRegion: true,
-                        child: Text(_headline, textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colors.white)),
+                        child: Text(
+                          _headline,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colors.white),
+                        ),
                       ),
                       const SizedBox(height: 6),
-                      Text(_detail, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xCCFFFFFF))),
+                      Text(
+                        _detail,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Color(0xCCFFFFFF)),
+                      ),
                       if (_deal case final deal?) ...[
                         const SizedBox(height: 14),
                         Material(
@@ -281,36 +457,47 @@ class _SpinScreenState extends State<SpinScreen> with SingleTickerProviderStateM
                           child: ListTile(
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                             leading: SizedBox(width: 48, child: PictureTile(name: deal.goesWith ?? deal.title)),
-                            title: Text(deal.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, color: ink)),
+                            title: Text(
+                              deal.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w700, color: ink),
+                            ),
                             subtitle: Text([?deal.text, if (deal.store != null) 'on ${deal.store}'].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
                             trailing: const Icon(Icons.open_in_new_rounded, color: midnight),
                             onTap: () => openOffer(context, deal),
                           ),
                         ),
                       ],
-                    ]),
+                    ],
                   ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: brandYellow,
-                        foregroundColor: midnight,
-                        disabledBackgroundColor: brandYellow.withValues(alpha: .5),
-                        minimumSize: const Size.fromHeight(54),
-                        textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                      ),
-                      onPressed: _spinning ? null : _won == null ? _start : () => Navigator.pop(context),
-                      child: Text(_won == null ? 'Spin' : 'Done'),
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: brandYellow,
+                      foregroundColor: midnight,
+                      disabledBackgroundColor: brandYellow.withValues(alpha: .5),
+                      minimumSize: const Size.fromHeight(54),
+                      textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                     ),
+                    onPressed: _spinning
+                        ? null
+                        : _won == null
+                        ? _start
+                        : () => Navigator.pop(context),
+                    child: Text(_won == null ? 'Spin' : 'Done'),
                   ),
-                ]),
-              ),
+                ),
+              ],
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// Frosted glass on navy: a faint white fill, a bright rim and a lighter top edge.
@@ -320,15 +507,19 @@ class _GlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white.withValues(alpha: .16), Colors.white.withValues(alpha: .05)]),
-          border: Border.all(color: Colors.white.withValues(alpha: .22)),
-        ),
-        child: child,
-      );
+    width: double.infinity,
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(22),
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Colors.white.withValues(alpha: .16), Colors.white.withValues(alpha: .05)],
+      ),
+      border: Border.all(color: Colors.white.withValues(alpha: .22)),
+    ),
+    child: child,
+  );
 }
 
 class SpinWheel extends CustomPainter {
@@ -349,12 +540,20 @@ class SpinWheel extends CustomPainter {
         'none' => (const Color(0xFFE8ECF4), muted),
         _ => i % 4 == 0 ? (midnight, brandYellow) : (const Color(0xFF1A6B72), Colors.white),
       };
-      final paint = Paint()
-        ..shader = RadialGradient(colors: [Color.lerp(fill, Colors.white, .18)!, fill]).createShader(box);
+      final paint = Paint()..shader = RadialGradient(colors: [Color.lerp(fill, Colors.white, .18)!, fill]).createShader(box);
       canvas.drawArc(box, -pi / 2 + i * slice, slice, true, paint);
-      canvas.drawLine(centre, centre + Offset(cos(-pi / 2 + i * slice), sin(-pi / 2 + i * slice)) * radius, Paint()..color = const Color(0x55FFFFFF)..strokeWidth = 1.5);
+      canvas.drawLine(
+        centre,
+        centre + Offset(cos(-pi / 2 + i * slice), sin(-pi / 2 + i * slice)) * radius,
+        Paint()
+          ..color = const Color(0x55FFFFFF)
+          ..strokeWidth = 1.5,
+      );
       final text = TextPainter(
-        text: TextSpan(text: s.label, style: TextStyle(fontSize: radius * (s.kind == 'coins' ? .15 : .1), fontWeight: FontWeight.w800, color: ink_, letterSpacing: .5)),
+        text: TextSpan(
+          text: s.label,
+          style: TextStyle(fontSize: radius * (s.kind == 'coins' ? .15 : .1), fontWeight: FontWeight.w800, color: ink_, letterSpacing: .5),
+        ),
         textDirection: TextDirection.ltr,
       )..layout();
       canvas
@@ -368,15 +567,41 @@ class SpinWheel extends CustomPainter {
       text.dispose();
     }
     canvas
-      ..drawCircle(centre, radius, Paint()..color = brandYellow..style = PaintingStyle.stroke..strokeWidth = 7)
-      ..drawCircle(centre, radius - 4, Paint()..color = const Color(0x66FFFFFF)..style = PaintingStyle.stroke..strokeWidth = 1)
-      ..drawCircle(centre, radius * .17, Paint()..shader = const LinearGradient(colors: [Color(0xFFF1DCA8), champagne]).createShader(Rect.fromCircle(center: centre, radius: radius * .17)))
-      ..drawCircle(centre, radius * .17, Paint()..color = midnight..style = PaintingStyle.stroke..strokeWidth = 3);
+      ..drawCircle(
+        centre,
+        radius,
+        Paint()
+          ..color = brandYellow
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 7,
+      )
+      ..drawCircle(
+        centre,
+        radius - 4,
+        Paint()
+          ..color = const Color(0x66FFFFFF)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+      )
+      ..drawCircle(
+        centre,
+        radius * .17,
+        Paint()..shader = const LinearGradient(colors: [Color(0xFFF1DCA8), champagne]).createShader(Rect.fromCircle(center: centre, radius: radius * .17)),
+      )
+      ..drawCircle(
+        centre,
+        radius * .17,
+        Paint()
+          ..color = midnight
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3,
+      );
   }
 
   @override
   bool shouldRepaint(SpinWheel old) => old.wheel != wheel;
 }
+
 /// Shows one ad from the server. The coins come only after the full time.
 class AdScreen extends StatefulWidget {
   const AdScreen({super.key});
@@ -447,43 +672,74 @@ class _AdScreenState extends State<AdScreen> {
       appBar: AppBar(title: const Text('Advertisement')),
       body: SafeArea(
         child: _error != null
-            ? EmptyNote(icon: Icons.smart_display_outlined, title: _error!, action: OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Back')))
+            ? EmptyNote(
+                icon: Icons.smart_display_outlined,
+                title: _error!,
+                action: OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Back')),
+              )
             : _ticket == null
-                ? const Center(child: CircularProgressIndicator())
-                : Column(children: [
-                    Expanded(
-                      child: ListView(padding: const EdgeInsets.all(16), children: [
-                        if (ad == null)
-                          const EmptyNote(icon: Icons.smart_display_rounded, title: 'Thanks for watching', detail: 'Your coins are worth money off your next laundry order.')
-                        else ...[
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(20),
-                          child: AspectRatio(aspectRatio: 4 / 3, child: OfferPicture(ad, icon: Icons.campaign_outlined, fit: BoxFit.contain)),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(ad.title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: ink)),
-                        if (ad.text != null) ...[const SizedBox(height: 6), Text(ad.text!, style: const TextStyle(fontSize: 16, color: ink))],
-                        if (ad.link != null)
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton.icon(onPressed: () => openOffer(context, ad), icon: const Icon(Icons.open_in_new_rounded), label: Text('Visit ${ad.store}')),
-                          ),
-                        ],
-                      ]),
-                    ),
-                    Padding(
+            ? const PageLoader()
+            : Column(
+                children: [
+                  Expanded(
+                    child: ListView(
                       padding: const EdgeInsets.all(16),
-                      child: _done
-                          ? Column(children: [
-                              Text('You got $_coins coins!', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: ink)),
-                              const SizedBox(height: 12),
-                              SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Done'))),
-                            ])
-                          : _watched == false
-                              ? BusyButton(label: 'Watch to the end for $_coins coins', icon: Icons.replay_rounded, onPressed: _watch)
-                              : BusyButton(label: _left > 0 ? 'Your coins in $_left s' : 'Get $_coins coins', onPressed: _left > 0 ? null : _claim),
+                      children: [
+                        if (ad == null)
+                          const EmptyNote(
+                            icon: Icons.smart_display_rounded,
+                            title: 'Thanks for watching',
+                            detail: 'Your coins are worth money off your next laundry order.',
+                          )
+                        else ...[
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(20),
+                            child: AspectRatio(
+                              aspectRatio: 4 / 3,
+                              child: OfferPicture(ad, icon: Icons.campaign_outlined, fit: BoxFit.contain),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            ad.title,
+                            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: ink),
+                          ),
+                          if (ad.text != null) ...[const SizedBox(height: 6), Text(ad.text!, style: const TextStyle(fontSize: 16, color: ink))],
+                          if (ad.link != null)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: TextButton.icon(
+                                onPressed: () => openOffer(context, ad),
+                                icon: const Icon(Icons.open_in_new_rounded),
+                                label: Text('Visit ${ad.store}'),
+                              ),
+                            ),
+                        ],
+                      ],
                     ),
-                  ]),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: _done
+                        ? Column(
+                            children: [
+                              Text(
+                                'You got $_coins coins!',
+                                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: ink),
+                              ),
+                              const SizedBox(height: 12),
+                              SizedBox(
+                                width: double.infinity,
+                                child: FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
+                              ),
+                            ],
+                          )
+                        : _watched == false
+                        ? BusyButton(label: 'Watch to the end for $_coins coins', icon: Icons.replay_rounded, onPressed: _watch)
+                        : BusyButton(label: _left > 0 ? 'Your coins in $_left s' : 'Get $_coins coins', onPressed: _left > 0 ? null : _claim),
+                  ),
+                ],
+              ),
       ),
     );
   }

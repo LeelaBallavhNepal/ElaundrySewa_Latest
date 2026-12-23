@@ -155,6 +155,9 @@ namespace ELaundry.Web.Mobile
                 view["canRate"] = o.OrderStatus == OrderStatus.Completed && o.ServicerId != null;
                 view["stars"] = rating?.Stars;
                 view["comment"] = rating?.Comment;
+                view["care"] = rating?.Care;
+                view["speed"] = rating?.Speed;
+                view["service"] = rating?.Service;
                 view["coinsEarned"] = await db.CoinEntries.Where(c => c.OrderId == o.Id && c.Kind == CoinKind.OrderReward).Select(c => c.Coins).SingleOrDefaultAsync();
                 view["donationCoins"] = await db.CoinEntries.Where(c => c.OrderId == o.Id && c.Kind == CoinKind.Donation).Select(c => c.Coins).SingleOrDefaultAsync();
             }

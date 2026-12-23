@@ -25,6 +25,8 @@ namespace ELaundry.Web.Mobile
         public bool Servicer { get; set; }
         /// <summary>A friend's code, for customers. Both get coins once the first order is delivered.</summary>
         [StringLength(20)] public string? ReferralCode { get; set; }
+        /// <summary>Where they heard about us: one of HeardFrom.Choices, or empty.</summary>
+        [StringLength(20)] public string? HeardFrom { get; set; }
     }
 
     public class LoginRequest
@@ -86,6 +88,8 @@ namespace ELaundry.Web.Mobile
                 // With no email there is nothing to confirm.
                 EmailConfirmed = email == null || _options.AutoConfirmEmail,
                 ReferredById = referrer?.Id,
+                HeardFrom = Mobile.HeardFrom.Clean(input.HeardFrom),
+                JoinedOn = DateTime.Now,
             };
             var result = await _users.CreateAsync(user, input.Password);
             if (!result.Succeeded)

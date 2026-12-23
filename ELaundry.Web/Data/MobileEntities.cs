@@ -12,6 +12,14 @@ namespace ELaundry.Web.Data
         public double MarginPercent { get; set; }
         /// <summary>Rupees the laundry pays for each order it takes, on top of the customer's platform fee. 0 means off.</summary>
         public double VendorFee { get; set; }
+        /// <summary>Shown as Support in the app. Empty hides it.</summary>
+        [MaxLength(200)] public string? SupportEmail { get; set; }
+        [MaxLength(20)] public string? SupportPhone { get; set; }
+        /// <summary>AdMob ad units for "Watch and earn" and the home banner, per platform. "test" means Google's test ads; empty means none.</summary>
+        [MaxLength(100)] public string? AdRewardedAndroid { get; set; }
+        [MaxLength(100)] public string? AdBannerAndroid { get; set; }
+        [MaxLength(100)] public string? AdRewardedIos { get; set; }
+        [MaxLength(100)] public string? AdBannerIos { get; set; }
         public DateTime? UpdatedOn { get; set; }
         [MaxLength(450)]
         public string? UpdatedBy { get; set; }

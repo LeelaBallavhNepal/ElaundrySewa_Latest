@@ -348,6 +348,9 @@ class Order {
       canRate = j['canRate'] ?? false,
       stars = j['stars'],
       comment = j['comment'],
+      care = j['care'],
+      speed = j['speed'],
+      service = j['service'],
       coinsEarned = j['coinsEarned'] ?? 0,
       donatePieces = j['donatePieces'] ?? 0,
       donatedPieces = j['donatedPieces'],
@@ -389,6 +392,9 @@ class Order {
   final int? donatedPieces;
   final int donationCoins;
   final int? stars;
+
+  /// The three parts of the customer's rating: garment care, speed and service, 1 to 5.
+  final int? care, speed, service;
   final List<GarmentTag> tags;
   final Map<String, DateTime> history;
 

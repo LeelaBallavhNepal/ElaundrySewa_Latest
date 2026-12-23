@@ -24,6 +24,9 @@ class _SignInScreenState extends State<SignInScreen> {
   late bool _register = widget.register, _servicer = widget.servicer;
   bool _hidden = true, _haveCode = false;
 
+  /// The answer to "How did you hear about us?", one of [heardFromChoices]' keys. Optional.
+  String? _heard;
+
   /// What the server said about the friend's code, shown under the field.
   String? _codeError;
 
@@ -50,6 +53,7 @@ class _SignInScreenState extends State<SignInScreen> {
           'password': _password.text,
           'servicer': _servicer,
           if (!_servicer && _haveCode) 'referralCode': _code.text.trim(),
+          'heardFrom': ?_heard,
         });
       } on ApiException catch (e) {
         // A wrong friend's code is shown on its field; the account isn't made until it's fixed or removed.
@@ -335,6 +339,16 @@ class _SignInScreenState extends State<SignInScreen> {
                                 ),
                                 validator: (v) => (v ?? '').isEmpty ? 'Enter your password' : null,
                               ),
+                              if (_register) ...[
+                                gap,
+                                DropdownButtonFormField<String>(
+                                  initialValue: _heard,
+                                  isExpanded: true,
+                                  decoration: const InputDecoration(labelText: 'How did you hear about us? (optional)'),
+                                  items: [for (final MapEntry(:key, :value) in heardFromChoices.entries) DropdownMenuItem(value: key, child: Text(value))],
+                                  onChanged: (v) => setState(() => _heard = v),
+                                ),
+                              ],
                               if (_register && !_servicer) ...[
                                 if (_haveCode) ...[
                                   gap,
@@ -416,3 +430,15 @@ class _SignInScreenState extends State<SignInScreen> {
     );
   }
 }
+
+/// The answers to "How did you hear about us?" at sign-up. The keys match the server's HeardFrom.Choices.
+const heardFromChoices = {
+  'pamphlet': 'Pamphlet or poster',
+  'friend': 'A friend or family',
+  'whatsapp': 'WhatsApp',
+  'social': 'Instagram or Facebook',
+  'google': 'Google search or Maps',
+  'laundry': 'At a laundry shop',
+  'society': 'My apartment or society',
+  'other': 'Somewhere else',
+};

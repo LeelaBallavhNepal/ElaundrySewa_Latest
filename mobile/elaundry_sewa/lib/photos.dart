@@ -5,9 +5,6 @@ import 'art.dart';
 /// The photo-style pictures in assets/ui, with transparent backgrounds.
 abstract final class Photos {
   static const _ui = 'assets/ui';
-  static const logoWhite = '$_ui/branding/logo-mark-white.png';
-  static const logoTeal = '$_ui/branding/logo-mark-teal.png';
-  static const logoGold = '$_ui/branding/logo-mark-gold.png';
 
   static const basket = '$_ui/heroes/full-laundry-basket.png';
   static const towels = '$_ui/heroes/folded-towels-orchid.png';

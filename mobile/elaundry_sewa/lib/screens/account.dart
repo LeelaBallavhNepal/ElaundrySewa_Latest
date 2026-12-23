@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ads.dart';
 import '../api.dart';
+import '../app_config.dart';
 import '../models.dart';
 import '../photos.dart';
 import '../reminders.dart';
@@ -183,8 +184,13 @@ class _AccountViewState extends State<AccountView> {
                   ),
                 ),
               ),
-            if (supportEmail.isNotEmpty || supportPhone.isNotEmpty)
-              MenuRow(icon: Icons.headset_mic_outlined, title: 'Support', subtitle: 'Get help with an order or your account', onTap: contactSupport),
+            // Shown once an admin sets a support email or phone (Home, Support and ads).
+            ListenableBuilder(
+              listenable: appConfig,
+              builder: (context, _) => appConfig.hasSupport
+                  ? MenuRow(icon: Icons.headset_mic_outlined, title: 'Support', subtitle: 'Get help with an order or your account', onTap: contactSupport)
+                  : const SizedBox.shrink(),
+            ),
             // Where the law asks for it (the EEA and UK), customers can change their ad consent at any time.
             if (customer)
               FutureBuilder(

@@ -326,6 +326,11 @@ class _RatingSheet extends StatefulWidget {
 
 class _RatingSheetState extends State<_RatingSheet> {
   late int _stars = widget.order.stars ?? 0;
+  // Garment care, speed and service. Each follows the overall stars until the customer sets it.
+  late final _parts = {'care': widget.order.care, 'speed': widget.order.speed, 'service': widget.order.service};
+  static const _partNames = {'care': 'Garment care', 'speed': 'Speed', 'service': 'Service'};
+
+  int _part(String key) => _parts[key] ?? _stars;
   late final _comment = TextEditingController(text: widget.order.comment);
 
   @override
@@ -335,9 +340,29 @@ class _RatingSheetState extends State<_RatingSheet> {
   }
 
   Future<void> _save() async {
-    await api.post('orders/${widget.order.id}/rating', {'stars': _stars, 'comment': _comment.text.trim()});
+    await api.post('orders/${widget.order.id}/rating', {'stars': _stars, 'comment': _comment.text.trim(), for (final k in _parts.keys) k: _part(k)});
     if (mounted) Navigator.pop(context, true);
   }
+
+  Widget _partRow(String key) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          _partNames[key]!,
+          style: const TextStyle(color: ink, fontWeight: FontWeight.w600),
+        ),
+      ),
+      for (var i = 1; i <= 5; i++)
+        IconButton(
+          tooltip: '${_partNames[key]}: ${i == 1 ? '1 star' : '$i stars'}',
+          visualDensity: VisualDensity.compact,
+          iconSize: 26,
+          color: const Color(0xFFF2B33D),
+          icon: Icon(i <= _part(key) ? Icons.star_rounded : Icons.star_outline_rounded),
+          onPressed: () => setState(() => _parts[key] = i),
+        ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -376,6 +401,14 @@ class _RatingSheetState extends State<_RatingSheet> {
               style: TextStyle(color: _stars == 0 ? muted : deepGold, fontWeight: FontWeight.w700),
             ),
           ),
+          if (_stars > 0) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+              decoration: BoxDecoration(color: const Color(0xFFF7F4EC), borderRadius: BorderRadius.circular(16)),
+              child: Column(children: [for (final k in _parts.keys) _partRow(k)]),
+            ),
+          ],
           const SizedBox(height: 14),
           TextField(
             controller: _comment,

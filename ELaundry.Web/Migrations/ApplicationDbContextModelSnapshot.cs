@@ -175,6 +175,10 @@ namespace ELaundry.Web.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("HeardFrom")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<string>("InvitedById")
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
@@ -184,6 +188,9 @@ namespace ELaundry.Web.Migrations
 
                     b.Property<bool>("IsPremium")
                         .HasColumnType("bit");
+
+                    b.Property<DateTime?>("JoinedOn")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("LastName")
                         .IsRequired()
@@ -734,6 +741,22 @@ namespace ELaundry.Web.Migrations
                     b.Property<int>("Id")
                         .HasColumnType("int");
 
+                    b.Property<string>("AdBannerAndroid")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("AdBannerIos")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("AdRewardedAndroid")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("AdRewardedIos")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<double>("DeliveryFee")
                         .HasColumnType("float");
 
@@ -742,6 +765,14 @@ namespace ELaundry.Web.Migrations
 
                     b.Property<double>("PlatformFee")
                         .HasColumnType("float");
+
+                    b.Property<string>("SupportEmail")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("SupportPhone")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("UpdatedBy")
                         .HasMaxLength(450)
@@ -1149,6 +1180,9 @@ namespace ELaundry.Web.Migrations
                     b.Property<DateTime>("At")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("Care")
+                        .HasColumnType("int");
+
                     b.Property<string>("Comment")
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
@@ -1157,6 +1191,12 @@ namespace ELaundry.Web.Migrations
                         .IsRequired()
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
+
+                    b.Property<int?>("Service")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("Speed")
+                        .HasColumnType("int");
 
                     b.Property<int>("Stars")
                         .HasColumnType("int");

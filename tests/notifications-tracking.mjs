@@ -120,11 +120,17 @@ step('each stage notifies; trips end cleanly; the PIN stays out of notifications
 
 // Rating alerts the laundry once.
 await ok('POST', `orders/${placed.id}/rating`, { token: ana.token, body: { stars: 5, comment: 'Lovely' } });
-await ok('POST', `orders/${placed.id}/rating`, { token: ana.token, body: { stars: 4 } });
+await ok('POST', `orders/${placed.id}/rating`, { token: ana.token, body: { stars: 4, care: 5, speed: 3, service: 4 } });
+assert.equal((await call('POST', `orders/${placed.id}/rating`, { token: ana.token, body: { stars: 4, speed: 6 } })).status, 400);
+const rated = await ok('GET', `orders/${placed.id}`, { token: ana.token });
+assert.deepEqual([rated.stars, rated.care, rated.speed, rated.service], [4, 5, 3, 4]);
+const shopRatings = await ok('GET', `shops/${rated.shopId}/ratings`, { token: ana.token });
+assert.deepEqual([shopRatings.care, shopRatings.speed, shopRatings.service], [5, 3, 4]);
+assert.equal(shopRatings.latest[0].care, 5);
 const samInbox = await inbox(sam.token);
 assert.equal(samInbox.items.filter((n) => n.action === 'reviews').length, 1);
 assert.match(samInbox.items.find((n) => n.action === 'reviews').title, /⭐⭐⭐⭐⭐/);
-step('a rating alerts the laundry once');
+step('a rating alerts the laundry once, and keeps garment care, speed and service');
 
 // Cancelling: the laundry hears about it, the customer doesn't hear about her own action.
 const second = await order();

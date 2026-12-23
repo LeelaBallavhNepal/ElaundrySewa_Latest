@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api.dart';
+import 'app_config.dart';
 import 'job_alerts.dart';
 import 'live_share.dart';
 import 'models.dart';
@@ -31,6 +32,8 @@ class Session extends ChangeNotifier {
     startupError = null;
     notifyListeners();
     api.onSignedOut = _clear;
+    // Support contact and ad units: not waited for, the built-in ones are used until they arrive.
+    appConfig.load();
     try {
       api.token = await _storage.read(key: 'token');
       if (api.token != null) {

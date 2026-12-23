@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
+import '../app_config.dart';
 import '../models.dart';
 import '../photos.dart';
 import '../state.dart';
@@ -32,9 +33,10 @@ enum ReportPeriod {
 }
 
 /// The admin's report on everything, or a premium client's report on their own orders.
-/// How customers and laundries reach the team: set at build time with --dart-define=SUPPORT_EMAIL=... and SUPPORT_PHONE=...
-const supportEmail = String.fromEnvironment('SUPPORT_EMAIL');
-const supportPhone = String.fromEnvironment('SUPPORT_PHONE');
+/// How customers and laundries reach the team: set by an admin in the app (Home, Support and ads), or at build time
+/// with --dart-define=SUPPORT_EMAIL=... and SUPPORT_PHONE=...
+String get supportEmail => appConfig.supportEmail;
+String get supportPhone => appConfig.supportPhone;
 
 /// Opens the phone's mail app (or dialler) to the support team; false when none is set up.
 Future<bool> contactSupport() async {

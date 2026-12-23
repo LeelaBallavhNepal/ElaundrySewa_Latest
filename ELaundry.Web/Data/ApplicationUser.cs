@@ -30,6 +30,12 @@ namespace ELaundry.Web.Data
         /// <summary>The customer whose code this one signed up with.</summary>
         [JsonIgnore, System.ComponentModel.DataAnnotations.MaxLength(450)]
         public string? ReferredById { get; set; }
+        /// <summary>Where they heard about eLaundry Sewa, chosen at sign-up (see HeardFrom.Choices).</summary>
+        [JsonIgnore, System.ComponentModel.DataAnnotations.MaxLength(20)]
+        public string? HeardFrom { get; set; }
+        /// <summary>When they signed up in the app. Null for older accounts and counter customers.</summary>
+        [JsonIgnore]
+        public DateTime? JoinedOn { get; set; }
 
         //public string EmailVerificationToken { get; set; }
     }

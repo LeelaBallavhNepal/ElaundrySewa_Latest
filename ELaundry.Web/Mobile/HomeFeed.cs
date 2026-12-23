@@ -63,6 +63,10 @@ namespace ELaundry.Web.Mobile
     {
         [Required, Range(1, 5, ErrorMessage = "Choose 1 to 5 stars.")] public int? Stars { get; set; }
         [StringLength(300)] public string? Comment { get; set; }
+        /// <summary>Garment care, speed and service, 1 to 5 each. Optional.</summary>
+        [Range(1, 5)] public int? Care { get; set; }
+        [Range(1, 5)] public int? Speed { get; set; }
+        [Range(1, 5)] public int? Service { get; set; }
     }
 
     [ApiController, Route("api/mobile"), MobileAuthorize]
@@ -151,12 +155,17 @@ namespace ELaundry.Web.Mobile
             var counts = await ratings.GroupBy(r => r.Stars).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count);
             var total = counts.Values.Sum();
             var latest = await (from r in ratings join o in _db.Orders on r.OrderId equals o.Id orderby r.At descending
-                                select new { r.Stars, r.Comment, r.At, name = o.User.FirstName }).Take(50).ToListAsync();
+                                select new { r.Stars, r.Care, r.Speed, r.Service, r.Comment, r.At, name = o.User.FirstName }).Take(50).ToListAsync();
+            // The average of each part, over the ratings that have it.
+            var parts = await ratings.GroupBy(r => 1).Select(g => new { care = g.Average(r => (double?)r.Care), speed = g.Average(r => (double?)r.Speed), service = g.Average(r => (double?)r.Service) }).SingleOrDefaultAsync();
             return Ok(new
             {
                 average = total == 0 ? (double?)null : Math.Round(counts.Sum(c => (double)c.Key * c.Value) / total, 1),
                 count = total,
                 stars = Enumerable.Range(1, 5).Select(s => counts.GetValueOrDefault(s)),
+                care = parts?.care is double care ? Math.Round(care, 1) : (double?)null,
+                speed = parts?.speed is double speed ? Math.Round(speed, 1) : (double?)null,
+                service = parts?.service is double service ? Math.Round(service, 1) : (double?)null,
                 latest,
             });
         }
@@ -172,6 +181,9 @@ namespace ELaundry.Web.Mobile
             if (rating == null) _db.ShopRatings.Add(rating = new ShopRating { OrderId = id, LaundryId = order.ServicerId });
             rating.Stars = input.Stars!.Value;
             rating.Comment = string.IsNullOrWhiteSpace(input.Comment) ? null : input.Comment.Trim();
+            rating.Care = input.Care;
+            rating.Speed = input.Speed;
+            rating.Service = input.Service;
             rating.At = DateTime.Now;
             await _db.SaveChangesAsync();
             if (first) await notify.NewRating(_db, order.ServicerId, id, rating.Stars);

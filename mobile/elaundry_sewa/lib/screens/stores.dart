@@ -378,6 +378,24 @@ class _StoreScreenState extends State<StoreScreen> {
           ),
         ],
       ]),
+      // What customers said about garment care, speed and service, once someone has rated them.
+      if ([for (final k in ['care', 'speed', 'service']) _ratings![k]].nonNulls.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final (k, label) in [('care', 'Garment care'), ('speed', 'Speed'), ('service', 'Service')])
+                if (_ratings![k] case final num score)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(color: const Color(0xFFFFF6E2), borderRadius: BorderRadius.circular(20)),
+                    child: Text('$label ${score.toStringAsFixed(1)}', style: const TextStyle(color: ink, fontWeight: FontWeight.w600, fontSize: 12.5)),
+                  ),
+            ],
+          ),
+        ),
       for (final text in [shop.phone, shop.about].nonNulls) Padding(padding: const EdgeInsets.only(top: 4), child: Text(text, style: const TextStyle(color: muted))),
       const SizedBox(height: 14),
       FilledButton.icon(

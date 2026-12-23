@@ -6,6 +6,7 @@ import '../photos.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'admin_wallet.dart';
+import 'app_settings_admin.dart';
 import 'donations_admin.dart';
 import 'friend_games.dart';
 import 'offers_admin.dart';
@@ -139,6 +140,8 @@ class AdminDashboard extends StatelessWidget {
             (Icons.volunteer_activism_outlined, 'Donations', () => open(const DonationsAdminScreen(), reload)),
             (Icons.group_add_outlined, 'Referrals', () => open(const ReferralsAdminScreen(), reload)),
             (Icons.report_problem_outlined, 'Problems', () => open(const ProblemsListScreen(base: 'admin/problems'), reload)),
+            (Icons.support_agent_outlined, 'Support and ads', () => open(const AppSettingsAdminScreen(), reload)),
+            (Icons.record_voice_over_outlined, 'Sign-up sources', () => open(const HeardFromScreen(), reload)),
           ]),
           const SizedBox(height: 28),
           const _Eyebrow('OPEN ORDERS'),

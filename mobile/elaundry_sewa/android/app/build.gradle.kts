@@ -29,6 +29,12 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // The AdMob app ID, set when the app is built (it can't change in the app itself): build with
+        // ADMOB_APP_ID=ca-app-pub-...~... in the environment, or flutter build apk --android-project-arg admobAppId=...
+        // Without one it is Google's test app ID, which only shows test ads.
+        manifestPlaceholders["admobAppId"] = (project.findProperty("admobAppId") as String?)
+            ?: System.getenv("ADMOB_APP_ID")?.takeIf { it.isNotBlank() }
+            ?: "ca-app-pub-3940256099942544~3347511713"
     }
 
     buildTypes {

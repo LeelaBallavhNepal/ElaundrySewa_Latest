@@ -95,6 +95,10 @@ namespace ELaundry.Web.Data
         [Key] public Guid OrderId { get; set; }
         [MaxLength(450)] public string LaundryId { get; set; } = "";
         public int Stars { get; set; }
+        /// <summary>The three parts of the rating, 1 to 5. Null on ratings given before they were asked.</summary>
+        public int? Care { get; set; }
+        public int? Speed { get; set; }
+        public int? Service { get; set; }
         [MaxLength(300)] public string? Comment { get; set; }
         public DateTime At { get; set; }
     }

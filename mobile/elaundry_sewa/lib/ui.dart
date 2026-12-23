@@ -1550,10 +1550,9 @@ class BrandBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      // The drop mark and the name in live text, which shortens to leave room for the buttons.
-      // The mark's picture has a clear margin, so it is drawn a little larger than it looks.
-      Image.asset(dark ? Photos.logoTeal : Photos.logoWhite, width: 46, height: 46, fit: BoxFit.contain, excludeFromSemantics: true),
-      const SizedBox(width: 2),
+      // The "e" mark and the name in live text, which shortens to leave room for the buttons.
+      ExcludeSemantics(child: BrandMark(size: 42, onDark: !dark)),
+      const SizedBox(width: 6),
       Expanded(
         child: Text(
           'eLaundry Sewa',
@@ -1598,8 +1597,8 @@ class PartnerAppBar extends StatelessWidget implements PreferredSizeWidget {
                 padding: const EdgeInsets.fromLTRB(10, 0, 6, 0),
                 child: Row(
                   children: [
-                    Image.asset(Photos.logoWhite, width: 44, height: 44, fit: BoxFit.contain, excludeFromSemantics: true),
-                    const SizedBox(width: 2),
+                    const ExcludeSemantics(child: BrandMark(size: 40, onDark: true)),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: Semantics(
                         header: true,

@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'app_config.dart';
+
 /// The AdMob rewarded ad unit for "Watch and earn".
 /// Build with --dart-define=ADMOB_REWARDED_ID=ca-app-pub-.../... for real ads,
 /// or ADMOB_REWARDED_ID=test for Google's test ads. Left empty, the app shows the admin's own ads only.
@@ -13,10 +15,16 @@ const _rewardedId = String.fromEnvironment('ADMOB_REWARDED_ID');
 /// Google's public test units, which never pay out.
 const _testIds = {'android': 'ca-app-pub-3940256099942544/5224354917', 'ios': 'ca-app-pub-3940256099942544/1712485313'};
 
-String? get rewardedUnit {
-  if (_rewardedId.isEmpty || kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return null;
-  return _rewardedId == 'test' ? _testIds[Platform.isAndroid ? 'android' : 'ios'] : _rewardedId;
+/// The ad unit the admin set in the app (Home, Support and ads) wins over the one the app was built with.
+/// "test" means Google's test ads.
+String? _unit(String? fromAdmin, String built, Map<String, String> tests) {
+  if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return null;
+  final id = fromAdmin ?? (built.isEmpty ? null : built);
+  if (id == null) return null;
+  return id == 'test' ? tests[Platform.isAndroid ? 'android' : 'ios'] : id;
 }
+
+String? get rewardedUnit => _unit(appConfig.rewardedAd, _rewardedId, _testIds);
 
 /// The AdMob banner unit shown between sections of the home page.
 /// Build with --dart-define=ADMOB_BANNER_ID=ca-app-pub-.../... for real ads, or ADMOB_BANNER_ID=test for Google's
@@ -26,10 +34,7 @@ const _bannerId = String.fromEnvironment('ADMOB_BANNER_ID');
 /// Google's public test units for adaptive banners, which never pay out.
 const _testBannerIds = {'android': 'ca-app-pub-3940256099942544/9214589741', 'ios': 'ca-app-pub-3940256099942544/2435281174'};
 
-String? get bannerUnit {
-  if (_bannerId.isEmpty || kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return null;
-  return _bannerId == 'test' ? _testBannerIds[Platform.isAndroid ? 'android' : 'ios'] : _bannerId;
-}
+String? get bannerUnit => _unit(appConfig.bannerAd, _bannerId, _testBannerIds);
 
 Future<bool>? _ready;
 
@@ -100,8 +105,11 @@ class _AdBannerState extends State<AdBanner> {
     super.dispose();
   }
 
+  // Built again when the admin's ad units arrive.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: appConfig, builder: (context, _) => _banner());
+
+  Widget _banner() {
     if (bannerUnit == null) return const SizedBox.shrink();
     return LayoutBuilder(
       builder: (context, box) {

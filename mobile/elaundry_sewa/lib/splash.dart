@@ -1,6 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
+import 'package:flutter/services.dart' show MethodChannel, SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
 import 'ui.dart';
@@ -8,19 +9,50 @@ import 'ui.dart';
 /// The splash's navy, the same as Android's own splash (android/app/src/main/res/values/colors.xml), so the two meet without a jump.
 const splashNavy = navy;
 
-/// The gold of the mark on the splash, as in the app icon.
-const _markGold = Color(0xFFD4B06A);
+/// The mark's ivory and the gold of its wave, left to right, as in the app icon Android draws on its splash.
+const _markIvory = Color(0xFFF8F4EC);
+const _markGold = (Color(0xFFE3C689), Color(0xFFBA9147));
 
-/// Android draws its splash mark this wide, in the middle of the screen; the first frame here matches it.
-const _nativeMarkWidth = 137.0;
+/// Android's splash shows one picture (android/app/src/main/res/drawable-nodpi/splash_icon.png): the mark with the
+/// name under it, both inside the circle Android cuts its splash icon to, a third of the picture's side from its
+/// middle. Where they sit in the picture, as parts of its side: the mark's width and the height of its middle, the
+/// name's width and the height of its middle. The picture is drawn from these, with BrandMarkPainter and the wordmark.
+const splashIconMarkWidth = 136 / 432, splashIconMarkMiddle = 191.4 / 432;
+const splashIconNameWidth = 215 / 432, splashIconNameMiddle = 293 / 432;
+
+/// How wide Android draws that picture, in the middle of the screen, when it doesn't say: before Android 12, as
+/// launch_background.xml has it.
+const _nativeIconSide = 288.0;
+
+/// How far down that picture its light part starts (the mark's top; the mark is as tall as it is wide).
+const _pictureLightTop = splashIconMarkMiddle - splashIconMarkWidth / 2;
+
+/// The wordmark picture's height for its width.
+const _wordmarkShape = 252 / 1732;
+
+/// The box around the light parts of what Android 12 and later drew on their splash, in this app's logical pixels.
+/// Most phones draw the splash picture (the mark with the name, wider than it is tall), at their own size; some
+/// (OnePlus, Oppo, Realme) draw the app icon, so just the mark. MainActivity says just before it fades Android's
+/// splash out, so the loader underneath can start from exactly what was there.
+final nativeSplashDrawn = ValueNotifier<Rect?>(null);
+
+/// Listens for MainActivity's word of what Android's splash showed.
+void listenForNativeSplash() {
+  const MethodChannel('elaundry/splash').setMethodCallHandler((call) async {
+    if (call.method != 'drawn') return;
+    final at = (call.arguments as Map).cast<String, num>();
+    nativeSplashDrawn.value = Rect.fromLTWH(at['left']!.toDouble(), at['top']!.toDouble(), at['width']!.toDouble(), at['height']!.toDouble());
+  });
+}
 
 /// How wide the drawn mark is inside BrandMarkPainter's square, and how far its middle sits from the square's middle.
 const _markShare = .81, _markShiftX = 0.0, _markShiftY = .015;
 
 /// The full-screen loader while the app starts.
 ///
-/// With [intro] it carries on from Android's splash: the mark starts where Android left it, then rises into a glass
-/// ring that turns while the app loads, and the name, the line about the service and a progress bar come in under it.
+/// With [intro] it carries on from Android's splash: the mark and the name start where Android left them, then the
+/// mark rises into a glass ring that turns while the app loads, the name rises under it, and the line about the
+/// service and a progress bar come in.
 /// Without it (when the app loads again, such as after "Try again") everything is in place from the start.
 class BrandLoader extends StatefulWidget {
   const BrandLoader({super.key, this.intro = false});
@@ -33,6 +65,22 @@ class BrandLoader extends StatefulWidget {
 class _BrandLoaderState extends State<BrandLoader> with TickerProviderStateMixin {
   late final _intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300), value: widget.intro ? 0 : 1);
   late final _loop = AnimationController(vsync: this, duration: const Duration(milliseconds: 2800));
+
+  @override
+  void initState() {
+    super.initState();
+    nativeSplashDrawn.addListener(_nativeSplashLeaving);
+  }
+
+  bool _replayed = false;
+
+  /// Android's splash lies over this until it says what it showed, then fades. Nobody saw the intro under it (and the
+  /// first frames can take a second, which the intro counts), so it plays again from the start, under the fading splash.
+  void _nativeSplashLeaving() {
+    if (!widget.intro || _replayed || !_loop.isAnimating) return;
+    _replayed = true;
+    _intro.forward(from: 0);
+  }
 
   @override
   void didChangeDependencies() {
@@ -49,6 +97,7 @@ class _BrandLoaderState extends State<BrandLoader> with TickerProviderStateMixin
 
   @override
   void dispose() {
+    nativeSplashDrawn.removeListener(_nativeSplashLeaving);
     _intro.dispose();
     _loop.dispose();
     super.dispose();
@@ -69,17 +118,40 @@ class _BrandLoaderState extends State<BrandLoader> with TickerProviderStateMixin
           const halo = 176.0;
           final haloCentre = Offset(size.width / 2, size.height * .42);
           return AnimatedBuilder(
-            animation: Listenable.merge([_intro, _loop]),
+            animation: Listenable.merge([_intro, _loop, nativeSplashDrawn]),
             builder: (context, _) {
               final rise = _part(.05, .55, Curves.easeInOutCubic);
+              final nameRise = _part(.12, .62, Curves.easeInOutCubic);
               final glass = _part(.25, .6);
-              final name = _part(.4, .75);
               final line = _part(.5, .85);
               final footer = _part(.65, 1);
-              // The mark: Android's size in the middle of the screen, then smaller in the middle of the ring.
-              final markBox = _lerp(_nativeMarkWidth / _markShare, 104, rise);
-              final markCentre = Offset.lerp(size.center(Offset.zero), haloCentre, rise)!;
+              // What Android's splash showed: its picture with the name (wider than tall) where it says so, else in
+              // the middle at the size older Androids draw it; or just the mark, where phones draw the app icon.
+              final drawn = nativeSplashDrawn.value;
+              final withName = drawn == null || drawn.width > drawn.height * 1.08;
+              final side = drawn == null ? _nativeIconSide : drawn.width / (withName ? splashIconNameWidth : splashIconMarkWidth);
+              final picture = drawn == null
+                  ? Rect.fromCenter(center: size.center(Offset.zero), width: side, height: side)
+                  : Rect.fromLTWH(
+                      drawn.center.dx - side / 2,
+                      withName ? drawn.top - side * _pictureLightTop : drawn.center.dy - side * splashIconMarkMiddle,
+                      side,
+                      side,
+                    );
+              Offset inPicture(double down) => Offset(picture.center.dx, picture.top + picture.height * down);
+              // The mark: where it was on Android's splash, then in the middle of the ring.
+              final markBox = _lerp(picture.width * splashIconMarkWidth / _markShare, 104, rise);
+              final markCentre = Offset.lerp(inPicture(splashIconMarkMiddle), haloCentre, rise)!;
               final markTopLeft = markCentre - Offset((.5 + _markShiftX) * markBox, (.5 + _markShiftY) * markBox);
+              // The name: under the mark as in Android's picture, then larger under the ring. Where Android showed
+              // just the mark, it comes in at its place under the ring instead.
+              final nameWidth = math.min(size.width * .6, 250.0);
+              final nameTop = haloCentre.dy + halo / 2 + 40;
+              final nameShown = withName ? 1.0 : _part(.35, .7);
+              final nameBox = withName ? _lerp(picture.width * splashIconNameWidth, nameWidth, nameRise) : nameWidth;
+              final nameMiddle = withName
+                  ? _lerp(inPicture(splashIconNameMiddle).dy, nameTop + nameWidth * _wordmarkShape / 2, nameRise)
+                  : nameTop + nameWidth * _wordmarkShape / 2 + 14 * (1 - nameShown);
               return Stack(
                 children: [
                   Positioned.fill(
@@ -118,41 +190,38 @@ class _BrandLoaderState extends State<BrandLoader> with TickerProviderStateMixin
                     child: ExcludeSemantics(
                       child: CustomPaint(
                         size: Size.square(markBox),
-                        painter: const BrandMarkPainter(colour: ivory, gold: _markGold),
+                        painter: const BrandMarkPainter(colour: _markIvory, goldFade: _markGold),
                       ),
                     ),
                   ),
-                  // The name and the line about the service.
+                  // The name.
+                  Positioned(
+                    left: (size.width - nameBox) / 2,
+                    top: nameMiddle - nameBox * _wordmarkShape / 2,
+                    child: Opacity(
+                      opacity: nameShown,
+                      child: Semantics(
+                        label: 'eLaundry Sewa',
+                        image: true,
+                        child: Image.asset('assets/wordmark-on-dark.png', width: nameBox, height: nameBox * _wordmarkShape, excludeFromSemantics: true),
+                      ),
+                    ),
+                  ),
+                  // The line about the service.
                   Positioned(
                     left: 24,
                     right: 24,
-                    top: haloCentre.dy + halo / 2 + 40,
-                    child: Column(
-                      children: [
-                        Opacity(
-                          opacity: name,
-                          child: Transform.translate(
-                            offset: Offset(0, 14 * (1 - name)),
-                            child: Semantics(
-                              label: 'eLaundry Sewa',
-                              image: true,
-                              child: Image.asset('assets/wordmark-on-dark.png', width: math.min(size.width * .6, 250), excludeFromSemantics: true),
-                            ),
-                          ),
+                    top: nameTop + nameWidth * _wordmarkShape + 16,
+                    child: Opacity(
+                      opacity: line,
+                      child: Transform.translate(
+                        offset: Offset(0, 10 * (1 - line)),
+                        child: const Text(
+                          'Doorstep laundry, done right',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Color(0xD9F8F4EC), fontSize: 15.5, fontWeight: FontWeight.w500, letterSpacing: .2),
                         ),
-                        const SizedBox(height: 16),
-                        Opacity(
-                          opacity: line,
-                          child: Transform.translate(
-                            offset: Offset(0, 10 * (1 - line)),
-                            child: const Text(
-                              'Doorstep laundry, done right',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: Color(0xD9F8F4EC), fontSize: 15.5, fontWeight: FontWeight.w500, letterSpacing: .2),
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                   // A gold bar that runs while the app loads, over the three steps of the service.
@@ -392,7 +461,8 @@ class StartupProblem extends StatelessWidget {
 }
 
 /// The splash over the whole app while it starts, so the app can load, and change pages, underneath it. It stays for
-/// at least [minimum] so the intro plays out, then fades away.
+/// at least [minimum] so the intro plays out, counted again from when Android's own splash leaves if that comes later,
+/// then fades away.
 class SplashGate extends StatefulWidget {
   const SplashGate({super.key, required this.ready, required this.child, this.minimum = const Duration(milliseconds: 1700)});
 
@@ -407,13 +477,34 @@ class SplashGate extends StatefulWidget {
 
 class _SplashGateState extends State<SplashGate> {
   bool _shownLongEnough = false, _gone = false;
+  Timer? _wait;
 
   @override
   void initState() {
     super.initState();
-    Future.delayed(widget.minimum, () {
+    _waitTheMinimum();
+    nativeSplashDrawn.addListener(_nativeSplashLeaving);
+  }
+
+  void _waitTheMinimum() {
+    _wait?.cancel();
+    _wait = Timer(widget.minimum, () {
       if (mounted) setState(() => _shownLongEnough = true);
     });
+  }
+
+  /// Android's splash hid this until now, so the intro starts over: wait the minimum again, unless already leaving.
+  void _nativeSplashLeaving() {
+    if (_gone || widget.ready && _shownLongEnough) return;
+    setState(() => _shownLongEnough = false);
+    _waitTheMinimum();
+  }
+
+  @override
+  void dispose() {
+    _wait?.cancel();
+    nativeSplashDrawn.removeListener(_nativeSplashLeaving);
+    super.dispose();
   }
 
   @override

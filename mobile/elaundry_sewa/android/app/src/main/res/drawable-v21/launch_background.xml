@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The eLaundry Sewa splash: the brand mark on midnight, shown until the app's own loader draws. -->
+<!-- The eLaundry Sewa splash before Android 12: the mark with the name under it on midnight, the same picture Android
+     12 and later show (values-v31/styles.xml), at the size the app's loader expects here (lib/splash.dart). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/splash_background" />
     <item
-        android:width="200dp"
-        android:height="200dp"
+        android:width="288dp"
+        android:height="288dp"
         android:gravity="center"
-        android:drawable="@drawable/ic_launcher_foreground" />
+        android:drawable="@drawable/splash_icon" />
 </layer-list>

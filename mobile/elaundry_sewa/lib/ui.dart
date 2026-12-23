@@ -196,10 +196,12 @@ ThemeData appTheme() {
 }
 
 /// The eLaundry Sewa mark (the "e" with two waves), drawn from brand/mark.svg so it stays sharp at any size.
-/// [wave] runs from 0 to 1 and shows that much of the gold wave, left to right, for the loader.
+/// [wave] runs from 0 to 1 and shows that much of the gold wave, left to right, for the loader. With [goldFade] the gold
+/// wave runs from its first colour on the left to its second on the right, as in the app icon, in place of [gold].
 class BrandMarkPainter extends CustomPainter {
-  const BrandMarkPainter({required this.colour, this.gold = champagne, this.wave = 1});
+  const BrandMarkPainter({required this.colour, this.gold = champagne, this.goldFade, this.wave = 1});
   final Color colour, gold;
+  final (Color, Color)? goldFade;
   final double wave;
 
   @override
@@ -234,12 +236,18 @@ class BrandMarkPainter extends CustomPainter {
       ..drawPath(upper, paint)
       ..save()
       ..clipRect(Rect.fromLTRB(55, 100, 55 + 110 * wave.clamp(0, 1), 150))
-      ..drawPath(lower, Paint()..color = gold)
+      ..drawPath(lower, _goldPaint())
       ..restore();
   }
 
+  Paint _goldPaint() {
+    final fade = goldFade;
+    if (fade == null) return Paint()..color = gold;
+    return Paint()..shader = LinearGradient(colors: [fade.$1, fade.$2]).createShader(const Rect.fromLTRB(57, 111, 163, 149));
+  }
+
   @override
-  bool shouldRepaint(BrandMarkPainter old) => old.colour != colour || old.gold != gold || old.wave != wave;
+  bool shouldRepaint(BrandMarkPainter old) => old.colour != colour || old.gold != gold || old.goldFade != goldFade || old.wave != wave;
 }
 
 class BrandMark extends StatelessWidget {

@@ -10,6 +10,7 @@ import 'ui.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  listenForNativeSplash();
   session.restore();
   runApp(const ELaundryApp());
 }

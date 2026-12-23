@@ -45,6 +45,26 @@ void main() {
     expect(find.text('Home'), findsOneWidget);
   });
 
+  testWidgets("the loader starts from what Android's splash showed and plays its intro once that leaves", (tester) async {
+    phone(tester);
+    addTearDown(() => nativeSplashDrawn.value = null);
+    final app = SplashGate(ready: true, child: MaterialApp(home: Scaffold(body: Text('Home'))));
+    await tester.pumpWidget(app);
+    await tester.pump(const Duration(milliseconds: 1200));
+    // Android's splash leaves late, having shown just the mark (the app icon, as on OnePlus), 93 wide in the middle.
+    nativeSplashDrawn.value = Rect.fromCenter(center: const Offset(206, 457.5), width: 93, height: 93);
+    await tester.pump();
+    final mark = tester.getRect(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is BrandMarkPainter));
+    expect(mark.width * .81, moreOrLessEquals(93, epsilon: .5), reason: 'the mark starts as big as Android drew it');
+    expect(mark.center.dx, moreOrLessEquals(206, epsilon: .5));
+    await tester.pump(const Duration(milliseconds: 1000));
+    expect(find.byType(BrandLoader), findsOneWidget, reason: "the intro plays in full after Android's splash");
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(BrandLoader), findsNothing);
+    expect(find.text('Home'), findsOneWidget);
+  });
+
   testWidgets('when the app cannot start it says why and can try again', (tester) async {
     phone(tester);
     var tries = 0;

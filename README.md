@@ -61,6 +61,9 @@ Razorpay's test cards or test UPI from Razorpay's own docs. A live key (`rzp_liv
 
 Build `ELaundry.Web` first. All of these use only the local database.
 
+- `node tests/run-all.mjs <admin email> <admin password> [name ...]`: runs every check below, or only the ones named, and
+  lists which passed. The checks expect the laundries' fee wallet to be off; if it is on, this turns it off for the
+  run and back on at the end. Run a check on its own only while the wallet is off.
 - `node tests/website-orders.mjs`: website orders and payments. It starts its own copy of the site with a pretend Razorpay.
 - `node tests/mobile-api-smoke.mjs <admin email> <admin password>`: the app's API, against the running server.
 - `node tests/rewards-smoke.mjs <admin email> <admin password>`: coins, spinner, ads and offers, against the running server.

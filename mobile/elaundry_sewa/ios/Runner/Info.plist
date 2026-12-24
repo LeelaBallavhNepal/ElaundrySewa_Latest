@@ -74,8 +74,8 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
-	<!-- AdMob app ID for "Watch and earn". Google's public test ID: replace before release. -->
+	<!-- AdMob app ID for "Watch and earn" and the home banner: ADMOB_APP_ID in ios/Flutter/AdMob.xcconfig. -->
 	<key>GADApplicationIdentifier</key>
-	<string>ca-app-pub-3940256099942544~1458002511</string>
+	<string>$(ADMOB_APP_ID)</string>
 </dict>
 </plist>

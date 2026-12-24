@@ -152,7 +152,8 @@ try {
   const today = day(0);
   const report = await ok('GET', `report?from=${today}&to=${today}`, nearby);
   assert.equal(report.discounts, main.discount); assert.equal(report.earnings, earnings);
-  assert(Math.abs(report.due - (main.amount - earnings)) < 0.01, 'cash collected minus earnings');
+  // The coins discount went back into the laundry's wallet on delivery, so it adds to what the laundry owes.
+  assert(Math.abs(report.due - (main.amount + main.discount - earnings)) < 0.01, 'cash collected plus the coins repaid, minus earnings');
   step("delivery: full earnings for the laundry, coins for the customer, discount in the report");
 
   // Ratings, shops and suggestions

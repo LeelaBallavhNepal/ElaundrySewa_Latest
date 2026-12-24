@@ -1,0 +1,5 @@
+// The AdMob app ID that goes into Info.plist as GADApplicationIdentifier. It is fixed when the app is built.
+// This is Google's public test ID, which never pays out: put the eLaundry Sewa iOS app ID from AdMob
+// (ca-app-pub-...~...) here before an App Store release. The Android app ID is set separately, in
+// android/app/build.gradle.kts.
+ADMOB_APP_ID = ca-app-pub-3940256099942544~1458002511

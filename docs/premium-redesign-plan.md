@@ -90,21 +90,38 @@ Admin: shares the header, buttons, cards and status colours; no layout changes p
    glass bottom bar, haptics. Shared partner/admin header (`PartnerAppBar`).
 2. [x] **Customer board 2**: account, notifications, coins history, addresses (with Edit), reports, refer, cart,
    empty cart, my orders, report a problem. Checked on the emulator (screenshots/redesign/phase2).
-3. [ ] **Customer boards 1 and 3 polish**: done: rewards value line (10 coins = ₹1), rate sheet, donate sheet
-   (picture, gold numbered steps, gold Book a pickup). Not yet: deals tabs with icons, laundries rating row,
-   ad and games palette (they already use the new theme colours).
+3. [x] **Customer boards 1 and 3 polish**: rewards value line (10 coins = ₹1), rate sheet with garment care, speed
+   and service, donate sheet (picture, gold numbered steps, gold Book a pickup), deals tabs with an icon per service,
+   laundry cards with a ★ rating (count) and km row. The ad and games pages use the new theme colours.
 4. [x] **Partner board 4**: dashboard (financial hero, overdue alert, pipeline, quick actions, wallet row,
    promotions below), wallet, new jobs, my jobs. My shop and walk-in only have the new header so far.
-5. [ ] **Partner board 5**: done: partner header on every partner screen, notifications (gold Mark all read),
+5. [x] **Partner board 5**: partner header on every partner screen, notifications (gold Mark all read),
    reported problems (Open/Closed, cards with photo and "Respond within"), account (verified badge, wallet,
    payout, support, red Sign out), payout Bank/UPI tabs, find a piece (framed scanner, torch, Enter code
-   manually), job detail with itemised earnings. Not yet: spin wheel restyle, delivery page layout.
-6. [x] **Checks**: `flutter analyze` clean, 63 tests pass (new dashboard test), partner screens on the emulator
-   (screenshots/redesign/partner).
+   manually), job detail with itemised earnings, a gold spin wheel (rim lights, logo hub, gold pointer), and a trip
+   card on pickups and deliveries (address, Call, Directions in Google Maps, what to collect, the PIN, live share).
+   On a cash delivery, the PIN dialog says "Collect ₹X" first.
+6. [x] **Checks**: `flutter analyze` clean, 77 tests pass (dashboard, trip card and start-up tests added), partner
+   screens on the emulator and in test renders (screenshots/redesign/partner).
 7. [x] **Growth and advertising plan**: https://claude.ai/artifact/ANGhKCQbt35jfFLrfPWfRL
 
 ## Needs from you (nothing here blocks the work; defaults were used)
 
+Updated 23 Dec 2026. Done since the first list: the Support row (set in the admin app's App settings), the three
+ratings, the "How did you hear about us?" question with its admin report, AdMob ad units (admin app), and the
+laundry fee and margin on cash orders (admin, Fees and margin; the fee wallet must be on).
+
+- **Anthropic API key** for Find a piece and the price-list reader: the server stays in Demo mode until it has one.
+  Create a key in the Claude Console, then on the server run
+  `dotnet user-secrets set "Anthropic:ApiKey" "sk-ant-..."` and `dotnet user-secrets set "ClothesDetection:Provider" "Claude"`
+  (in ELaundry.Web; the development settings say Demo, and the secret overrides that).
+  A clothes scan costs about ₹2–3 on Opus 5.5, or under ₹0.10 on Haiku 5.5.
+- **Scanner on a real phone**: once the key is set, try Find a piece on your phone (the emulator has no camera).
+- **Real AdMob app IDs** before release. The ad units are set in the admin app, but the app ID is fixed when the app
+  is built: for Android, `ADMOB_APP_ID=ca-app-pub-...~...` (or `--android-project-arg admobAppId=...`); for iPhone,
+  `ios/Flutter/AdMob.xcconfig`. Both use Google's test ID until then.
+- **iPhone**: the launch screen (logo with the name) and the AdMob setting are in place, but nothing has been built
+  or tested on an iPhone. That needs a Mac with Xcode and an Apple developer account.
 - **Laundry and profile photos**: the boards show real shop fronts and a customer photo. The app shows the shop's
   own photo when the laundry uploads one, and our storefront picture otherwise. Ask partners to upload a shop photo.
 - **Bank account verification** ("Bank account verified" on the payout board) needs a penny-drop check, for
@@ -114,17 +131,7 @@ Admin: shares the header, buttons, cards and status colours; no layout changes p
 - **Business loans, staff payroll, own website** stay "Coming soon" until there is a partner for each.
 - **Lucide icons**: the app uses Material rounded icons, which look very close. Adding the Lucide icon font is
   possible later if you want the exact set.
-- **Partner reports, call customer, share trip**: use the data the app already has; nothing new is needed.
-- **Support row**: build with `--dart-define=SUPPORT_EMAIL=...` and/or `SUPPORT_PHONE=...` to show Support in
-  Account and on the Reports upsell. Hidden until set.
-- **Rating per aspect** (Garment care, Speed, Service on board 3) needs three new database columns. The sheet is
-  restyled with one star rating for now. Say if you want the three ratings.
 - **Money decisions** (details in the growth plan):
   - online orders lose about ₹7 each after Razorpay's 2% + GST, which the platform pays today;
-  - margin on cash orders and a separate laundry fee: built 23 Dec (admin, Fees and margin; the fee wallet must be on);
   - 5 coins per ad (₹0.50) is more than an ad view earns (about ₹0.13–₹0.35).
-- **Sign-up source**: to measure which advert works, sign-up needs a "where did you hear about us" field or a
-  code per channel. Not built.
-- **Real AdMob ids** for the rewarded and banner ads before release.
-- **Scanner**: the emulator has no camera, so only the "no camera" state was checked. Please try Find a piece on
-  a phone.
+- **Real AdMob ad units** for the rewarded and banner ads before release: enter them in the admin app's App settings.

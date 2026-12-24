@@ -19,6 +19,10 @@ Future<String?> readSaved(String key) => _storage.read(key: key);
 Future<void> save(String key, String? value) => _storage.write(key: key, value: value);
 
 final api = Api();
+
+/// How long the app waits for the server at start-up before it says it can't reach it.
+const startupTimeout = Duration(seconds: 8);
+
 final session = Session();
 final cart = Cart();
 
@@ -37,11 +41,13 @@ class Session extends ChangeNotifier {
     try {
       api.token = await _storage.read(key: 'token');
       if (api.token != null) {
-        account = Account.fromJson(await api.get('me'));
+        // A shorter wait than other requests: with no way to the server the splash would otherwise stay for twenty seconds.
+        account = Account.fromJson(await api.get('me', timeout: startupTimeout));
         await cart.restore();
       }
     } on ApiException catch (e) {
-      if (e.status != 401) startupError = e.message;
+      // No status: the request never got an answer, whether refused or timed out.
+      if (e.status != 401) startupError = e.status == null ? "Can't reach eLaundrySewa. Check your internet connection." : e.message;
     }
     loading = false;
     notifyListeners();
@@ -109,8 +115,8 @@ class Cart extends ChangeNotifier {
   double get deliveryFee => counter ? 0 : catalog?.deliveryFee ?? 0;
   double get total => lines.isEmpty ? 0 : subtotal + (catalog?.platformFee ?? 0) + deliveryFee;
   List<Json> get linesJson => [
-        for (final l in lines.values) {'priceId': l.item.id, 'count': l.count, if (l.note.isNotEmpty) 'note': l.note},
-      ];
+    for (final l in lines.values) {'priceId': l.item.id, 'count': l.count, if (l.note.isNotEmpty) 'note': l.note},
+  ];
 
   Map<String, List<CartLine>> get byCategory {
     final groups = <String, List<CartLine>>{};
@@ -205,7 +211,9 @@ class Cart extends ChangeNotifier {
           ? null
           : jsonEncode({
               'shop': catalog!.shop.id,
-              'lines': [for (final l in lines.values) {'id': l.item.id, 'count': l.count, 'note': l.note, 'photo': ?l.photo}],
+              'lines': [
+                for (final l in lines.values) {'id': l.item.id, 'count': l.count, 'note': l.note, 'photo': ?l.photo},
+              ],
             }),
     );
   }

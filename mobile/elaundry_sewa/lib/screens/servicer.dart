@@ -383,7 +383,7 @@ class _JobScreenState extends State<JobScreen> {
     } else if (_job.status == 'InDelivery') {
       pin = await showDialog<String>(
         context: context,
-        builder: (_) => _PinDialog(amount: _job.amount),
+        builder: (_) => PinDialog(amount: _job.amount, cash: !_job.paidOnline),
       );
       if (pin == null) return;
     } else if (_job.atCounter && _job.status == 'Ready') {
@@ -420,59 +420,6 @@ class _JobScreenState extends State<JobScreen> {
     }
   }
 
-  /// On a pickup or delivery trip: share the rider's place with the customer, or show that it is shared.
-  Widget _trip(Order job) => ListenableBuilder(
-    listenable: liveShare,
-    builder: (context, _) {
-      final on = liveShare.sharing(job.id);
-      final pickup = job.status == 'ForPickup';
-      return Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-        decoration: BoxDecoration(
-          color: on ? const Color(0xFFEAF7EF) : Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: on ? const Color(0xFFB7E2C6) : hairline),
-        ),
-        child: Row(
-          children: [
-            Icon(on ? Icons.share_location_rounded : Icons.two_wheeler_rounded, color: on ? const Color(0xFF1A8F4C) : deepGold, size: 28),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    on
-                        ? 'Sharing live location'
-                        : pickup
-                        ? 'Leaving for the pickup?'
-                        : 'Share your trip',
-                    style: const TextStyle(fontWeight: FontWeight.w800, color: ink, fontSize: 15),
-                  ),
-                  Text(
-                    on
-                        ? '${job.customer ?? 'The customer'} can follow you on the map until you ${pickup ? 'pick up' : 'deliver'}.'
-                        : 'The customer sees you on a map while this ${pickup ? 'pickup' : 'delivery'} lasts, and nothing after.',
-                    style: const TextStyle(color: muted, fontSize: 12.5),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            on
-                ? TextButton(onPressed: liveShare.stop, child: const Text('Stop'))
-                : FilledButton(
-                    style: FilledButton.styleFrom(minimumSize: const Size(64, 40), padding: const EdgeInsets.symmetric(horizontal: 14)),
-                    onPressed: () => _share(announce: pickup),
-                    child: Text(pickup ? "I'm on my way" : 'Share'),
-                  ),
-          ],
-        ),
-      );
-    },
-  );
-
   @override
   Widget build(BuildContext context) {
     final job = _job;
@@ -485,8 +432,9 @@ class _JobScreenState extends State<JobScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (!job.atCounter && (job.status == 'ForPickup' || job.status == 'InDelivery')) _trip(job),
-          // Who and when, with the garments' picture and the stage in its colour.
+          if (job.onTrip) ...[TripCard(job: job, onShare: _share), const SizedBox(height: 12)],
+          // Who and when, with the garments' picture and the stage in its colour. On a trip the card above has the
+          // address, the call and the directions.
           Container(
             padding: const EdgeInsets.all(14),
             decoration: glassCard(),
@@ -519,7 +467,7 @@ class _JobScreenState extends State<JobScreen> {
                               ),
                             ],
                           ),
-                          if (job.phone?.isNotEmpty ?? false)
+                          if ((job.phone?.isNotEmpty ?? false) && !job.onTrip)
                             InkWell(
                               onTap: () => launchUrl(Uri(scheme: 'tel', path: job.phone!.replaceAll(' ', ''))),
                               child: Padding(
@@ -541,7 +489,7 @@ class _JobScreenState extends State<JobScreen> {
                     ),
                   ],
                 ),
-                if (job.address != null) ...[
+                if (job.address != null && !job.onTrip) ...[
                   const SizedBox(height: 10),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -638,15 +586,17 @@ class _DonatedDialogState extends State<_DonatedDialog> {
   );
 }
 
-class _PinDialog extends StatefulWidget {
-  const _PinDialog({required this.amount});
+/// At the door: the money to collect on a cash order, then the customer's four-digit PIN, which closes the delivery.
+class PinDialog extends StatefulWidget {
+  const PinDialog({super.key, required this.amount, required this.cash});
   final double amount;
+  final bool cash;
 
   @override
-  State<_PinDialog> createState() => _PinDialogState();
+  State<PinDialog> createState() => _PinDialogState();
 }
 
-class _PinDialogState extends State<_PinDialog> {
+class _PinDialogState extends State<PinDialog> {
   final _pin = TextEditingController();
 
   @override
@@ -657,18 +607,288 @@ class _PinDialogState extends State<_PinDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text('Collect ${rupees(widget.amount)}'),
-    content: TextField(
-      controller: _pin,
-      autofocus: true,
-      maxLength: 4,
-      keyboardType: TextInputType.number,
-      decoration: const InputDecoration(labelText: "Customer's delivery PIN"),
+    title: Text(widget.cash ? 'Collect ${rupees(widget.amount)}' : 'Delivery PIN'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          widget.cash
+              ? 'Take ${rupees(widget.amount)} in cash, then ask the customer for the PIN in their app.'
+              : 'Paid online: nothing to collect. Ask the customer for the PIN in their app.',
+          style: const TextStyle(color: muted, height: 1.35),
+        ),
+        const SizedBox(height: 16),
+        Semantics(
+          label: "Customer's delivery PIN",
+          child: TextField(
+            controller: _pin,
+            autofocus: true,
+            maxLength: 4,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: 14, color: ink),
+            decoration: const InputDecoration(counterText: '', hintText: '••••'),
+            onSubmitted: (pin) => Navigator.pop(context, pin.trim()),
+          ),
+        ),
+      ],
     ),
     actions: [
       TextButton(onPressed: () => Navigator.pop(context), child: const Text('Back')),
       TextButton(onPressed: () => Navigator.pop(context, _pin.text.trim()), child: const Text('Delivered')),
     ],
+  );
+}
+
+/// On a pickup or delivery trip: where to go, with a call and directions, what to do at the door, and sharing the
+/// rider's place with the customer.
+class TripCard extends StatelessWidget {
+  const TripCard({super.key, required this.job, required this.onShare});
+  final Order job;
+  final Future<void> Function({required bool announce}) onShare;
+
+  /// Google Maps directions to the customer's address, in the maps app when there is one.
+  static Uri directions(Address a) => Uri.https('www.google.com', '/maps/dir/', {
+    'api': '1',
+    'destination': [a.street, if (a.landmark?.isNotEmpty ?? false) a.landmark!, a.city, '${a.state} ${a.pincode}'].join(', '),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pickup = job.status == 'ForPickup';
+    final slot = pickup ? job.pickupText : job.delivery?.label;
+    final phone = job.phone?.replaceAll(' ', '') ?? '';
+    final address = job.address;
+    const soft = Color(0xD9FFFFFF);
+    return TealCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: champagne.withValues(alpha: .16),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: champagne.withValues(alpha: .55)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(pickup ? Icons.shopping_bag_outlined : Icons.two_wheeler_rounded, size: 16, color: brandYellow),
+                    const SizedBox(width: 6),
+                    Text(
+                      pickup ? 'PICKUP' : 'DELIVERY',
+                      style: const TextStyle(color: brandYellow, fontWeight: FontWeight.w800, fontSize: 12, letterSpacing: 1),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              if (slot != null)
+                Expanded(
+                  child: Text(
+                    slot,
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: soft, fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            job.customer ?? 'Customer',
+            style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -.2),
+          ),
+          const SizedBox(height: 4),
+          SelectableText(address?.full ?? job.area, style: const TextStyle(color: soft, fontSize: 14, height: 1.4)),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _TripButton(
+                  icon: Icons.call_rounded,
+                  label: 'Call',
+                  onTap: phone.isEmpty ? null : () => launchUrl(Uri(scheme: 'tel', path: phone)),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _TripButton(
+                  icon: Icons.directions_rounded,
+                  label: 'Directions',
+                  gold: true,
+                  onTap: address == null ? null : () => launchUrl(directions(address), mode: LaunchMode.externalApplication),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          // What to do at the door.
+          if (pickup) ...[
+            _TripLine(
+              icon: Icons.checklist_rounded,
+              text: 'Count ${job.pieces} ${job.pieces == 1 ? 'piece' : 'pieces'} with the customer before you take them.',
+            ),
+            if (job.donatePieces > 0) _TripLine(icon: Icons.volunteer_activism_outlined, text: 'They also give up to ${job.donatePieces} old clothes away.'),
+          ] else ...[
+            _TripLine(
+              icon: Icons.payments_outlined,
+              text: job.paidOnline ? 'Paid online: nothing to collect.' : 'Collect ${rupees(job.amount)} in cash.',
+              strong: !job.paidOnline,
+            ),
+            _TripLine(icon: Icons.pin_outlined, text: 'Hand over ${job.pieces} ${job.pieces == 1 ? 'piece' : 'pieces'}, then ask for their delivery PIN.'),
+          ],
+          const SizedBox(height: 6),
+          ListenableBuilder(
+            listenable: liveShare,
+            builder: (context, _) {
+              final on = liveShare.sharing(job.id);
+              return Container(
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: on ? .14 : .07),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: on ? const Color(0x997BE0A4) : Colors.white.withValues(alpha: .18)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(on ? Icons.share_location_rounded : Icons.near_me_outlined, color: on ? const Color(0xFF7BE0A4) : brandYellow, size: 24),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            on
+                                ? 'Sharing live location'
+                                : pickup
+                                ? 'Leaving for the pickup?'
+                                : 'Share your trip',
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14),
+                          ),
+                          Text(
+                            on
+                                ? '${job.customer ?? 'The customer'} can follow you on the map until you ${pickup ? 'pick up' : 'deliver'}.'
+                                : 'The customer sees you on a map while this ${pickup ? 'pickup' : 'delivery'} lasts, and nothing after.',
+                            style: const TextStyle(color: soft, fontSize: 12, height: 1.3),
+                          ),
+                          if (!on) ...[
+                            const SizedBox(height: 10),
+                            GoldPillButton(
+                              label: pickup ? "I'm on my way" : 'Share my trip',
+                              arrow: false,
+                              icon: Icons.near_me_rounded,
+                              onTap: () => onShare(announce: pickup),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (on)
+                      TextButton(
+                        style: TextButton.styleFrom(foregroundColor: Colors.white),
+                        onPressed: liveShare.stop,
+                        child: const Text('Stop'),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Call or Directions on the trip card: outlined in white, or gold for the main one.
+class _TripButton extends StatelessWidget {
+  const _TripButton({required this.icon, required this.label, required this.onTap, this.gold = false});
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  final bool gold;
+
+  @override
+  Widget build(BuildContext context) {
+    final colour = gold ? midnight : Colors.white;
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      child: Pressable(
+        onTap: onTap,
+        child: Opacity(
+          opacity: onTap == null ? .45 : 1,
+          child: Container(
+            height: 48,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              gradient: gold ? const LinearGradient(colors: [Color(0xFFF7D78E), champagne]) : null,
+              color: gold ? null : Colors.white.withValues(alpha: .08),
+              border: gold ? null : Border.all(color: Colors.white.withValues(alpha: .4)),
+              boxShadow: gold ? const [BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 3))] : null,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            alignment: Alignment.center,
+            // Shrinks rather than overflows on a narrow phone or with large text.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 20, color: colour),
+                  const SizedBox(width: 8),
+                  Text(
+                    label,
+                    style: TextStyle(color: colour, fontWeight: FontWeight.w800, fontSize: 15),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One thing to do at the door, on the trip card.
+class _TripLine extends StatelessWidget {
+  const _TripLine({required this.icon, required this.text, this.strong = false});
+  final IconData icon;
+  final String text;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: brandYellow),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              color: strong ? brandYellow : const Color(0xE6FFFFFF),
+              fontSize: strong ? 15 : 13.5,
+              fontWeight: strong ? FontWeight.w800 : FontWeight.w500,
+              height: 1.35,
+            ),
+          ),
+        ),
+      ],
+    ),
   );
 }
 
@@ -682,8 +902,7 @@ class JobMoney extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Website orders and app orders paid online came to eLaundrySewa; the rest are paid to the laundry in cash.
-    final cash = job.payment != 'Paid online' && job.payment != 'Website order';
+    final cash = !job.paidOnline;
     final fee = job.platformFee ?? 0;
     final vendorFee = job.vendorFee ?? 0, margin = job.margin ?? 0;
     const note = TextStyle(color: muted, fontSize: 12.5, height: 1.35);

@@ -69,7 +69,8 @@ class Api {
     return 'Something went wrong. Please try again.';
   }
 
-  Future<dynamic> get(String path) => _send(http.Request('GET', _uri(path)));
+  /// [timeout] is shorter at start-up, where a phone that cannot reach the server should hear so quickly.
+  Future<dynamic> get(String path, {Duration timeout = const Duration(seconds: 20)}) => _send(http.Request('GET', _uri(path)), timeout: timeout);
   Future<dynamic> delete(String path) => _send(http.Request('DELETE', _uri(path)));
   Future<dynamic> post(String path, [Object? body]) {
     final request = http.Request('POST', _uri(path));

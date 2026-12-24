@@ -402,6 +402,12 @@ class Order {
 
   bool get active => status != 'Completed' && status != 'Cancelled';
 
+  /// Website orders and app orders paid online came to eLaundrySewa; the rest are paid to the laundry in cash.
+  bool get paidOnline => payment == 'Paid online' || payment == 'Website order';
+
+  /// On the way to collect the clothes, or to bring them back: the servicer needs the address, a call and directions.
+  bool get onTrip => !atCounter && (status == 'ForPickup' || status == 'InDelivery');
+
   /// Past the promised time: not picked up by the end of the pickup slot, or not back by the end of the delivery slot.
   bool get overdue {
     final now = DateTime.now();

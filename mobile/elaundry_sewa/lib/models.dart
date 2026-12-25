@@ -297,11 +297,17 @@ class Times {
 }
 
 class OrderItem {
-  OrderItem.fromJson(Json j) : name = j['name'], count = j['count'], price = (j['price'] as num).toDouble(), note = j['note'];
+  OrderItem.fromJson(Json j) : name = j['name'], count = j['count'], price = (j['price'] as num).toDouble(), note = j['note'], photo = j['photo'];
   final String name;
   final int count;
   final double price;
   final String? note;
+
+  /// The id of the customer's photo of it, kept with the order; several items may share one.
+  final String? photo;
+
+  /// Where to load the photo, with the sign-in (only the customer, the laundry and admins may see it).
+  String? photoPath(String orderId) => photo == null ? null : 'orders/$orderId/photos/$photo';
 }
 
 class GarmentTag {
@@ -379,7 +385,7 @@ class Order {
   final bool atCounter;
   final bool canCancel, canDecline, canRate;
 
-  /// Paid online and not paid yet: the customer can open the payment page.
+  /// Paid online and not paid yet: the customer can pay with Razorpay's checkout.
   final bool canPay;
   final String? shop, shopId, comment;
 

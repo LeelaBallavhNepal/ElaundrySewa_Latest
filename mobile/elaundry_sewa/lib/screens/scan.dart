@@ -5,8 +5,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
-import '../art.dart';
+import '../app_config.dart';
 import '../models.dart';
+import '../photos.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'cart_bar.dart';
@@ -27,8 +28,8 @@ class _Found {
   final bool scanned;
 }
 
-/// Lets the customer add clothes three ways: scan them with the camera, upload a photo from the gallery,
-/// or enter them by hand from the price list. Adds what they confirm to [cart].
+/// Lets the customer add clothes: tap + on pieces of the price list, which go straight into [cart]; scan a QR tag;
+/// or, when the admin has it on, scan a photo of the clothes, whose results are checked before they are added.
 /// Pops true when the customer wants to go to the cart.
 class ScanScreen extends StatefulWidget {
   const ScanScreen({super.key, required this.cart, required this.service, this.byTag = false});
@@ -44,6 +45,9 @@ class ScanScreen extends StatefulWidget {
 
 class _ScanScreenState extends State<ScanScreen> {
   late final cart = widget.cart;
+  late String _service = widget.service;
+  String _query = '';
+  String? _category;
   String? _photo, _error;
   bool _busy = false, _demo = false;
   List<_Found> _found = [];
@@ -75,9 +79,14 @@ class _ScanScreenState extends State<ScanScreen> {
     return '${item.name} added, ${rupees(item.price)}';
   }
 
-  void _put(CatalogItem item, {bool unsure = false}) {
+  void _put(CatalogItem item, {bool unsure = false, String? photo}) {
     final same = _found.where((f) => f.item.id == item.id).firstOrNull;
-    same == null ? _found.add(_Found(item, 1, unsure: unsure)) : same.count++;
+    same == null ? _found.add(_Found(item, 1, unsure: unsure, photo: photo)) : same.count++;
+  }
+
+  void _addOne(CatalogItem item) {
+    cart.add(item, 1);
+    HapticFeedback.selectionClick();
   }
 
   Future<XFile?> _pick(ImageSource source) async {
@@ -107,7 +116,7 @@ class _ScanScreenState extends State<ScanScreen> {
     try {
       final catalog = cart.catalog!;
       final path = file.path;
-      final result = await api.scan(path, shopId: catalog.shop.id, service: widget.service);
+      final result = await api.scan(path, shopId: catalog.shop.id, service: _service);
       if (!mounted) return;
       setState(() {
         _demo = result.demo;
@@ -126,20 +135,21 @@ class _ScanScreenState extends State<ScanScreen> {
     }
   }
 
-  Future<void> _addByHand({String? replaces}) async {
-    final item = await pickCatalogItem(context, cart: cart, service: widget.service);
+  /// The price list entry for something the scan saw but couldn't match. It keeps the scanned photo.
+  Future<void> _chooseFor(String unmatched) async {
+    final item = await pickCatalogItem(context, cart: cart, service: _service);
     if (item == null || !mounted) return;
     setState(() {
       _unmatched = [
         for (final u in _unmatched)
-          if (u != replaces) u,
+          if (u != unmatched) u,
       ];
-      _put(item);
+      _put(item, photo: _photo);
     });
   }
 
   Future<void> _change(_Found found) async {
-    final item = await pickCatalogItem(context, cart: cart, service: widget.service);
+    final item = await pickCatalogItem(context, cart: cart, service: _service);
     if (item == null || !mounted) return;
     setState(() {
       found
@@ -148,7 +158,7 @@ class _ScanScreenState extends State<ScanScreen> {
     });
   }
 
-  /// A photo of one piece, so the laundry can check what it receives.
+  /// A photo of one piece, kept with the order so the laundry's count and the clothes' state can be checked against it.
   Future<void> _itemPhoto(_Found found) async {
     final chosen = await showModalBottomSheet<Object>(
       context: context,
@@ -156,7 +166,25 @@ class _ScanScreenState extends State<ScanScreen> {
       builder: (sheet) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Photo of ${found.item.name}',
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: ink),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Needed for each piece you add by hand. We keep it with your order, so you and the laundry can check what was handed over.',
+                    style: TextStyle(color: muted, height: 1.35),
+                  ),
+                ],
+              ),
+            ),
             ListTile(
               leading: const Icon(Icons.photo_camera_outlined),
               title: const Text('Take a photo'),
@@ -198,7 +226,29 @@ class _ScanScreenState extends State<ScanScreen> {
   Widget build(BuildContext context) {
     final pieces = _found.fold(0, (n, f) => n + f.count);
     final total = _found.fold(0.0, (n, f) => n + f.item.price * f.count);
-    final started = _photo != null || _found.isNotEmpty || _unmatched.isNotEmpty;
+    final scanned = _photo != null || _found.isNotEmpty || _unmatched.isNotEmpty;
+    final canScan = appConfig.photoScan;
+    final catalog = cart.catalog!;
+    final offered = [
+      for (final i in catalog.items)
+        if (i.service == _service) i,
+    ];
+    final categories = {for (final i in offered) i.category}.toList();
+    final groups = <String, List<CatalogItem>>{};
+    for (final i in offered) {
+      if ((_category == null || i.category == _category) && i.name.toLowerCase().contains(_query.toLowerCase())) (groups[i.category] ??= []).add(i);
+    }
+    Widget chip(String label, bool selected, VoidCallback onTap) => Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        showCheckmark: false,
+        selectedColor: midnight,
+        labelStyle: TextStyle(color: selected ? Colors.white : ink, fontWeight: FontWeight.w600),
+        onSelected: (_) => onTap(),
+      ),
+    );
     return Scaffold(
       backgroundColor: pageGrey,
       appBar: AppBar(
@@ -213,7 +263,7 @@ class _ScanScreenState extends State<ScanScreen> {
             children: [
               const Text('Add clothes'),
               Text(
-                '${widget.service} · ${cart.catalog?.shop.name ?? ''}',
+                '$_service · ${catalog.shop.name}',
                 style: const TextStyle(fontSize: 12.5, color: muted, fontWeight: FontWeight.w500),
               ),
             ],
@@ -236,85 +286,40 @@ class _ScanScreenState extends State<ScanScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-        children: [
-          if (!started) ...[
-            const SizedBox(height: 8),
-            const Text(
-              'How would you like to add your clothes?',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: ink, letterSpacing: -.4, height: 1.2),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Choose one. You can mix them, and check every item before it goes in your cart.',
-              style: TextStyle(color: muted, fontSize: 14, height: 1.4),
-            ),
-            const SizedBox(height: 22),
-            _Way(
-              icon: Icons.photo_camera_outlined,
-              title: 'Scan with camera',
-              text: 'Spread the clothes on a plain surface. We find each piece.',
-              primary: true,
-              onTap: () => _scan(ImageSource.camera),
-            ),
-            _Way(
-              icon: Icons.photo_library_outlined,
-              title: 'Upload from gallery',
-              text: 'Choose a photo of your clothes you already took.',
-              onTap: () => _scan(ImageSource.gallery),
-            ),
-            _Way(
-              icon: Icons.edit_note_rounded,
-              title: 'Enter manually',
-              text: 'Pick each piece from the price list. Add its photo if you like.',
-              onTap: _addByHand,
-            ),
-            const SizedBox(height: 6),
-            Center(
-              child: TextButton.icon(
-                onPressed: _scanTags,
-                icon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
-                label: const Text('Clothes have a QR tag? Scan the tag'),
-              ),
-            ),
-            const SizedBox(height: 18),
-            const _Tips(),
-          ] else ...[
-            Row(
-              children: [
-                _MiniWay(icon: Icons.photo_camera_outlined, label: 'Camera', onTap: _busy ? null : () => _scan(ImageSource.camera)),
-                _MiniWay(icon: Icons.photo_library_outlined, label: 'Gallery', onTap: _busy ? null : () => _scan(ImageSource.gallery)),
-                _MiniWay(icon: Icons.edit_note_rounded, label: 'Manually', onTap: _busy ? null : _addByHand),
-                _MiniWay(icon: Icons.qr_code_scanner_rounded, label: 'Tag', onTap: _busy ? null : _scanTags),
-              ],
-            ),
-            const SizedBox(height: 18),
+      body: ListenableBuilder(
+        listenable: cart,
+        builder: (context, _) => ListView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          children: [
+            if (canScan) _ScanCard(busy: _busy, onCamera: () => _scan(ImageSource.camera), onGallery: () => _scan(ImageSource.gallery)),
             if (_photo != null)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Image.file(File(_photo!), height: 200, width: double.infinity, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(height: 200)),
-                    if (_busy)
-                      Container(
-                        height: 200,
-                        color: const Color(0xB30B3C42),
-                        alignment: Alignment.center,
-                        child: const Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            BrandSpinner(size: 44),
-                            SizedBox(height: 12),
-                            Text(
-                              'Finding your clothes…',
-                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-                            ),
-                          ],
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Image.file(File(_photo!), height: 200, width: double.infinity, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(height: 200)),
+                      if (_busy)
+                        Container(
+                          height: 200,
+                          color: const Color(0xB30B3C42),
+                          alignment: Alignment.center,
+                          child: const Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              BrandSpinner(size: 44),
+                              SizedBox(height: 12),
+                              Text(
+                                'Finding your clothes…',
+                                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             if (_error != null) _Note(icon: Icons.info_outline_rounded, text: _error!),
@@ -326,7 +331,7 @@ class _ScanScreenState extends State<ScanScreen> {
                 children: [
                   const Expanded(
                     child: Text(
-                      'YOUR ITEMS',
+                      'CHECK THESE, THEN ADD THEM',
                       style: TextStyle(color: muted, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1.6),
                     ),
                   ),
@@ -367,18 +372,103 @@ class _ScanScreenState extends State<ScanScreen> {
                         ],
                       ),
                     ),
-                    TextButton(
-                      onPressed: () => _addByHand(replaces: u),
-                      child: const Text('Choose'),
-                    ),
+                    TextButton(onPressed: () => _chooseFor(u), child: const Text('Choose')),
                   ],
                 ),
               ),
+            SizedBox(height: canScan || scanned ? 22 : 8),
+            Text(
+              canScan ? 'Or pick from the price list' : 'Pick your clothes',
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ink, letterSpacing: -.3),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              cart.counter ? 'Tap + for each piece.' : 'Tap + for each piece. In your cart you add a photo of them, as proof of what you handed over.',
+              style: const TextStyle(color: muted, fontSize: 13.5, height: 1.35),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              decoration: const InputDecoration(hintText: 'Search clothes', prefixIcon: Icon(Icons.search_rounded)),
+              onChanged: (v) => setState(() => _query = v.trim()),
+            ),
+            if (catalog.services.length > 1) ...[
+              const SizedBox(height: 12),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final s in catalog.services)
+                      chip(
+                        s,
+                        s == _service,
+                        () => setState(() {
+                          _service = s;
+                          _category = null;
+                        }),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+            if (categories.length > 1) ...[
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final c in [null, ...categories]) chip(c ?? 'All', _category == c, () => setState(() => _category = c)),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            if (groups.isEmpty) const EmptyNote(icon: Icons.search_off_rounded, title: 'Nothing matches'),
+            for (final MapEntry(key: category, value: items) in groups.entries) ...[
+              if (groups.length > 1)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 10),
+                  child: Text(
+                    category,
+                    style: const TextStyle(color: muted, fontWeight: FontWeight.w700, fontSize: 13),
+                  ),
+                ),
+              TileGrid(
+                minTileWidth: 96,
+                children: [
+                  for (final i in items)
+                    PictureTile(
+                      name: i.name,
+                      lines: [
+                        Text(
+                          rupees(i.price),
+                          style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 13.5),
+                        ),
+                      ],
+                      action: AddButton(
+                        label: i.name,
+                        wide: true,
+                        count: cart.lines[i.id]?.count ?? 0,
+                        onAdd: () => _addOne(i),
+                        onChanged: (n) => cart.setCount(i, n),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 18),
+            ],
+            Center(
+              child: TextButton.icon(
+                onPressed: _scanTags,
+                icon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
+                label: const Text('Clothes have a QR tag? Scan the tag'),
+              ),
+            ),
+            if (canScan && !scanned) ...[const SizedBox(height: 12), const _Tips()],
           ],
-        ],
+        ),
       ),
       bottomNavigationBar: _found.isEmpty
-          // Once something is in the cart, the live cart pill shows here; tapping it goes to the cart.
+          // The live cart pill: tapping it goes to the cart.
           ? CartBarSlot(cart: cart, onTap: () => Navigator.pop(context, true))
           : DecoratedBox(
               decoration: const BoxDecoration(
@@ -423,102 +513,65 @@ class _ScanScreenState extends State<ScanScreen> {
   }
 }
 
-/// One of the three ways to add clothes, as a large card.
-class _Way extends StatelessWidget {
-  const _Way({required this.icon, required this.title, required this.text, required this.onTap, this.primary = false});
-  final IconData icon;
-  final String title, text;
-  final VoidCallback onTap;
-
-  /// The camera card is dark, so the quickest way stands out.
-  final bool primary;
+/// Scanning a photo, when the admin has it on: one dark card with the camera and the gallery.
+class _ScanCard extends StatelessWidget {
+  const _ScanCard({required this.busy, required this.onCamera, required this.onGallery});
+  final bool busy;
+  final VoidCallback onCamera, onGallery;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Pressable(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(18),
-        decoration: primary
-            ? BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF0B3C42), Color(0xFF13565C)]),
-                boxShadow: const [BoxShadow(color: Color(0x330B3C42), blurRadius: 18, offset: Offset(0, 8))],
-              )
-            : softCard(),
-        child: Row(
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(color: primary ? const Color(0x1FFFFFFF) : const Color(0xFFF2F4F8), shape: BoxShape.circle),
-              alignment: Alignment.center,
-              child: Icon(icon, color: primary ? champagne : midnight, size: 26),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: primary ? Colors.white : ink),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(text, style: TextStyle(fontSize: 13, height: 1.35, color: primary ? const Color(0xB3FFFFFF) : muted)),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded, color: primary ? const Color(0x80FFFFFF) : muted),
-          ],
+  Widget build(BuildContext context) {
+    Widget button(IconData icon, String label, VoidCallback onTap) => Expanded(
+      child: OutlinedButton.icon(
+        onPressed: busy ? null : onTap,
+        icon: Icon(icon, size: 20),
+        label: Text(label),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Colors.white,
+          side: const BorderSide(color: Color(0x66FFFFFF)),
+          minimumSize: const Size.fromHeight(46),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
-    ),
-  );
-}
-
-/// A small way to add more once some clothes are in.
-class _MiniWay extends StatelessWidget {
-  const _MiniWay({required this.icon, required this.label, required this.onTap});
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => Expanded(
-    child: Opacity(
-      opacity: onTap == null ? .4 : 1,
-      child: Pressable(
-        onTap: onTap,
-        child: Column(
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                border: Border.all(color: hairline),
-                boxShadow: const [BoxShadow(color: Color(0x140B3C42), blurRadius: 12, offset: Offset(0, 4))],
-              ),
-              alignment: Alignment.center,
-              child: Icon(icon, color: midnight, size: 23),
-            ),
-            const SizedBox(height: 6),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                label,
-                maxLines: 1,
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: ink),
-              ),
-            ),
-          ],
-        ),
+    );
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF0B3C42), Color(0xFF13565C)]),
+        boxShadow: const [BoxShadow(color: Color(0x330B3C42), blurRadius: 18, offset: Offset(0, 8))],
       ),
-    ),
-  );
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.center_focus_strong_rounded, color: champagne),
+              SizedBox(width: 10),
+              Text(
+                'Scan a photo',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Spread the clothes out and take one photo. We find each piece, and you check them.',
+            style: TextStyle(fontSize: 13, height: 1.35, color: Color(0xB3FFFFFF)),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              button(Icons.photo_camera_outlined, 'Camera', onCamera),
+              const SizedBox(width: 10),
+              button(Icons.photo_library_outlined, 'Gallery', onGallery),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// One piece being added: its photo or a picture of its kind, the price and how many.
@@ -542,9 +595,13 @@ class _ItemRow extends StatelessWidget {
           children: [
             Icon(icon, size: 14, color: color),
             const SizedBox(width: 3),
-            Text(
-              text,
-              style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 12),
+            // Shrinks rather than spilling over when the row is narrow.
+            Flexible(
+              child: Text(
+                text,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 12),
+              ),
             ),
           ],
         ),
@@ -578,7 +635,7 @@ class _ItemRow extends StatelessWidget {
                       onChange,
                       color: f.unsure ? const Color(0xFFA85B00) : deepGold,
                     ),
-                    if (!f.scanned) link(Icons.add_a_photo_outlined, f.photo == null ? 'Add photo' : 'Change photo', onPhoto),
+                    if (!f.scanned) link(Icons.add_a_photo_outlined, f.photo == null ? 'Add photo (needed)' : 'Change photo', onPhoto),
                   ],
                 ),
               ],
@@ -759,7 +816,7 @@ Future<CatalogItem?> pickCatalogItem(BuildContext context, {required Cart cart, 
                                       width: double.infinity,
                                       decoration: BoxDecoration(color: ivory, borderRadius: BorderRadius.circular(14)),
                                       alignment: Alignment.center,
-                                      child: ArtImage(Art.forItem(items[i].name), size: 44),
+                                      child: ItemPhoto(items[i].name, size: 56),
                                     ),
                                   ),
                                   const SizedBox(height: 8),

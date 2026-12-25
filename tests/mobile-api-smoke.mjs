@@ -91,10 +91,22 @@ const catalog = await ok('GET', catalogPath, { token: ana.token });
 assert(catalog.items.length > 50);
 const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array(20).fill(0)])]);
 const scanForm = (blob) => { const f = new FormData(); f.append('photo', blob, 'p.jpg'); f.append('service', 'Wash & clean'); f.append('shop', mineShop.id); return f; };
-const scan = await ok('POST', 'scan', { token: ana.token, form: scanForm(jpeg) });
+// Photo scanning is the admin's choice; put back as it was afterwards.
+const appSettings = await ok('GET', 'admin/app-settings', { token: admin });
+const setScan = (photoScan) => ok('POST', 'admin/app-settings', { token: admin, body: { ...appSettings, photoScan } });
+let scan;
+try {
+  await setScan(false);
+  const off = await call('POST', 'scan', { token: ana.token, form: scanForm(jpeg) });
+  assert.deepEqual([off.status, off.data.code], [409, 'scan-off'], 'no scans while the admin has them off');
+  await setScan(true);
+  scan = await ok('POST', 'scan', { token: ana.token, form: scanForm(jpeg) });
+  assert.equal((await call('POST', 'scan', { token: ana.token, form: scanForm(new Blob(['not an image at all'])) })).status, 400);
+} finally {
+  await setScan(appSettings.photoScan);
+}
 assert(scan.demo && scan.items.length >= 2 && scan.items.every((i) => catalog.items.some((c) => c.id === i.priceId && c.service === 'Wash & clean')));
-assert.equal((await call('POST', 'scan', { token: ana.token, form: scanForm(new Blob(['not an image at all'])) })).status, 400);
-step('catalog and scan (demo detector)');
+step('catalog, and scan (demo detector) only while the admin has it on');
 
 // A laundry reads prices from a photo, checks them, then saves: known items get the new price, others are added.
 const priceForm = (blob, service = 'Wash & clean') => { const f = new FormData(); f.append('photo', blob, 'p.jpg'); f.append('service', service); return f; };

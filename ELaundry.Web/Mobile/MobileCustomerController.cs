@@ -25,6 +25,8 @@ namespace ELaundry.Web.Mobile
         public Guid PriceId { get; set; }
         [Range(1, 99)] public int Count { get; set; }
         [StringLength(200)] public string? Note { get; set; }
+        /// <summary>A photo of the item the customer uploaded first (POST api/mobile/photos). Lines may share one.</summary>
+        public Guid? PhotoId { get; set; }
     }
 
     public class PlaceOrderRequest
@@ -97,6 +99,8 @@ namespace ELaundry.Web.Mobile
             var bytes = ms.ToArray();
             var type = Photo.TypeOf(bytes);
             if (type == null || bytes.Length > 8_000_000) return BadRequest(new { message = "Send a JPEG, PNG or WebP photo under 8 MB." });
+            if (!(await _db.CurrentSettings(_options)).PhotoScan)
+                return Conflict(new { message = "Scanning photos is turned off. Pick your clothes from the price list.", code = "scan-off" });
 
             if (await Shops.Find(_db, shop, UserId) == null) return NotFound(new { message = "This laundry isn't taking orders right now. Choose another." });
             var catalog = await Shops.Items(_db, shop).Where(i => i.IsActive && i.Service == service)
@@ -127,6 +131,38 @@ namespace ELaundry.Web.Mobile
             {
                 return StatusCode(503, new { message = e.Message });
             }
+        }
+
+        /// <summary>
+        /// A photo of clothes for an order the customer is about to place. It is kept with the order, so the laundry's count
+        /// and the clothes' state can be checked against it; a photo no order names is seen by nobody.
+        /// </summary>
+        [HttpPost("photos"), RequestSizeLimit(OrderPhotos.MostBytes + 500_000)]
+        public async Task<IActionResult> AddItemPhoto(IFormFile photo)
+        {
+            if (await _db.ItemPhotos.CountAsync(p => p.UserId == UserId && p.OrderId == null && p.At > DateTime.UtcNow.AddDays(-1)) >= OrderPhotos.MostWaiting)
+                return StatusCode(429, new { message = "Too many photos without an order today. Place your order, or try again tomorrow." });
+            using var ms = new MemoryStream();
+            await photo.CopyToAsync(ms);
+            var bytes = ms.ToArray();
+            var type = Photo.TypeOf(bytes);
+            if (type == null || bytes.Length > OrderPhotos.MostBytes) return BadRequest(new { message = "Send a JPEG, PNG or WebP photo under 4 MB." });
+            var p = new ItemPhoto { Id = Guid.NewGuid(), UserId = UserId, Data = bytes, ContentType = type, At = DateTime.UtcNow };
+            _db.ItemPhotos.Add(p);
+            await _db.SaveChangesAsync();
+            return Ok(new { id = p.Id });
+        }
+
+        /// <summary>An order's photo, for the customer, the laundry it went to and admins.</summary>
+        [HttpGet("orders/{id:guid}/photos/{photoId:guid}")]
+        public async Task<IActionResult> GetItemPhoto(Guid id, Guid photoId)
+        {
+            var o = await _db.Orders.AsNoTracking().Where(o => o.Id == id).Select(o => new { CustomerId = o.User.Id, o.ShopId, o.ServicerId }).SingleOrDefaultAsync();
+            if (o == null || (o.CustomerId != UserId && o.ShopId != UserId && o.ServicerId != UserId && !User.IsInRole("Admin"))) return NotFound();
+            var p = await _db.ItemPhotos.AsNoTracking().Where(p => p.Id == photoId && p.OrderId == id).Select(p => new { p.Data, p.ContentType }).SingleOrDefaultAsync();
+            if (p == null) return NotFound();
+            Response.Headers.CacheControl = "private, max-age=86400";
+            return File(p.Data, p.ContentType);
         }
 
         /// <summary>The tag of a piece cleaned before, as an item of this shop. Only for the customer or laundry of that earlier order.</summary>

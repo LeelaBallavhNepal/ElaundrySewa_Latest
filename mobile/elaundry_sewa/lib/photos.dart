@@ -1,7 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'art.dart';
-
 /// The photo-style pictures in assets/ui, with transparent backgrounds.
 abstract final class Photos {
   static const _ui = 'assets/ui';
@@ -130,15 +128,26 @@ class Photo extends StatelessWidget {
       Image.asset(path, width: size, height: size, fit: BoxFit.contain, filterQuality: FilterQuality.medium, excludeFromSemantics: true);
 }
 
-/// An item's garment photo, or the old 3D art when no photo fits its name.
+/// An item's garment photo, or a hanger when no photo fits its name.
 class ItemPhoto extends StatelessWidget {
   const ItemPhoto(this.name, {super.key, required this.size});
   final String name;
   final double size;
 
   @override
-  Widget build(BuildContext context) => switch (Photos.forItem(name)) {
-    final path? => Photo(path, size: size),
-    null => ArtImage(Art.forItem(name), size: size * .8),
-  };
+  Widget build(BuildContext context) => Photo(Photos.forItem(name) ?? Photos.hanger, size: size);
 }
+
+/// A picture for where an order is: a basket when placed, a van on the road, a washer while cleaning.
+String orderStatusPhoto(String status, {bool atCounter = false}) => switch (status) {
+  'Confirmed' => Photos.basket,
+  'ForPickup' => Photos.bag,
+  'PickedUp' || 'Washing' => Photos.washer,
+  'Ready' => atCounter ? Photos.hanger : Photos.parcel,
+  'InDelivery' => Photos.van,
+  'Completed' => Photos.towels,
+  'ConfirmOrder' || 'PaymentFailed' => Photos.wallet,
+  'PendingAddress' => Photos.pin,
+  'Cancelled' => Photos.emptyBasket,
+  _ => Photos.basket,
+};

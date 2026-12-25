@@ -60,6 +60,8 @@ namespace ELaundry.Web.Mobile
             var discount = input.UseCoins ? Rewards.Discount(rewards, await Rewards.Balance(db, userId), items.Sum(i => i.ItemCount * i.ItemPrice)) : 0;
             amount = Math.Round(amount - discount, 2);
             if (Differs(input.ExpectedTotal, amount)) return PricesChanged;
+            // The customer's photos of the clothes, kept with the order (in this transaction, so a failed order keeps none).
+            if (await OrderPhotos.Attach(db, userId, input.Id, input.Lines, items) is string photoProblem) return new Placed(Error: photoProblem);
 
             var now = DateTime.Now;
             var order = new Orders

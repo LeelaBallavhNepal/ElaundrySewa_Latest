@@ -11,8 +11,20 @@ namespace ELaundry.Web.Mobile
     public class DetectionOptions
     {
         public string Provider { get; set; } = "Claude";
-        public string Model { get; set; } = "claude-opus-5-5";
+
+        /// <summary>Reads customers' photos of clothes. Haiku is quick and costs a few paise a scan.</summary>
+        public string Model { get; set; } = "claude-haiku-5-5";
+
+        /// <summary>Reads a laundry's price list, which is harder and done rarely.</summary>
+        public string PriceListModel { get; set; } = "claude-opus-5-5";
+
         public int ScansPerHour { get; set; } = 60;
+
+        /// <summary>
+        /// Opus and Sonnet can be retried on another model when one declines a photo. Haiku has no such fallback,
+        /// and a list of fallbacks is refused for it, so the fallback is only asked for on the others.
+        /// </summary>
+        public static bool HasFallback(string model) => !model.StartsWith("claude-haiku", StringComparison.OrdinalIgnoreCase);
     }
 
     public record CatalogItem(Guid Id, string Name, string Category, double Price);
@@ -99,8 +111,8 @@ namespace ELaundry.Web.Mobile
                 {
                     Model = _options.Model,
                     MaxTokens = 16000,
-                    Betas = new List<ApiEnum<string, AnthropicBeta>> { "server-side-fallback-2026-07-01" },
-                    Fallbacks = new Default(),
+                    Betas = DetectionOptions.HasFallback(_options.Model) ? new List<ApiEnum<string, AnthropicBeta>> { "server-side-fallback-2026-07-01" } : null,
+                    Fallbacks = DetectionOptions.HasFallback(_options.Model) ? new Default() : null,
                     System = Instructions + "\n\nPrice list:\n" + list,
                     OutputConfig = new BetaOutputConfig
                     {
@@ -132,6 +144,9 @@ namespace ELaundry.Web.Mobile
                     },
                 }, ct);
 
+                // Each scan is paid for by these tokens, so they are logged to keep an eye on the cost.
+                _logger.LogInformation("Clothes scan with {Model}: {Input} input and {Output} output tokens",
+                    response.Model.Raw(), response.Usage.InputTokens, response.Usage.OutputTokens);
                 var stop = response.StopReason?.Raw();
                 if (stop != "end_turn")
                 {

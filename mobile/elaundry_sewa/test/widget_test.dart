@@ -1,4 +1,4 @@
-import 'package:elaundry_sewa/art.dart';
+import 'package:elaundry_sewa/app_config.dart';
 import 'package:elaundry_sewa/job_alerts.dart';
 import 'package:elaundry_sewa/models.dart';
 import 'package:elaundry_sewa/photos.dart';
@@ -303,7 +303,7 @@ void main() {
     });
   });
 
-  testWidgets('clothes can be added by hand with a picture, then go to the cart', (tester) async {
+  testWidgets('clothes are picked from the price list straight into the cart', (tester) async {
     tester.view.physicalSize = const Size(412 * 3, 915 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -325,22 +325,56 @@ void main() {
         home: ScanScreen(cart: cart, service: 'Wash & clean'),
       ),
     );
-    expect(find.text('Scan with camera'), findsOneWidget);
-    expect(find.text('Upload from gallery'), findsOneWidget);
-    await tester.tap(find.text('Enter manually'));
+    // Photo scanning is off until an admin turns it on: the price list is the screen.
+    expect(find.text('Scan a photo'), findsNothing);
+    expect(find.text('Pick your clothes'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is Photo && w.path == Photos.garment('traditional-saree')), findsOneWidget);
+    await tester.tap(find.byWidgetPredicate((w) => w is AddButton && w.label == 'Saree'));
     await tester.pumpAndSettle();
-    expect(find.byWidgetPredicate((w) => w is ArtImage && w.art == Art.sari), findsOneWidget);
-    await tester.tap(find.text('Saree'));
-    await tester.pumpAndSettle();
-    expect(find.text('Add photo'), findsOneWidget);
-    expect(find.byWidgetPredicate((w) => w is ArtImage && w.art == Art.sari), findsOneWidget, reason: 'the saree shows a saree picture until a photo is added');
-    await tester.tap(find.text('Add to cart'));
-    await tester.pumpAndSettle();
-    expect(cart.pieces, 1);
-    // It stays here so more can be added, with "View cart" below.
-    expect(find.text('Enter manually'), findsOneWidget);
+    expect(cart.pieces, 1, reason: 'straight into the cart, no photo asked for yet');
+    expect(cart.needPhotos.single.item.name, 'Saree', reason: 'the cart asks for it');
     expect(find.text('View cart'), findsOneWidget);
     expect(find.text('1 item · ₹300'), findsOneWidget);
+
+    // Search and categories narrow the list.
+    await tester.enterText(find.byType(TextField), 'shi');
+    await tester.pumpAndSettle();
+    expect(find.text('Saree'), findsNothing);
+    expect(find.text('Shirt'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '');
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Women'));
+    await tester.pumpAndSettle();
+    expect(find.text('Shirt'), findsNothing);
+  });
+
+  testWidgets('with photo scanning on, a scan card sits above the price list', (tester) async {
+    tester.view.physicalSize = const Size(412 * 3, 915 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    appConfig.apply({'photoScan': true});
+    addTearDown(() => appConfig.apply({}));
+    final cart = Cart()
+      ..catalog = Catalog.fromJson({
+        'shop': {'id': 'a', 'name': 'Fresh Fold Express'},
+        'items': [
+          {'id': 's', 'name': 'Shirt', 'category': 'Men', 'price': 45, 'service': 'Wash & clean'},
+        ],
+        'preferences': <String>[],
+        'platformFee': 5,
+        'deliveryFee': 20,
+        'turnaroundHours': 48,
+      });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(),
+        home: ScanScreen(cart: cart, service: 'Wash & clean'),
+      ),
+    );
+    expect(find.text('Scan a photo'), findsOneWidget);
+    expect(find.text('Camera'), findsOneWidget);
+    expect(find.text('Gallery'), findsOneWidget);
+    expect(find.text('Or pick from the price list'), findsOneWidget);
+    expect(find.text('FOR A GOOD SCAN'), findsOneWidget);
   });
 
   testWidgets('old clothes can be added to a pickup as a donation, up to 30', (tester) async {

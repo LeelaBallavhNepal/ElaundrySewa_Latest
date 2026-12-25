@@ -1,15 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../models.dart';
 import '../place.dart';
+import '../razorpay.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'cart.dart';
@@ -59,7 +60,28 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   /// Pay online through Razorpay now, instead of cash on delivery.
   bool _online = false;
 
+  /// The server's ids for photos already sent, by their path on this phone, so a retry doesn't send them again.
+  final _photoIds = <String, String>{};
+
+  /// Sends the clothes' photos, each once even when several lines share a scan, to be kept with the order.
+  Future<void> _sendPhotos() async {
+    for (final path in {for (final l in cart.lines.values) ?l.photo}) {
+      if (_photoIds.containsKey(path)) continue;
+      if (!File(path).existsSync()) throw ApiException('A photo is no longer on your phone. Go back to your cart and add it again.');
+      _photoIds[path] = (await api.upload('photos', 'photo', path))['id'];
+    }
+  }
+
   Slot? get _pickupSlot => _now ? _times?.now : _pickup;
+
+  /// Care preferences, instructions and giving clothes away are optional, so they start folded away.
+  bool get _extrasUsed => _preferences.isNotEmpty || _instructions.text.trim().isNotEmpty || _donate > 0;
+
+  /// After a pickup time is chosen, the earliest delivery the laundry can make; the customer can pick another.
+  void _pickDelivery() {
+    final pickup = _pickupSlot;
+    _delivery = pickup == null ? null : Slot.deliverable(_deliveries, pickup, cart.catalog!.turnaround).firstOrNull;
+  }
 
   int get _possible => _wallet?.discount(cart.subtotal) ?? 0;
   int get _discount => _useCoins ? _possible : 0;
@@ -119,11 +141,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   Future<void> _send() async {
+    await _sendPhotos();
     final order = Order.fromJson(
       await api.post('orders', {
         'id': _orderId,
         'shopId': cart.catalog!.shop.id,
-        'lines': cart.linesJson,
+        'lines': cart.linesJson(_photoIds),
         'addressId': _address!.id,
         'pickupNow': _now,
         'pickupFrom': _pickupSlot!.from.toIso8601String(),
@@ -153,7 +176,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         ? 'Choose a delivery time'
         : null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Schedule')),
+      appBar: AppBar(title: const Text('Book pickup')),
       body: _error != null
           ? ErrorNote(message: _error!, onRetry: _load)
           : addresses == null
@@ -183,7 +206,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   now: _now,
                   onChanged: (now) => setState(() {
                     _now = now;
-                    _delivery = null;
+                    _pickDelivery();
                   }),
                 ),
                 if (!_now) ...[
@@ -193,13 +216,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     selected: _pickup,
                     onSelected: (s) => setState(() {
                       _pickup = s;
-                      _delivery = null;
+                      _pickDelivery();
                     }),
                   ),
                 ],
                 const SectionTitle('Delivery'),
                 if (_pickupSlot == null)
-                  const Text('Choose a pickup time first.', style: TextStyle(color: muted))
+                  const Text('Choose a pickup time first. The earliest delivery is then picked for you.', style: TextStyle(color: muted))
                 else
                   SlotPicker(
                     key: ValueKey((_now, _pickupSlot!.from)),
@@ -207,20 +230,34 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     selected: _delivery,
                     onSelected: (s) => setState(() => _delivery = s),
                   ),
-                const SectionTitle('Care preferences'),
-                PreferencePicker(options: cart.catalog!.preferences, selected: _preferences, onChanged: (p) => setState(() => _preferences = p)),
-                const SectionTitle('Instructions'),
-                TextField(
-                  controller: _instructions,
-                  maxLength: 500,
-                  minLines: 2,
-                  maxLines: 4,
-                  decoration: const InputDecoration(hintText: 'Gate code, when to call, anything we should take care with'),
-                ),
-                DonateCard(
-                  pieces: _donate,
-                  coinsPerPiece: _wallet?.on ?? false ? _wallet!.coinsPerDonatedPiece : 0,
-                  onChanged: (n) => setState(() => _donate = n),
+                const SizedBox(height: 12),
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: ExpansionTile(
+                    initiallyExpanded: _extrasUsed,
+                    leading: const Icon(Icons.tune_rounded, color: brandBlue),
+                    title: const Text('Care and instructions', style: TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: const Text('Optional: how to wash, a gate code, giving old clothes away'),
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SectionTitle('Care preferences'),
+                      PreferencePicker(options: cart.catalog!.preferences, selected: _preferences, onChanged: (p) => setState(() => _preferences = p)),
+                      const SectionTitle('Instructions'),
+                      TextField(
+                        controller: _instructions,
+                        maxLength: 500,
+                        minLines: 2,
+                        maxLines: 4,
+                        decoration: const InputDecoration(hintText: 'Gate code, when to call, anything we should take care with'),
+                      ),
+                      DonateCard(
+                        pieces: _donate,
+                        coinsPerPiece: _wallet?.on ?? false ? _wallet!.coinsPerDonatedPiece : 0,
+                        onChanged: (n) => setState(() => _donate = n),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 8),
                 if (_possible > 0)
@@ -590,15 +627,19 @@ class _AddressFormState extends State<AddressForm> {
   }
 }
 
-/// Opens Razorpay's payment page for an order paid online. The order's page asks the server whether it's paid when the customer comes back.
-Future<void> payOnline(BuildContext context, String orderId) async {
+/// Pays an order online with Razorpay's checkout inside the app. True when Razorpay's checkout says it's paid;
+/// the order's page then asks the server, which asks Razorpay, before anything counts.
+Future<bool> payOnline(BuildContext context, String orderId) async {
   try {
-    final link = await api.post('orders/$orderId/pay');
-    if (!await launchUrl(Uri.parse(link['url']), mode: LaunchMode.externalApplication) && context.mounted) {
-      showMessage(context, "Couldn't open the payment page. Tap Pay now on the order to try again.");
+    final start = await api.post('orders/$orderId/pay');
+    final result = await payInApp(start['checkout']);
+    if (result.end == CheckoutEnd.failed && context.mounted) {
+      showMessage(context, "The payment didn't go through${result.message == null ? '' : ': ${result.message}'}. Tap Pay now to try again.");
     }
+    return result.end == CheckoutEnd.paid;
   } on ApiException catch (e) {
     if (context.mounted) showMessage(context, e.message);
+    return false;
   }
 }
 

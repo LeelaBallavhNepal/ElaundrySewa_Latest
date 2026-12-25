@@ -1,7 +1,8 @@
 ﻿// Checks sign-up without an email, paying an app order online (Razorpay test mode), and the spin wheel's slices.
 // Usage: node tests/app-payments-smoke.mjs <adminEmail> <adminPassword> [baseUrl]
 // Runs against a local server (Development settings) with Razorpay test keys. Creates throwaway @example.test accounts and orders.
-// It can't pay on Razorpay's page, so it checks an unpaid order stays hidden from laundries and can be cancelled.
+// It can't pay in Razorpay's checkout, so it checks an unpaid order stays hidden from laundries and can be cancelled.
+// Also checks the clothes' photos kept with an order, and who may see them.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
@@ -59,13 +60,17 @@ const online = await place(true);
 assert.deepEqual([online.status, online.canPay, online.canCancel], ['ConfirmOrder', true, true]);
 const jobs = JSON.stringify(await ok('GET', 'jobs', { token: sam }));
 assert(!jobs.includes(online.id), 'an unpaid order is hidden from laundries');
-const link = await ok('POST', `orders/${online.id}/pay`, { token: pia });
-assert.match(link.url, /^https:\/\/rzp\.io\//);
-assert.equal((await ok('POST', `orders/${online.id}/pay`, { token: pia })).url, link.url, 'the same link again');
+const { checkout } = await ok('POST', `orders/${online.id}/pay`, { token: pia });
+assert.match(checkout.key, /^rzp_test_/);
+assert.match(checkout.order, /^order_/);
+assert.equal(checkout.amount, Math.round(online.amount * 100), 'the amount comes from the order, in paise');
+assert.equal(checkout.prefill.contact, '+91' + phone, 'the phone is filled in, so the checkout does not ask for it');
+assert.equal(checkout.prefill.email, null);
+assert.equal((await ok('POST', `orders/${online.id}/pay`, { token: pia })).checkout.order, checkout.order, 'the same Razorpay order again');
 const checked = await ok('POST', `orders/${online.id}/pay/check`, { token: pia });
 assert.deepEqual([checked.status, checked.canPay], ['ConfirmOrder', true]);
 assert.equal((await call('POST', `orders/${online.id}/pay`, { token: sam })).status, 404, 'only the customer pays');
-step('an online order waits for payment with a Razorpay test link, hidden from laundries');
+step('an online order waits for payment with a Razorpay test order for the checkout inside the app, hidden from laundries');
 
 const cancelled = await ok('POST', `orders/${online.id}/cancel`, { token: pia });
 assert.deepEqual([cancelled.status, cancelled.canPay], ['Cancelled', false]);
@@ -82,6 +87,39 @@ const bill = await ok('GET', `orders/${cash.id}`, { token: pia });
 const clothes = bill.items.reduce((n, i) => n + i.price * i.count, 0);
 assert.equal(clothes + bill.deliveryFee + bill.platformFee - bill.discount, bill.amount, JSON.stringify(bill));
 step('the bill adds up line by line');
+
+// Photos of the clothes: uploaded first, named on the lines, kept with the order; only its customer, laundry and admins see them.
+const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60, 7)]);
+const upload = async (token, bytes = jpeg) => {
+  const form = new FormData();
+  form.append('photo', new Blob([bytes], { type: 'image/jpeg' }), 'clothes.jpg');
+  const res = await fetch(`${base}/api/mobile/photos`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+  return { status: res.status, data: await res.json() };
+};
+assert.equal((await upload(pia, Buffer.from('not a photo at all'))).status, 400, 'only photos');
+const scan = (await upload(pia)).data.id;
+const placeWith = (lines) => call('POST', 'orders', { token: pia, body: {
+  id: randomUUID(), shopId: shop.id, addressId: address.id, pickupFrom: pickup.from, deliveryFrom: delivery.from, lines, preferences: [], payOnline: false,
+} });
+const pictured = await placeWith([{ priceId: catalog.items[0].id, count: 2, photoId: scan }, { priceId: catalog.items[1].id, count: 1, photoId: scan }]);
+assert.equal(pictured.status, 200, JSON.stringify(pictured.data));
+assert.deepEqual(pictured.data.items.map((i) => i.photo), [scan, scan], 'two lines can share one scan');
+const photoOf = (token, orderId = pictured.data.id) => fetch(`${base}/api/mobile/orders/${orderId}/photos/${scan}`, { headers: { Authorization: `Bearer ${token}` } });
+const mine = await photoOf(pia);
+assert.deepEqual([mine.status, mine.headers.get('content-type')], [200, 'image/jpeg']);
+assert.deepEqual(Buffer.from(await mine.arrayBuffer()), jpeg);
+assert.equal((await photoOf(sam)).status, 200, 'the laundry it went to');
+assert.equal((await photoOf(admin)).status, 200, 'admins');
+const raviEmail = `ravi.${run}@example.test`;
+await ok('POST', 'auth/register', { body: { firstName: 'Ravi', lastName: 'Test', email: raviEmail, phone: '9700000000', password, servicer: false } });
+const ravi = (await ok('POST', 'auth/login', { body: { email: raviEmail, password } })).token;
+assert.equal((await photoOf(ravi)).status, 404, 'another customer');
+assert.equal((await photoOf(pia, cash.id)).status, 404, 'only through the order it is on');
+const reused = await placeWith([{ priceId: catalog.items[0].id, count: 1, photoId: scan }]);
+assert.equal(reused.status, 400, 'a photo on one order cannot go on another');
+const raviPhoto = (await upload(ravi)).data.id;
+assert.equal((await placeWith([{ priceId: catalog.items[0].id, count: 1, photoId: raviPhoto }])).status, 400, "someone else's photo");
+step('photos of the clothes stay with the order, for its customer, its laundry and admins only');
 
 // Cleaning can't start before the clothes are tagged, even when scanning is skipped.
 await ok('POST', 'admin/wallet/adjust', { token: admin, body: { laundryId: samClient.id, amount: 600, note: 'Smoke test' } });

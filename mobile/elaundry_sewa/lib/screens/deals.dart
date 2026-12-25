@@ -2,8 +2,8 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../activity.dart';
-import '../art.dart';
 import '../models.dart';
+import '../photos.dart';
 import '../place.dart';
 import '../prices.dart';
 import '../ui.dart';
@@ -48,7 +48,7 @@ class Tag extends StatelessWidget {
   );
 }
 
-/// A service as a tile on the home page's coloured zone: its name on top, 3D clothes at the bottom,
+/// A service as a tile on the home page's coloured zone: its name on top, its photo at the bottom,
 /// and its lowest price as a tag on the top edge. A tall tile shows larger pictures.
 class ServiceTile extends StatelessWidget {
   const ServiceTile({super.key, required this.name, required this.from, required this.colour, required this.onTap, this.tall = false});
@@ -62,7 +62,6 @@ class ServiceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (main, second) = Art.forService(name);
     return Semantics(
       button: true,
       label: [name, if (from != null) 'from ${rupees(from!)}'].join(', '),
@@ -112,24 +111,9 @@ class ServiceTile extends StatelessWidget {
                         ),
                       ],
                       const Spacer(),
-                      SizedBox(
-                        height: w * (tall ? .95 : .62),
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          alignment: Alignment.bottomCenter,
-                          children: [
-                            Positioned(
-                              left: w * .08,
-                              bottom: 4,
-                              child: ArtImage(main, size: w * (tall ? .8 : .56)),
-                            ),
-                            Positioned(
-                              right: w * .06,
-                              bottom: 2,
-                              child: ArtImage(second, size: w * (tall ? .42 : .34)),
-                            ),
-                          ],
-                        ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Photo(Photos.forService(name), size: w * (tall ? .85 : .62)),
                       ),
                     ],
                   ),
@@ -203,7 +187,7 @@ class DealCard extends StatelessWidget {
             ),
             child: Stack(
               children: [
-                Center(child: ArtImage(Art.forItem(deal.name), size: width * .5)),
+                Center(child: ItemPhoto(deal.name, size: width * .66)),
                 Positioned(
                   left: 0,
                   top: 0,
@@ -425,7 +409,7 @@ class _DealsTabState extends State<DealsTab> {
               const SizedBox(height: 12),
               // Services as tiles, the chosen one in teal.
               SizedBox(
-                height: 70,
+                height: 96,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   clipBehavior: Clip.none,
@@ -435,7 +419,7 @@ class _DealsTabState extends State<DealsTab> {
                         padding: const EdgeInsets.only(right: 10),
                         child: _ServiceChoice(
                           name: s ?? 'All',
-                          icon: s == null ? Icons.apps_rounded : serviceIcon(s),
+                          photo: s == null ? Photos.basket : Photos.forService(s),
                           selected: _service == s,
                           onTap: () => setState(() => _service = s),
                         ),
@@ -530,11 +514,13 @@ class _DealsTabState extends State<DealsTab> {
   );
 }
 
-/// A service to show the prices of: a tile with its icon, teal when chosen.
+/// A service to show the prices of: a tile with its photo, teal when chosen.
 class _ServiceChoice extends StatelessWidget {
-  const _ServiceChoice({required this.name, required this.icon, required this.selected, required this.onTap});
+  const _ServiceChoice({required this.name, required this.photo, required this.selected, required this.onTap});
   final String name;
-  final IconData icon;
+
+  /// A photo from assets/ui, as on the home page's service tiles.
+  final String photo;
   final bool selected;
   final VoidCallback onTap;
 
@@ -547,7 +533,7 @@ class _ServiceChoice extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         constraints: const BoxConstraints(minWidth: 92),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: selected
             ? BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
@@ -558,7 +544,7 @@ class _ServiceChoice extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 22, color: selected ? Colors.white : ink),
+            Photo(photo, size: 44),
             const SizedBox(height: 4),
             Text(
               name,

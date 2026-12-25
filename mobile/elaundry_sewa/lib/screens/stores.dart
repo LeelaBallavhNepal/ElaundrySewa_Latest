@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../app_config.dart';
 import '../models.dart';
 import '../photos.dart';
 import '../place.dart';
@@ -398,14 +399,16 @@ class _StoreScreenState extends State<StoreScreen> {
         ),
       for (final text in [shop.phone, shop.about].nonNulls) Padding(padding: const EdgeInsets.only(top: 4), child: Text(text, style: const TextStyle(color: muted))),
       const SizedBox(height: 14),
-      FilledButton.icon(
-        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-        icon: const Icon(Icons.center_focus_strong_rounded),
-        label: const Text('Scan your clothes'),
-        onPressed: () async {
-          if (await useShop(context, widget.shop) && mounted) await scanFor(context, service, widget.openCart);
-        },
-      ),
+      // With photo scanning off, the price list below is the way to add clothes, so there is no button to scan.
+      if (appConfig.photoScan)
+        FilledButton.icon(
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+          icon: const Icon(Icons.center_focus_strong_rounded),
+          label: const Text('Scan your clothes'),
+          onPressed: () async {
+            if (await useShop(context, widget.shop) && mounted) await scanFor(context, service, widget.openCart);
+          },
+        ),
       if (catalog.services.length > 1) ...[
         const SizedBox(height: 12),
         SingleChildScrollView(

@@ -52,6 +52,7 @@ dependencies:
   google_mobile_ads: ^9.3.0
   flutter_map: ^8.4.0
   latlong2: ^0.10.1
+  razorpay_flutter: ^1.4.7
 
 dev_dependencies:
   flutter_test:

@@ -391,6 +391,41 @@ namespace ELaundry.Web.Migrations
                     b.ToTable("Categories");
                 });
 
+            modelBuilder.Entity("ELaundry.Web.Data.ItemPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("UserId", "At");
+
+                    b.ToTable("ItemPhotos");
+                });
+
             modelBuilder.Entity("ELaundry.Web.Data.Items", b =>
                 {
                     b.Property<Guid>("Id")
@@ -414,6 +449,9 @@ namespace ELaundry.Web.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("OrdersId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("PhotoId")
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
@@ -762,6 +800,9 @@ namespace ELaundry.Web.Migrations
 
                     b.Property<double>("MarginPercent")
                         .HasColumnType("float");
+
+                    b.Property<bool>("PhotoScan")
+                        .HasColumnType("bit");
 
                     b.Property<double>("PlatformFee")
                         .HasColumnType("float");

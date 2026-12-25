@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../art.dart';
 import '../models.dart';
+import '../photos.dart';
 import '../state.dart';
 import '../ui.dart';
 
@@ -85,54 +85,76 @@ class _CartBarState extends State<CartBar> with SingleTickerProviderStateMixin {
                   onTap: widget.onTap,
                   child: Padding(
                     padding: const EdgeInsets.all(7),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      SizedBox(
-                        width: thumb + (lines.length - 1) * (thumb - overlap),
-                        height: thumb,
-                        child: Stack(children: [
-                          for (final (i, l) in lines.indexed.toList().reversed)
-                            Positioned(
-                              left: i * (thumb - overlap),
-                              child: Container(
-                                width: thumb,
-                                height: thumb,
-                                decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, border: Border.all(color: brandYellow, width: 1.5)),
-                                child: ClipOval(
-                                  child: l.photo != null
-                                      ? ItemPicture(item: l.item, photo: l.photo, size: thumb)
-                                      : Padding(padding: const EdgeInsets.all(6), child: ArtImage(Art.forItem(l.item.name), size: thumb - 12)),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: thumb + (lines.length - 1) * (thumb - overlap),
+                          height: thumb,
+                          child: Stack(
+                            children: [
+                              for (final (i, l) in lines.indexed.toList().reversed)
+                                Positioned(
+                                  left: i * (thumb - overlap),
+                                  child: Container(
+                                    width: thumb,
+                                    height: thumb,
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: brandYellow, width: 1.5),
+                                    ),
+                                    child: ClipOval(
+                                      child: l.photo != null
+                                          ? ItemPicture(item: l.item, photo: l.photo, size: thumb)
+                                          : Padding(
+                                              padding: const EdgeInsets.all(4),
+                                              child: ItemPhoto(l.item.name, size: thumb - 8),
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'View cart',
+                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16.5, height: 1.1),
+                            ),
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 220),
+                              transitionBuilder: (child, a) => FadeTransition(
+                                opacity: a,
+                                child: SlideTransition(
+                                  position: Tween(begin: const Offset(0, .5), end: Offset.zero).animate(a),
+                                  child: child,
                                 ),
                               ),
+                              child: Text(
+                                '$pieces ${pieces == 1 ? 'item' : 'items'} · ${rupees(_cart.subtotal)}',
+                                key: ValueKey(pieces),
+                                style: const TextStyle(color: brandYellow, fontSize: 13, fontWeight: FontWeight.w700),
+                              ),
                             ),
-                        ]),
-                      ),
-                      const SizedBox(width: 12),
-                      Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        const Text('View cart', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16.5, height: 1.1)),
-                        AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 220),
-                          transitionBuilder: (child, a) => FadeTransition(
-                            opacity: a,
-                            child: SlideTransition(position: Tween(begin: const Offset(0, .5), end: Offset.zero).animate(a), child: child),
-                          ),
-                          child: Text(
-                            '$pieces ${pieces == 1 ? 'item' : 'items'} · ${rupees(_cart.subtotal)}',
-                            key: ValueKey(pieces),
-                            style: const TextStyle(color: brandYellow, fontSize: 13, fontWeight: FontWeight.w700),
-                          ),
+                          ],
                         ),
-                      ]),
-                      const SizedBox(width: 16),
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFF1DCA8), champagne]),
+                        const SizedBox(width: 16),
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFF1DCA8), champagne]),
+                          ),
+                          child: const Icon(Icons.chevron_right_rounded, color: midnight, size: 28),
                         ),
-                        child: const Icon(Icons.chevron_right_rounded, color: midnight, size: 28),
-                      ),
-                    ]),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -157,14 +179,20 @@ class CartBarSlot extends StatelessWidget {
       listenable: shown,
       builder: (context, _) => AnimatedSwitcher(
         duration: const Duration(milliseconds: 250),
-        transitionBuilder: (child, a) => SlideTransition(position: Tween(begin: const Offset(0, 1.2), end: Offset.zero).animate(a), child: child),
+        transitionBuilder: (child, a) => SlideTransition(
+          position: Tween(begin: const Offset(0, 1.2), end: Offset.zero).animate(a),
+          child: child,
+        ),
         child: shown.pieces == 0
             ? const SizedBox.shrink()
             : SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
                   // The pill centres itself; the column keeps it to its own height.
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [CartBar(cart: shown, onTap: onTap)]),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [CartBar(cart: shown, onTap: onTap)],
+                  ),
                 ),
               ),
       ),

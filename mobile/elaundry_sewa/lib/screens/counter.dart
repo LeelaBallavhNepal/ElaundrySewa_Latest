@@ -87,7 +87,7 @@ class _CounterOrderScreenState extends State<CounterOrderScreen> {
           'lastName': _last.text.trim(),
           if (isEmail) 'email': contact else 'phone': contact,
         },
-        'lines': _cart.linesJson,
+        'lines': _cart.linesJson(),
         'readyFrom': _ready!.from.toIso8601String(),
         'preferences': _preferences.toList(),
         'instructions': _instructions.text.trim(),

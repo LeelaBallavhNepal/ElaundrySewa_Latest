@@ -20,6 +20,8 @@ namespace ELaundry.Web.Data
         [MaxLength(100)] public string? AdBannerAndroid { get; set; }
         [MaxLength(100)] public string? AdRewardedIos { get; set; }
         [MaxLength(100)] public string? AdBannerIos { get; set; }
+        /// <summary>Customers can scan a photo of their clothes instead of picking them from the price list. Each scan costs an API call, so it starts off.</summary>
+        public bool PhotoScan { get; set; }
         public DateTime? UpdatedOn { get; set; }
         [MaxLength(450)]
         public string? UpdatedBy { get; set; }

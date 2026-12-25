@@ -5,12 +5,13 @@ import 'package:flutter/foundation.dart';
 import 'api.dart';
 import 'state.dart';
 
-/// Settings an admin sets in the app (Home, Support and ads), read when the app starts: the support contact and the
-/// AdMob ad units. Until they arrive, or if the server can't be reached, the values the app was built with are used.
+/// Settings an admin sets in the app (Home, App settings), read when the app starts: the support contact and the
+/// AdMob ad units, and whether customers can scan a photo of their clothes. Until they arrive, or if the server can't be reached, the values the app was built with are used.
 class AppConfig extends ChangeNotifier {
   String _supportEmail = const String.fromEnvironment('SUPPORT_EMAIL');
   String _supportPhone = const String.fromEnvironment('SUPPORT_PHONE');
   String? _rewarded, _banner;
+  bool _photoScan = false;
 
   String get supportEmail => _supportEmail;
   String get supportPhone => _supportPhone;
@@ -19,6 +20,9 @@ class AppConfig extends ChangeNotifier {
   /// This phone's ad unit from the admin, "test", or null when the admin set none.
   String? get rewardedAd => _rewarded;
   String? get bannerAd => _banner;
+
+  /// Customers can scan a photo of their clothes. Off, the admin's default, they pick them from the price list.
+  bool get photoScan => _photoScan;
 
   Future<void> load() async {
     try {
@@ -42,6 +46,7 @@ class AppConfig extends ChangeNotifier {
     _supportPhone = j['supportPhone'] ?? const String.fromEnvironment('SUPPORT_PHONE');
     _rewarded = unit('rewarded');
     _banner = unit('banner');
+    _photoScan = j['photoScan'] ?? false;
     notifyListeners();
   }
 }

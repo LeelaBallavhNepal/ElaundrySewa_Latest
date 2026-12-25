@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../activity.dart';
 import '../art.dart';
 import '../api.dart';
+import '../app_config.dart';
 import '../models.dart';
 import '../photos.dart';
 import '../place.dart';
@@ -28,7 +29,7 @@ import 'stores.dart';
 
 /// Shown when the admin has no banner of their own.
 const _tips = [
-  ('Treat stains early', 'Dab, never rub. Add a note about the stain when you scan.'),
+  ('Treat stains early', 'Dab, never rub. Add a note about the stain in your cart.'),
   ('Check the pockets', 'Pens, coins and tissues cause most laundry accidents.'),
   ('Turn jeans inside out', 'They keep their colour for longer.'),
   ('Fold your woollens', 'Hangers stretch sweaters out of shape.'),
@@ -150,11 +151,11 @@ class _HomeTabState extends State<HomeTab> {
     ),
   );
 
-  /// Scans clothes for the cart's laundry, or else the nearest or best-rated one; with none known, the search picks one.
+  /// Adds clothes for the cart's laundry, or else the nearest or best-rated one; with none known, the search picks one.
   Future<void> _scanClothes(HomeFeed feed) async {
     final shop = cart.catalog?.shop ?? [...feed.near, ...feed.top].firstOrNull;
     if (shop == null) {
-      showMessage(context, 'Choose a laundry first, then scan your clothes.');
+      showMessage(context, 'Choose a laundry first, then add your clothes.');
       return _search();
     }
     if (!await useShop(context, shop) || !mounted) return;
@@ -251,7 +252,10 @@ class _HomeTabState extends State<HomeTab> {
           child: Column(
             children: [
               // The status bar sits on the brand colour, so the header reads as one block.
-              Container(height: MediaQuery.paddingOf(context).top, decoration: const BoxDecoration(gradient: _glow)),
+              Container(
+                height: MediaQuery.paddingOf(context).top,
+                decoration: const BoxDecoration(gradient: _glow),
+              ),
               Expanded(
                 child: feed == null
                     ? const HomeSkeleton()
@@ -416,9 +420,7 @@ class _HomeTabState extends State<HomeTab> {
   Widget _header(HomeFeed feed) {
     final address = _address;
     return Container(
-      decoration: const BoxDecoration(
-        gradient: _glow,
-      ),
+      decoration: const BoxDecoration(gradient: _glow),
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -966,8 +968,14 @@ class _HomeTabState extends State<HomeTab> {
     ),
   );
 
-  /// Scan, schedule, relax: a cream card with a phone scanning a shirt.
-  Widget _scanCard(HomeFeed feed) => Pressable(
+  /// Scan (or pick), schedule, relax: a cream card with a phone scanning a shirt. It says scan only while the admin
+  /// has photo scanning on; otherwise clothes are picked from the price list.
+  Widget _scanCard(HomeFeed feed) => ListenableBuilder(
+    listenable: appConfig,
+    builder: (context, _) => _scanCardBody(feed, scan: appConfig.photoScan),
+  );
+
+  Widget _scanCardBody(HomeFeed feed, {required bool scan}) => Pressable(
     onTap: () => _scanClothes(feed),
     child: Container(
       height: 150,
@@ -988,14 +996,14 @@ class _HomeTabState extends State<HomeTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Scan, schedule,\nrelax',
+                Text(
+                  scan ? 'Scan, schedule,\nrelax' : 'Pick, schedule,\nrelax',
                   maxLines: 2,
                   style: TextStyle(fontSize: 20, height: 1.12, fontWeight: FontWeight.w800, color: ink, letterSpacing: -.4),
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'Scan your clothes, get a smart estimate, and book.',
+                Text(
+                  scan ? 'Scan your clothes, get a smart estimate, and book.' : 'Pick your clothes from the price list, see the price, and book.',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: muted, fontSize: 12, height: 1.3),
@@ -1010,16 +1018,16 @@ class _HomeTabState extends State<HomeTab> {
                   child: InkWell(
                     borderRadius: BorderRadius.circular(12),
                     onTap: () => _scanClothes(feed),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.qr_code_scanner_rounded, size: 18, color: ink),
-                          SizedBox(width: 8),
+                          Icon(scan ? Icons.qr_code_scanner_rounded : Icons.add_rounded, size: 18, color: ink),
+                          const SizedBox(width: 8),
                           Flexible(
                             child: Text(
-                              'Scan clothes',
+                              scan ? 'Scan clothes' : 'Add clothes',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(fontWeight: FontWeight.w700, color: ink),

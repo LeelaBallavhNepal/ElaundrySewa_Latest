@@ -84,10 +84,10 @@ namespace ELaundry.Web.Mobile
             {
                 var response = await _client.Beta.Messages.Create(new MessageCreateParams
                 {
-                    Model = _options.Model,
+                    Model = _options.PriceListModel,
                     MaxTokens = 16000,
-                    Betas = new List<ApiEnum<string, AnthropicBeta>> { "server-side-fallback-2026-07-01" },
-                    Fallbacks = new Default(),
+                    Betas = DetectionOptions.HasFallback(_options.PriceListModel) ? new List<ApiEnum<string, AnthropicBeta>> { "server-side-fallback-2026-07-01" } : null,
+                    Fallbacks = DetectionOptions.HasFallback(_options.PriceListModel) ? new Default() : null,
                     System = Instructions + "\n\nThe shop's categories: " + known,
                     OutputConfig = new BetaOutputConfig
                     {

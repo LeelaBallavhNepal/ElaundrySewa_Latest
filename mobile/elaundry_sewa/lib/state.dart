@@ -114,9 +114,20 @@ class Cart extends ChangeNotifier {
   double get subtotal => lines.values.fold(0, (n, l) => n + l.total);
   double get deliveryFee => counter ? 0 : catalog?.deliveryFee ?? 0;
   double get total => lines.isEmpty ? 0 : subtotal + (catalog?.platformFee ?? 0) + deliveryFee;
-  List<Json> get linesJson => [
-    for (final l in lines.values) {'priceId': l.item.id, 'count': l.count, if (l.note.isNotEmpty) 'note': l.note},
+
+  /// [photoIds] are the server's ids for the lines' photos, by the photo's path on this phone.
+  List<Json> linesJson([Map<String, String> photoIds = const {}]) => [
+    for (final l in lines.values) {'priceId': l.item.id, 'count': l.count, if (l.note.isNotEmpty) 'note': l.note, 'photoId': ?photoIds[l.photo]},
   ];
+
+  /// Lines still needing a photo. Every piece sent for pickup is photographed, as evidence of what was handed over;
+  /// at the counter the laundry has the clothes in front of it.
+  List<CartLine> get needPhotos => counter
+      ? const []
+      : [
+          for (final l in lines.values)
+            if (l.photo == null) l,
+        ];
 
   Map<String, List<CartLine>> get byCategory {
     final groups = <String, List<CartLine>>{};

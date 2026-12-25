@@ -10,6 +10,7 @@ import 'api.dart';
 import 'art.dart';
 import 'models.dart';
 import 'photos.dart';
+import 'state.dart' show api;
 
 // The eLaundry Sewa palette (premium redesign): midnight navy, deep teal, champagne gold and pearl white.
 // "midnight" is the deep teal-navy of cards, selected tabs and toggles, as measured on the reference boards.
@@ -1019,13 +1020,43 @@ class OrderContents extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Row(
                 children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(color: const Color(0xFFF3F1EC), borderRadius: BorderRadius.circular(12)),
-                    alignment: Alignment.center,
-                    child: ArtImage(Art.forItem(i.name), size: 32),
-                  ),
+                  // The customer's photo of it when there is one (tap to see it whole), else the garment picture.
+                  if (i.photoPath(order.id) case final path?)
+                    Semantics(
+                      button: true,
+                      label: 'Photo of ${i.name}',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => showSignedInPhoto(context, path, title: i.name),
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            ClipRRect(borderRadius: BorderRadius.circular(12), child: SignedInPhoto(path, size: 56)),
+                            Positioned(
+                              right: -3,
+                              bottom: -3,
+                              child: Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: deepTeal,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: Colors.white, width: 1.5),
+                                ),
+                                child: const Icon(Icons.zoom_in_rounded, size: 12, color: Colors.white),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(color: const Color(0xFFF3F1EC), borderRadius: BorderRadius.circular(12)),
+                      alignment: Alignment.center,
+                      child: ItemPhoto(i.name, size: 46),
+                    ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -1115,6 +1146,55 @@ class DonationNote extends StatelessWidget {
   }
 }
 
+/// A photo from the server that only certain signed-in people may see, such as the clothes' photos on an order,
+/// so it is loaded with the sign-in.
+class SignedInPhoto extends StatelessWidget {
+  const SignedInPhoto(this.path, {super.key, this.size, this.fit = BoxFit.cover});
+  final String path;
+  final double? size;
+  final BoxFit fit;
+
+  @override
+  Widget build(BuildContext context) => Image.network(
+    api.url(path),
+    headers: api.authHeaders,
+    width: size,
+    height: size,
+    fit: fit,
+    cacheWidth: size == null ? null : (size! * 3).round(),
+    loadingBuilder: (_, child, progress) => progress == null
+        ? child
+        : Container(
+            width: size,
+            height: size,
+            color: ivory,
+            alignment: Alignment.center,
+            child: const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+          ),
+    errorBuilder: (_, _, _) => Container(
+      width: size,
+      height: size,
+      color: ivory,
+      child: const Icon(Icons.broken_image_outlined, color: muted),
+    ),
+  );
+}
+
+/// A [SignedInPhoto] across the whole screen, to zoom into.
+Future<void> showSignedInPhoto(BuildContext context, String path, {String? title}) => Navigator.push(
+  context,
+  MaterialPageRoute(
+    builder: (_) => Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, title: title == null ? null : Text(title)),
+      body: InteractiveViewer(
+        maxScale: 5,
+        child: Center(child: SignedInPhoto(path, fit: BoxFit.contain)),
+      ),
+    ),
+  ),
+);
+
 /// A picture for an item: the customer's own photo when there is one, otherwise an icon for its kind.
 class ItemPicture extends StatelessWidget {
   const ItemPicture({super.key, required this.item, this.photo, this.size = 52, this.onTap});
@@ -1143,7 +1223,7 @@ class ItemPicture extends StatelessWidget {
       height: size,
       color: ivory,
       alignment: Alignment.center,
-      child: ArtImage(Art.forItem(item.name), size: size * .64),
+      child: ItemPhoto(item.name, size: size * .82),
     );
     final picture = ClipRRect(
       borderRadius: BorderRadius.circular(12),
@@ -1307,7 +1387,7 @@ class PictureTile extends StatelessWidget {
                       gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFF7F5F0), Color(0xFFEDEAE2)]),
                     ),
                     alignment: Alignment.center,
-                    child: ArtImage(Art.forItem(name), size: box.maxHeight * .7),
+                    child: ItemPhoto(name, size: box.maxHeight * .86),
                   ),
                   if (badge != null)
                     Positioned(

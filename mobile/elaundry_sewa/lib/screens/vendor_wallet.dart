@@ -2,11 +2,11 @@ import 'dart:math';
 
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../models.dart';
 import '../photos.dart';
+import '../razorpay.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'rewards.dart';
@@ -123,7 +123,7 @@ class _FeeWalletScreenState extends State<FeeWalletScreen> with WidgetsBindingOb
   Wallet? _coins;
   String? _error;
 
-  /// The top-up opened in the browser, checked again when the app comes back.
+  /// The top-up being paid, checked when Razorpay's checkout closes and when the app comes back.
   String? _waiting;
   int _convert = 1;
 
@@ -140,10 +140,13 @@ class _FeeWalletScreenState extends State<FeeWalletScreen> with WidgetsBindingOb
     super.dispose();
   }
 
+  /// Back in the app after paying elsewhere, such as in a UPI app. Not while Razorpay's checkout is open, which asks once it closes.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _waiting != null) _check(quiet: true);
+    if (state == AppLifecycleState.resumed && _waiting != null && !_paying) _check(quiet: true);
   }
+
+  bool _paying = false;
 
   Future<void> _load() async {
     try {
@@ -169,11 +172,24 @@ class _FeeWalletScreenState extends State<FeeWalletScreen> with WidgetsBindingOb
       builder: (_) => TopUpSheet(wallet: w),
     );
     if (amount == null || !mounted) return;
-    final link = await api.post('shop/wallet/topup', {'amount': amount});
-    _waiting = link['id'];
-    final opened = await launchUrl(Uri.parse(link['url']), mode: LaunchMode.externalApplication);
-    if (!opened && mounted) showMessage(context, "Couldn't open the payment page.");
-    if (mounted) setState(() {});
+    final start = await api.post('shop/wallet/topup', {'amount': amount});
+    setState(() {
+      _waiting = start['id'];
+      _paying = true;
+    });
+    // Razorpay's checkout inside the app, with the laundry's phone and email filled in.
+    final result = await payInApp(start['checkout']);
+    if (!mounted) return;
+    setState(() => _paying = false);
+    switch (result.end) {
+      case CheckoutEnd.paid:
+        await _check();
+      case CheckoutEnd.failed:
+        showMessage(context, "The payment didn't go through${result.message == null ? '' : ': ${result.message}'}. Try again.");
+      case CheckoutEnd.cancelled:
+        // A UPI app may still finish it; the check when the app comes back, or "I've paid", finds out.
+        await _check(quiet: true);
+    }
   }
 
   Future<void> _check({bool quiet = false}) async {
@@ -186,7 +202,7 @@ class _FeeWalletScreenState extends State<FeeWalletScreen> with WidgetsBindingOb
       if (!quiet || result['status'] == 'Paid') {
         showMessage(context, switch (result['status']) {
           'Paid' => 'Payment received. Your wallet is topped up.',
-          'Expired' => 'That payment link has expired. Start a new top-up.',
+          'Expired' => 'That payment has expired. Start a new top-up.',
           _ => result['checkedNow'] == true ? "We haven't received the payment yet." : "Couldn't check the payment. Try again in a moment.",
         });
       }

@@ -184,7 +184,7 @@ class _AccountViewState extends State<AccountView> {
                   ),
                 ),
               ),
-            // Shown once an admin sets a support email or phone (Home, Support and ads).
+            // Shown once an admin sets a support email or phone (Home, App settings).
             ListenableBuilder(
               listenable: appConfig,
               builder: (context, _) => appConfig.hasSupport

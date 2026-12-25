@@ -41,10 +41,14 @@ namespace ELaundry.Web.Data
         public DbSet<ProblemReport> ProblemReports { get; set; }
         public DbSet<ProblemPhoto> ProblemPhotos { get; set; }
         public DbSet<ProblemMessage> ProblemMessages { get; set; }
+        public DbSet<ItemPhoto> ItemPhotos { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+            // Photos are found by their order; they have no foreign keys, so a photo uploaded for an order never placed costs nothing else.
+            builder.Entity<ItemPhoto>().HasIndex(p => p.OrderId);
+            builder.Entity<ItemPhoto>().HasIndex(p => new { p.UserId, p.At });
             builder.Entity<PlatformSettings>().Property(s => s.Id).ValueGeneratedNever();
             builder.Entity<RewardSettings>().Property(s => s.Id).ValueGeneratedNever();
             builder.Entity<PromoSettings>().Property(s => s.Id).ValueGeneratedNever();

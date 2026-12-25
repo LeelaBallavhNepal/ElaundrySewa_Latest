@@ -35,9 +35,10 @@ namespace ELaundry.Web.Mobile
         [RegularExpression(AppSettings.AdUnit, ErrorMessage = AppSettings.AdUnitMessage)] public string? AdBannerAndroid { get; set; }
         [RegularExpression(AppSettings.AdUnit, ErrorMessage = AppSettings.AdUnitMessage)] public string? AdRewardedIos { get; set; }
         [RegularExpression(AppSettings.AdUnit, ErrorMessage = AppSettings.AdUnitMessage)] public string? AdBannerIos { get; set; }
+        public bool PhotoScan { get; set; }
     }
 
-    /// <summary>Settings the app reads at start (support contact and ad units), set by an admin in the app.</summary>
+    /// <summary>Settings the app reads at start (support contact, ad units and photo scanning), set by an admin in the app.</summary>
     [ApiController, Route("api/mobile")]
     public class AppSettings : ControllerBase
     {
@@ -47,7 +48,13 @@ namespace ELaundry.Web.Mobile
 
         private readonly ApplicationDbContext _db;
         private readonly MobileOptions _options;
-        public AppSettings(ApplicationDbContext db, IOptions<MobileOptions> options) { _db = db; _options = options.Value; }
+        private readonly DetectionOptions _detection;
+        public AppSettings(ApplicationDbContext db, IOptions<MobileOptions> options, IOptions<DetectionOptions> detection)
+        {
+            _db = db;
+            _options = options.Value;
+            _detection = detection.Value;
+        }
 
         /// <summary>For everyone, signed in or not.</summary>
         [HttpGet("app-config")]
@@ -63,6 +70,7 @@ namespace ELaundry.Web.Mobile
                     rewarded = new { android = Blank(s.AdRewardedAndroid), ios = Blank(s.AdRewardedIos) },
                     banner = new { android = Blank(s.AdBannerAndroid), ios = Blank(s.AdBannerIos) },
                 },
+                photoScan = s.PhotoScan,
             });
         }
 
@@ -70,7 +78,9 @@ namespace ELaundry.Web.Mobile
         public async Task<IActionResult> Get()
         {
             var s = await _db.CurrentSettings(_options);
-            return Ok(new { s.SupportEmail, s.SupportPhone, s.AdRewardedAndroid, s.AdBannerAndroid, s.AdRewardedIos, s.AdBannerIos });
+            // Demo: the server answers scans with sample items, so the admin is told before turning scanning on.
+            var scanner = string.Equals(_detection.Provider, "Demo", StringComparison.OrdinalIgnoreCase) ? "demo" : "claude";
+            return Ok(new { s.SupportEmail, s.SupportPhone, s.AdRewardedAndroid, s.AdBannerAndroid, s.AdRewardedIos, s.AdBannerIos, s.PhotoScan, scanner });
         }
 
         [HttpPost("admin/app-settings"), MobileAuthorize(Roles = "Admin")]
@@ -88,6 +98,7 @@ namespace ELaundry.Web.Mobile
             s.AdBannerAndroid = Blank(input.AdBannerAndroid);
             s.AdRewardedIos = Blank(input.AdRewardedIos);
             s.AdBannerIos = Blank(input.AdBannerIos);
+            s.PhotoScan = input.PhotoScan;
             s.UpdatedOn = DateTime.Now;
             s.UpdatedBy = User.FindFirstValue(ClaimTypes.NameIdentifier);
             await _db.SaveChangesAsync();

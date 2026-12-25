@@ -24,7 +24,8 @@ const gateway = createServer(async (req, res) => {
   const [, , kind, id, action] = req.url.split('/');
   const input = body ? JSON.parse(body) : {};
   if (kind === 'orders' && !id) {
-    const order = { id: 'order_' + randomUUID(), amount: input.amount, payments: [] };
+    assert(input.amount > 0 && input.currency === 'INR' && (input.receipt ?? '').length <= 40, 'a valid Razorpay order');
+    const order = { id: 'order_' + randomUUID().replaceAll('-', '').slice(0, 14), amount: input.amount, payments: [] }; // as long as Razorpay's
     orders.set(order.id, order);
     return send(200, { id: order.id, amount: order.amount, currency: 'INR', status: 'created' });
   }
@@ -55,7 +56,9 @@ const gateway = createServer(async (req, res) => {
   if (kind === 'payment_links') { const l = links.get(id); return l ? send(200, l) : send(404, {}); }
   send(404, {});
 }).listen(5377);
-const payLink = (id, paise = links.get(id).amount) => Object.assign(links.get(id), { status: paise >= links.get(id).amount ? 'paid' : 'partially_paid', amount_paid: paise });
+// A payment made in Razorpay's checkout inside the app. Razorpay collects most at once (captured); some are only authorized.
+const payOrder = (id, paise = orders.get(id).amount, status = 'captured') =>
+  orders.get(id).payments.push({ id: 'pay_' + randomUUID().slice(0, 14), order_id: id, amount: paise, status, currency: 'INR' });
 
 // ---- the site ----
 const site = spawn('dotnet', ['bin/Debug/net8.0/ELaundry.Web.dll'], {
@@ -208,24 +211,27 @@ try {
     step('coins skipped: the spin landed on a miss (run again to check them)');
   }
 
-  // Top-up through a Razorpay payment link
+  // Top-up through Razorpay's checkout inside the app
   await refused(400, 'POST', 'shop/wallet/topup', { ...wash, body: { amount: 49 } });
   await refused(400, 'POST', 'shop/wallet/topup', { ...wash, body: { amount: 5001 } });
   const top = await ok('POST', 'shop/wallet/topup', { ...wash, body: { amount: 100 } });
-  assert.match(top.url, /^https:\/\//); assert.equal(links.get(top.id).amount, 10000);
+  assert.match(top.id, /^order_/); assert.equal(orders.get(top.id).amount, 10000);
+  assert.deepEqual([top.checkout.key, top.checkout.order, top.checkout.amount, top.checkout.currency], ['rzp_test_local', top.id, 10000, 'INR']);
+  assert.match(top.checkout.prefill.contact ?? '+910000000000', /^\+\d{12,15}$/, 'a phone, when there is one, goes as +91 and ten digits');
   assert.equal((await ok('POST', `shop/wallet/topup/${top.id}/check`, wash)).status, 'Waiting');
   await refused(404, 'POST', `shop/wallet/topup/${top.id}/check`, other);
-  payLink(top.id);
+  payOrder(top.id);
   const checks = await Promise.all([1, 2, 3].map(() => ok('POST', `shop/wallet/topup/${top.id}/check`, wash)));
   assert(checks.every(c => c.status === 'Paid'));
   assert.equal((await ok('GET', 'shop/wallet', wash)).balance, 103, 'added once');
   const short = await ok('POST', 'shop/wallet/topup', { ...wash, body: { amount: 200 } });
-  payLink(short.id, 100);
+  payOrder(short.id, 10000);
   assert.equal((await ok('POST', `shop/wallet/topup/${short.id}/check`, wash)).status, 'Waiting', 'part payments are not counted');
   const later = await ok('POST', 'shop/wallet/topup', { ...wash, body: { amount: 50 } });
-  payLink(later.id);
-  assert.equal((await ok('GET', 'shop/wallet', wash)).balance, 153, 'a paid link counts when the wallet is next opened');
-  step('top-up: limits, own links only, paid once, part payments ignored');
+  payOrder(later.id, undefined, 'authorized');
+  assert.equal((await ok('GET', 'shop/wallet', wash)).balance, 153, 'a paid top-up counts when the wallet is next opened');
+  assert.equal(orders.get(later.id).payments[0].status, 'captured', 'an authorized payment is collected first');
+  step('top-up: limits, own top-ups only, paid once, part payments ignored, authorized ones collected');
 
   // Report: fees paid from the wallet are no longer owed
   const job = taken[1], pin = (await ok('GET', `orders/${job.id}`, rina)).deliveryPin;

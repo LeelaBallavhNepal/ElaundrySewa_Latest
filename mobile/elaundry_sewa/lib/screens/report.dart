@@ -33,7 +33,7 @@ enum ReportPeriod {
 }
 
 /// The admin's report on everything, or a premium client's report on their own orders.
-/// How customers and laundries reach the team: set by an admin in the app (Home, Support and ads), or at build time
+/// How customers and laundries reach the team: set by an admin in the app (Home, App settings), or at build time
 /// with --dart-define=SUPPORT_EMAIL=... and SUPPORT_PHONE=...
 String get supportEmail => appConfig.supportEmail;
 String get supportPhone => appConfig.supportPhone;

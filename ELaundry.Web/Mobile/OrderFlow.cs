@@ -99,7 +99,7 @@ namespace ELaundry.Web.Mobile
                 ["discount"] = o.Discount,
                 ["paymentMethod"] = o.PaymentMethod ?? "Website order",
                 ["pieces"] = o.Items.Sum(i => i.ItemCount),
-                ["items"] = o.Items.Select(i => new { name = i.ItemName ?? i.ItemType, count = i.ItemCount, price = i.ItemPrice, note = i.Note }),
+                ["items"] = o.Items.Select(i => new { name = i.ItemName ?? i.ItemType, count = i.ItemCount, price = i.ItemPrice, note = i.Note, photo = i.PhotoId }),
                 ["pickupFrom"] = o.PickupFrom,
                 ["pickupTo"] = o.PickupTo,
                 ["pickupNow"] = o.PickupNow,

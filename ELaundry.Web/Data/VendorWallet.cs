@@ -88,10 +88,10 @@ namespace ELaundry.Web.Data
 
     public enum TopUpStatus { Waiting, Paid, Expired }
 
-    /// <summary>A Razorpay payment link a laundry opened to add money. The wallet changes only once Razorpay says it is paid.</summary>
+    /// <summary>A Razorpay payment a laundry started to add money. The wallet changes only once Razorpay says it is paid.</summary>
     public class WalletTopUp
     {
-        /// <summary>Razorpay's payment link id, plink_...</summary>
+        /// <summary>Razorpay's order id, order_..., paid inside the app; or a payment link id, plink_..., from older app versions.</summary>
         [Key, MaxLength(40)] public string Id { get; set; } = "";
         [MaxLength(450)] public string LaundryId { get; set; } = "";
         public decimal Amount { get; set; }

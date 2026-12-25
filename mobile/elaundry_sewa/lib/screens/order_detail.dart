@@ -44,10 +44,21 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> with WidgetsBindi
     super.dispose();
   }
 
-  /// Back from the payment page: ask the server, which asks Razorpay.
+  /// Back in the app after paying elsewhere, such as in a UPI app: ask the server, which asks Razorpay.
+  /// Not while Razorpay's checkout is open, which asks once it closes.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _order.canPay) _checkPayment(quiet: true);
+    if (state == AppLifecycleState.resumed && _order.canPay && !_paying) _checkPayment(quiet: true);
+  }
+
+  bool _paying = false;
+
+  Future<void> _pay() async {
+    setState(() => _paying = true);
+    final paid = await payOnline(context, _order.id);
+    if (!mounted) return;
+    setState(() => _paying = false);
+    await _checkPayment(quiet: !paid);
   }
 
   Future<void> _checkPayment({bool quiet = false}) async {
@@ -154,7 +165,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> with WidgetsBindi
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
-            if (o.canPay) ...[_PayCard(amount: o.amount, onPay: () => payOnline(context, o.id), onCheck: _checkPayment), const SizedBox(height: 12)],
+            if (o.canPay) ...[_PayCard(amount: o.amount, onPay: _paying ? null : _pay, onCheck: _checkPayment), const SizedBox(height: 12)],
             TrackHero(order: o, track: t),
             const SizedBox(height: 12),
             if (t?.leg != null && (t!.live || t.home != null || t.shop != null)) ...[
@@ -472,7 +483,7 @@ class OrderTimeline extends StatelessWidget {
 class _PayCard extends StatelessWidget {
   const _PayCard({required this.amount, required this.onPay, required this.onCheck});
   final double amount;
-  final VoidCallback onPay;
+  final VoidCallback? onPay;
   final VoidCallback onCheck;
 
   @override

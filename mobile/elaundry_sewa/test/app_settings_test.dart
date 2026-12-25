@@ -70,7 +70,11 @@ void main() {
   testWidgets('the admin saves the support contact and checks ad unit ids', (tester) async {
     await pumpScreen(tester, const AppSettingsAdminScreen());
     expect(find.text('help@elaundry.test'), findsOneWidget);
+    expect(find.text('Scan clothes from a photo'), findsOneWidget);
+    await tester.tap(find.text('Scan clothes from a photo'));
+    await tester.pump();
 
+    await tester.scrollUntilVisible(find.widgetWithText(TextFormField, 'Home banner, Android'), 300, scrollable: find.byType(Scrollable).first);
     await tester.enterText(find.widgetWithText(TextFormField, 'Home banner, Android'), 'my-banner');
     await http.runWithClient(() async {
       await tester.scrollUntilVisible(find.text('Save'), 300, scrollable: find.byType(Scrollable).first);
@@ -90,6 +94,7 @@ void main() {
     expect(posted['admin/app-settings']!['adBannerAndroid'], 'ca-app-pub-1234567890123456/1234567890');
     expect(posted['admin/app-settings']!['supportPhone'], '+91 98200 00000');
     expect(posted['admin/app-settings']!['adRewardedAndroid'], 'test');
+    expect(posted['admin/app-settings']!['photoScan'], isTrue, reason: 'the switch was turned on');
   });
 
   testWidgets('sign-up sources list each answer with the most first', (tester) async {

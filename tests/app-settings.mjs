@@ -47,8 +47,10 @@ try {
 
   const saved = await ok('POST', 'admin/app-settings', {
     token: admin,
-    body: { supportEmail: ' help@elaundry.test ', supportPhone: '+91  98200 00000', adRewardedAndroid: 'test', adBannerAndroid: 'ca-app-pub-1234567890123456/1234567890', adRewardedIos: '', adBannerIos: null },
+    body: { supportEmail: ' help@elaundry.test ', supportPhone: '+91  98200 00000', adRewardedAndroid: 'test', adBannerAndroid: 'ca-app-pub-1234567890123456/1234567890', adRewardedIos: '', adBannerIos: null, photoScan: true },
   });
+  assert.equal(saved.photoScan, true);
+  assert.equal(saved.scanner, 'demo', 'the admin is told the server answers scans with sample items');
   assert.equal(saved.supportEmail, 'help@elaundry.test');
   assert.equal(saved.supportPhone, '+91 98200 00000');
   assert.equal(saved.adRewardedIos, null);
@@ -57,9 +59,12 @@ try {
     supportEmail: 'help@elaundry.test',
     supportPhone: '+91 98200 00000',
     ads: { rewarded: { android: 'test', ios: null }, banner: { android: 'ca-app-pub-1234567890123456/1234567890', ios: null } },
+    photoScan: true,
   });
   assert.equal((await ok('GET', 'admin/settings', { token: admin })).platformFee >= 0, true, 'fees are untouched');
-  step('the app reads the support contact and ad units without signing in');
+  assert.equal((await ok('POST', 'admin/app-settings', { token: admin, body: { ...saved, photoScan: false } })).photoScan, false);
+  assert.equal((await ok('GET', 'app-config')).photoScan, false);
+  step('the app reads the support contact, ad units and photo scanning without signing in');
 
   const was = await counts();
   await signUp('Bea', 'pamphlet');

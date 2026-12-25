@@ -194,7 +194,7 @@ namespace ELaundry.Web.Mobile
             });
         }
 
-        /// <summary>Makes a Razorpay payment link for the laundry to pay in its browser.</summary>
+        /// <summary>Makes a Razorpay order for the laundry to pay with Razorpay's checkout inside the app.</summary>
         [HttpPost("topup")]
         public async Task<IActionResult> TopUp(TopUpRequest input)
         {
@@ -207,29 +207,13 @@ namespace ELaundry.Web.Mobile
             try
             {
                 var shop = await Shops.OwnShop(Db, UserId);
-                var link = await _razorpay.Post("payment_links", new
-                {
-                    amount = RazorpayApi.Paise(amount),
-                    currency = "INR",
-                    accept_partial = false,
-                    description = "eLaundrySewa fee wallet top-up",
-                    reference_id = "w" + Guid.NewGuid().ToString("N")[..30],
-                    expire_by = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeSeconds(),
-                    customer = new { name = shop.Name },
-                    notify = new { sms = false, email = false },
-                    reminder_enable = false,
-                    notes = new { purpose = "wallet", laundry = UserId },
-                });
-                var topUp = new WalletTopUp
-                {
-                    Id = link.GetProperty("id").GetString()!, LaundryId = UserId, Amount = amount,
-                    Url = link.GetProperty("short_url").GetString()!, Status = TopUpStatus.Waiting, CreatedAt = DateTime.Now,
-                };
-                if (!Uri.TryCreate(topUp.Url, UriKind.Absolute, out var url) || url.Scheme != "https")
-                    throw new InvalidOperationException("Razorpay sent no https payment link.");
+                var me = await Db.Users.AsNoTracking().Where(u => u.Id == UserId).Select(u => new { u.Email, u.PhoneNumber }).SingleAsync();
+                var paise = RazorpayApi.Paise(amount);
+                var order = await _razorpay.CreateOrder(paise, new { purpose = "wallet", laundry = UserId });
+                var topUp = new WalletTopUp { Id = order, LaundryId = UserId, Amount = amount, Status = TopUpStatus.Waiting, CreatedAt = DateTime.Now };
                 Db.WalletTopUps.Add(topUp);
                 await Db.SaveChangesAsync();
-                return Ok(new { id = topUp.Id, url = topUp.Url, amount });
+                return Ok(new { id = topUp.Id, amount, checkout = _razorpay.Checkout(order, paise, "Fee wallet top-up", shop.Name, me.Email, me.PhoneNumber) });
             }
             catch (Exception e) when (RazorpayApi.IsGatewayProblem(e))
             {
@@ -254,9 +238,22 @@ namespace ELaundry.Web.Mobile
             if (topUp.Status != TopUpStatus.Waiting) return true;
             try
             {
-                var link = await _razorpay.Get($"payment_links/{topUp.Id}");
-                var status = link.GetProperty("status").GetString();
-                if (status == "paid" && link.GetProperty("amount_paid").GetInt64() == RazorpayApi.Paise(topUp.Amount))
+                string? status;
+                var paise = RazorpayApi.Paise(topUp.Amount);
+                if (topUp.Id.StartsWith("plink_", StringComparison.Ordinal))
+                {
+                    // A payment link from an app version before the checkout inside the app.
+                    var link = await _razorpay.Get($"payment_links/{topUp.Id}");
+                    status = link.GetProperty("status").GetString();
+                    if (status == "paid" && link.GetProperty("amount_paid").GetInt64() != paise) status = null;
+                }
+                else
+                {
+                    // A Razorpay order never expires by itself; one left unpaid for a day was given up.
+                    status = await _razorpay.PaymentFor(topUp.Id, paise) != null ? "paid"
+                        : topUp.CreatedAt < DateTime.Now.AddDays(-1) ? "expired" : null;
+                }
+                if (status == "paid")
                 {
                     // One statement, so two checks at the same moment can't both add the money.
                     var now = DateTime.Now;

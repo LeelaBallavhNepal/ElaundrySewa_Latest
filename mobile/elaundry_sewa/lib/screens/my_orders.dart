@@ -124,20 +124,48 @@ class _MyOrdersViewState extends State<MyOrdersView> {
   }
 }
 
-/// The order's first piece of clothing on a cream tile, or a basket.
+/// Where the order is, as a picture on a cream tile (a van out for delivery, a washer while cleaning)
+/// with the stage's icon in its colour on the corner.
 class OrderThumb extends StatelessWidget {
   const OrderThumb(this.order, {super.key, this.size = 58});
   final Order order;
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: creamTile(radius: 14),
-    alignment: Alignment.center,
-    child: order.items.isEmpty ? Photo(Photos.towels, size: size * .86) : ItemPhoto(order.items.first.name, size: size * .82),
-  );
+  Widget build(BuildContext context) {
+    final stage = JobStage.of(order, late: false);
+    final badge = (size * .36).clamp(18.0, 30.0);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: size,
+            height: size,
+            decoration: creamTile(radius: 14),
+            alignment: Alignment.center,
+            child: Photo(orderStatusPhoto(order.status, atCounter: order.atCounter), size: size * .8),
+          ),
+          Positioned(
+            right: -4,
+            bottom: -4,
+            child: Container(
+              width: badge,
+              height: badge,
+              decoration: BoxDecoration(
+                color: stage.colour,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 2),
+              ),
+              child: Icon(stage.icon, size: badge * .58, color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 final _day = DateFormat('EEE, d MMM, h:mm a');

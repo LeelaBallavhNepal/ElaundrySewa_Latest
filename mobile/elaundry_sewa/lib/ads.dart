@@ -15,7 +15,7 @@ const _rewardedId = String.fromEnvironment('ADMOB_REWARDED_ID');
 /// Google's public test units, which never pay out.
 const _testIds = {'android': 'ca-app-pub-3940256099942544/5224354917', 'ios': 'ca-app-pub-3940256099942544/1712485313'};
 
-/// The ad unit the admin set in the app (Home, Support and ads) wins over the one the app was built with.
+/// The ad unit the admin set in the app (Home, App settings) wins over the one the app was built with.
 /// "test" means Google's test ads.
 String? _unit(String? fromAdmin, String built, Map<String, String> tests) {
   if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return null;

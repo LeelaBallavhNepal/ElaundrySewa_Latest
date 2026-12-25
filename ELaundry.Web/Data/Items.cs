@@ -10,5 +10,7 @@
         /// <summary>Name at the time of ordering. Price keys are not unique, so the key alone can't identify it.</summary>
         public string? ItemName { get; set; }
         public string? Note { get; set; }
+        /// <summary>The customer's photo of this item (an <see cref="ItemPhoto"/>), which may show other items of the order too.</summary>
+        public Guid? PhotoId { get; set; }
     }
 }

@@ -1,4 +1,5 @@
 import 'package:elaundry_sewa/art.dart';
+import 'package:elaundry_sewa/photos.dart';
 import 'package:elaundry_sewa/models.dart';
 import 'package:elaundry_sewa/notifications.dart';
 import 'package:elaundry_sewa/screens/cart_bar.dart';
@@ -107,11 +108,11 @@ void main() {
     addTearDown(cart.reset);
     await tester.pumpWidget(MaterialApp(theme: appTheme(), home: Scaffold(body: CartBar(onTap: () {}))));
     expect(find.text('1 item · ${rupees(45)}'), findsOneWidget);
-    expect(find.byType(ArtImage), findsOneWidget);
+    expect(find.byType(ItemPhoto), findsOneWidget);
     cart.add(saree, 1);
     await tester.pumpAndSettle();
     expect(find.text('2 items · ${rupees(165)}'), findsOneWidget);
-    expect(find.byType(ArtImage), findsNWidgets(2));
+    expect(find.byType(ItemPhoto), findsNWidgets(2));
     expect(find.bySemanticsLabel('View cart, 2 items, ${rupees(165)}'), findsOneWidget);
   });
 }

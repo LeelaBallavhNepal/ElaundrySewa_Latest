@@ -6,7 +6,8 @@ import '../models.dart';
 import '../state.dart';
 import '../ui.dart';
 
-/// For admins: the support contact customers and laundries see, and the AdMob ad units the app shows.
+/// For admins: the support contact customers and laundries see, the AdMob ad units the app shows, and whether customers
+/// can scan a photo of their clothes.
 class AppSettingsAdminScreen extends StatefulWidget {
   const AppSettingsAdminScreen({super.key});
 
@@ -19,7 +20,10 @@ class _AppSettingsAdminScreenState extends State<AppSettingsAdminScreen> {
   static final _adUnit = RegExp(r'^(test|ca-app-pub-[0-9]{10,20}/[0-9]{6,12})$');
   final _form = GlobalKey<FormState>();
   late final _fields = {for (final k in _keys) k: TextEditingController()};
-  bool _loaded = false;
+  bool _loaded = false, _photoScan = false;
+
+  /// "demo" when the server answers scans with sample items instead of reading the photo.
+  String? _scanner;
   String? _error;
 
   @override
@@ -40,7 +44,11 @@ class _AppSettingsAdminScreenState extends State<AppSettingsAdminScreen> {
     for (final k in _keys) {
       _fields[k]!.text = data[k] ?? '';
     }
-    setState(() => _loaded = true);
+    setState(() {
+      _photoScan = data['photoScan'] ?? false;
+      _scanner = data['scanner'];
+      _loaded = true;
+    });
   }
 
   Future<void> _load() async {
@@ -56,7 +64,7 @@ class _AppSettingsAdminScreenState extends State<AppSettingsAdminScreen> {
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
-    final data = await api.post('admin/app-settings', {for (final k in _keys) k: _fields[k]!.text.trim()});
+    final data = await api.post('admin/app-settings', {for (final k in _keys) k: _fields[k]!.text.trim(), 'photoScan': _photoScan});
     if (!mounted) return;
     _show(data);
     await appConfig.load();
@@ -81,7 +89,7 @@ class _AppSettingsAdminScreenState extends State<AppSettingsAdminScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Support and ads')),
+      appBar: AppBar(title: const Text('App settings')),
       body: _error != null
           ? ErrorNote(message: _error!, onRetry: _load)
           : !_loaded
@@ -91,6 +99,38 @@ class _AppSettingsAdminScreenState extends State<AppSettingsAdminScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
+                  const SectionTitle('Adding clothes'),
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: SwitchListTile(
+                      title: const Text('Scan clothes from a photo'),
+                      subtitle: Text(
+                        _photoScan
+                            ? 'On: customers can take a photo and the clothes are found for them, or pick from the price list.'
+                            : 'Off: customers pick their clothes from the price list and add a photo of them.',
+                      ),
+                      value: _photoScan,
+                      onChanged: (v) => setState(() => _photoScan = v),
+                    ),
+                  ),
+                  const Text(
+                    'Each scan is a paid Claude request, a few paise with Claude Haiku. Laundries reading their price list from a photo '
+                    'are not affected by this switch.',
+                    style: TextStyle(color: muted),
+                  ),
+                  if (_scanner == 'demo') ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(color: const Color(0x1AE3AE45), borderRadius: BorderRadius.circular(14)),
+                      child: const Text(
+                        'This server is in demo mode: scans show sample items, not what is in the photo. '
+                        'Add the Anthropic API key on the server and set ClothesDetection:Provider to Claude first.',
+                        style: TextStyle(color: ink, height: 1.35),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
                   const SectionTitle('Support'),
                   const Text(
                     'Customers and laundries see Support in Account and on their reports. The email opens first; '
